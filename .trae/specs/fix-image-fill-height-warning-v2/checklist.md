@@ -1,0 +1,2 @@
+- [x] PhotoCollageBackground 父容器有明确高度
+- [x] Image fill 不产生警告

@@ -1,0 +1,312 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import { X, Lock, Unlock, Sparkles, Loader2, Download } from 'lucide-react'
+import type { Photo } from '@/types'
+import { formatDate } from '@/lib/utils'
+
+interface EditPanelProps {
+  photo: Photo | undefined
+  onSave: (data: { date: string; description: string; tags: string[] }) => void
+  onClose: () => void
+}
+
+interface AIStatus {
+  available: boolean
+  loading: boolean
+  progress: number
+}
+
+export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
+  const [date, setDate] = useState('')
+  const [description, setDescription] = useState('')
+  const [tags, setTags] = useState<string[]>([])
+  const [newTag, setNewTag] = useState('')
+  const [isDateLocked, setIsDateLocked] = useState(false)
+  const [aiStatus, setAiStatus] = useState<AIStatus>({ available: false, loading: true, progress: 0 })
+  const [isGeneratingDescription, setIsGeneratingDescription] = useState(false)
+  const [isGeneratingTags, setIsGeneratingTags] = useState(false)
+
+  useEffect(() => {
+    fetch('/api/ai/status')
+      .then(res => res.json())
+      .then(data => {
+        if (data.success) {
+          setAiStatus(data.status)
+        } else {
+          setAiStatus({ available: false, loading: false, progress: 0 })
+        }
+      })
+      .catch(() => {
+        setAiStatus({ available: false, loading: false, progress: 0 })
+      })
+  }, [])
+
+  useEffect(() => {
+    if (photo) {
+      setDate(formatDate(photo.exifDate || photo.date).replace(/\//g, '-'))
+      setDescription(photo.description || '')
+      setTags(photo.tags?.map((t) => t.name) || [])
+    }
+  }, [photo])
+
+  const handleAddTag = () => {
+    if (newTag.trim() && !tags.includes(newTag.trim())) {
+      setTags([...tags, newTag.trim()])
+      setNewTag('')
+    }
+  }
+
+  const handleRemoveTag = (tagToRemove: string) => {
+    setTags(tags.filter((t) => t !== tagToRemove))
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      handleAddTag()
+    }
+  }
+
+  const handleAIGenerateDescription = async () => {
+    if (!photo || isGeneratingDescription) return
+    
+    setIsGeneratingDescription(true)
+    try {
+      const response = await fetch(photo.path)
+      const blob = await response.blob()
+      const reader = new FileReader()
+      
+      reader.onload = async () => {
+        const base64 = reader.result as string
+        const result = await fetch('/api/ai/describe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageBase64: base64 }),
+        })
+        const data = await result.json()
+        
+        if (data.success && data.content) {
+          setDescription(data.content)
+        } else {
+          console.error('AI 生成描述失败:', data.error)
+        }
+      }
+      
+      reader.readAsDataURL(blob)
+    } catch (error) {
+      console.error('AI 生成描述失败:', error)
+    } finally {
+      setIsGeneratingDescription(false)
+    }
+  }
+
+  const handleAIGenerateTags = async () => {
+    if (!photo || isGeneratingTags) return
+    
+    setIsGeneratingTags(true)
+    try {
+      const response = await fetch(photo.path)
+      const blob = await response.blob()
+      const reader = new FileReader()
+      
+      reader.onload = async () => {
+        const base64 = reader.result as string
+        const result = await fetch('/api/ai/tags', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageBase64: base64 }),
+        })
+        const data = await result.json()
+        
+        if (data.success && data.content) {
+          const newTags = data.content.split(/[,锛宂/).map((t: string) => t.trim()).filter((t: string) => t)
+          const uniqueTags = [...new Set([...tags, ...newTags])]
+          setTags(uniqueTags)
+        } else {
+          console.error('AI 生成标签失败:', data.error)
+        }
+      }
+      
+      reader.readAsDataURL(blob)
+    } catch (error) {
+      console.error('AI 生成标签失败:', error)
+    } finally {
+      setIsGeneratingTags(false)
+    }
+  }
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    onSave({ date, description, tags })
+  }
+
+  const getAIButton = (type: 'description' | 'tags', onClick: () => void, isLoading: boolean) => {
+    if (aiStatus.loading) {
+      return (
+        <button
+          type="button"
+          disabled
+          className="flex items-center gap-1 px-2 py-1 text-xs text-gray-400 rounded-md"
+        >
+          <Loader2 size={12} className="animate-spin" />
+          加载中{aiStatus.progress}%
+        </button>
+      )
+    }
+    
+    if (!aiStatus.available) {
+      return (
+        <button
+          type="button"
+          disabled
+          className="flex items-center gap-1 px-2 py-1 text-xs text-gray-400 rounded-md"
+          title="AI 模型正在后台加载，请稍后再试"
+        >
+          <Download size={12} />
+          AI 加载中..
+        </button>
+      )
+    }
+    
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={isLoading}
+        className="flex items-center gap-1 px-2 py-1 text-xs text-primary hover:bg-primary/10 rounded-md transition-colors disabled:opacity-50"
+      >
+        {isLoading ? (
+          <>
+            <Loader2 size={12} className="animate-spin" />
+            生成中..
+          </>
+        ) : (
+          <>
+            <Sparkles size={12} />
+            AI {type === 'description' ? '生成' : '推荐'}
+          </>
+        )}
+      </button>
+    )
+  }
+
+  if (!photo) return null
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between p-4 border-b">
+          <h3 className="text-lg font-semibold">编辑照片信息</h3>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-4 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              拍摄日期
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                disabled={isDateLocked}
+                className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary disabled:bg-gray-100 disabled:cursor-not-allowed"
+              />
+              <button
+                type="button"
+                onClick={() => setIsDateLocked(!isDateLocked)}
+                className={`p-2 rounded-lg transition-colors ${
+                  isDateLocked
+                    ? 'bg-primary text-white'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+                title={isDateLocked ? '解锁日期' : '锁定日期'}
+              >
+                {isDateLocked ? <Lock size={18} /> : <Unlock size={18} />}
+              </button>
+            </div>
+            {isDateLocked && (
+              <p className="text-xs text-primary mt-1">日期已锁定，如需修改请先解锁</p>
+            )}
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700">
+                照片描述
+              </label>
+              {getAIButton('description', handleAIGenerateDescription, isGeneratingDescription)}
+            </div>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+              placeholder="娣诲姞照片描述..."
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary resize-none"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700">
+                标签
+              </label>
+              {getAIButton('tags', handleAIGenerateTags, isGeneratingTags)}
+            </div>
+            <div className="border border-gray-300 rounded-lg p-2 bg-gray-50">
+              <div className="flex flex-wrap gap-2 mb-2">
+                {tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1 px-2 py-1 bg-primary/20 text-primary rounded-full text-sm"
+                  >
+                    {tag}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveTag(tag)}
+                      className="hover:text-primary/70"
+                    >
+                      <X size={14} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <input
+                type="text"
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="娣诲姞标签..."
+                className="w-full px-2 py-1 text-sm border-none bg-transparent focus:outline-none"
+              />
+            </div>
+            <p className="text-xs text-gray-500 mt-1">按回车添加标签</p>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors"
+            >
+              保存
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,93 @@
+.dark {
+  --icon-default-color: #666666;
+  --icon-highlight-color: #ffffff;
+
+  --text-default-color: #ffffff;
+  --text-subtitle-color: #a0a0a0;
+  --text-disable-color: #666666;
+
+  --lyric-default-color: #a0a0a0;
+  --lyric-on-cover-color: #bbbbbb;
+  --lyric-important-color: #ffffff;
+  --lyric-important-on-cover-color: #ffffff;
+
+  --link-default-color: #888888;
+  --link-highlight-color: #ffffff;
+  --link-active-color: #ffffff;
+  --link-inactive-color: rgba(255, 255, 255, 0.75);
+
+  --line-default-color: #333333;
+
+  --sidebar-background-color: #2e2e2e;
+  --sidebar-highlight-background-color: #4d4d4d;
+  --sidebar-highlight-text-color: #ffffff;
+  --sidebar-hover-background-color: #3c3c3c;
+  --sidebar-hover-text-color: #ffffff;
+
+  --content-background-color: #1a1a1a;
+
+  --foot-background-color: #1a1a1a;
+  --foot-border-color: #333333;
+  --footer-main-background-color: #1a1a1a;
+  --footer-player-bar-background-color: #444444;
+  --footer-player-bar-cur-background-color: #888888;
+  --footer-header-background-color: #2a2a2a;
+  --footer-menu-even-background-color: #252525;
+  --footer-menu-hover-background-color: #333333;
+  --search-input-background-color: #2a2a2a;
+  --footer-player-bar-cur-button-color: #ffffff;
+
+  --window-control-border-color: #444444;
+
+  --important-color: #fff;
+
+  --button-background-color: #333333;
+  --button-border-color: #444444;
+  --button-hover-background-color: #444444;
+
+  --now-playing-page-background-color: #1a1a1a;
+  --now-playing-close-icon-color: #b3b3b3;
+
+  --disable-song-title-color: #666666;
+  --windows-border-color: #333333;
+
+  --songlist-odd-background-color: #252525;
+  --songlist-border-color: transparent;
+  --songlist-hover-background-color: #333333;
+
+  --player-left-icon-color: #b3b3b3;
+  --player-icon-color: #b3b3b3;
+  --player-icon-hover-color: #eeeeee;
+  --player-right-icon-color: #b3b3b3;
+  --player-right-icon-hover-color: #eeeeee;
+  --player-icon-hightlight-color: #eeeeee;
+
+  --dialog-highlight-color: #444444;
+  --dialog-background-color: #2a2a2a;
+  --dialog-text-color: #ffffff;
+
+  --volume-icon-color: #b3b3b3;
+  --volume-bar-background-color: #333333;
+  --volume-bar-current-background-color: #888888;
+
+  --scroll-color: #444444;
+
+  --lyric-icon-background-color: #2a2a2a;
+
+  --footer-background-color: rgba(26, 26, 26, 0.95);
+  --nav-background-color: rgba(26, 26, 26, 0.95);
+  --color-body-bg: #1a1a1a;
+  --white--black: #1a1a1a;
+  --black--white: #e0e0e0;
+  --white--black-background: #e0e0e0;
+
+  --theme-color: #6b9fff;
+  --theme-color-ope: rgba(107, 159, 255, 0.4);
+  --theme-color-hover: #1e3a5f;
+
+  --sidebar-background: #252525;
+  --sidebar-button-background: #333333;
+  --sidebar-splitter: #e0e0e0;
+
+  --shadow-mask: rgba(0, 0, 0, 0.7);
+}

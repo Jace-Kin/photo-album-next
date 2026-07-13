@@ -1,0 +1,3 @@
+- [x] globals.css 的 @theme 警告已配置 VS Code 设置处理
+- [x] 确认第三方文件警告不影响功能
+- [x] VS Code 设置已更新以减少误报

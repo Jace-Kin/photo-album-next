@@ -1,0 +1,165 @@
+'use client'
+
+import { useState } from 'react'
+import { X, Download, Film, Image, FileText, Loader } from 'lucide-react'
+import type { Photo } from '@/types'
+
+interface ExportPanelProps {
+  photos: Photo[]
+  onClose: () => void
+}
+
+export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
+  const [exportType, setExportType] = useState<'video' | 'zip' | 'json'>('zip')
+  const [isExporting, setIsExporting] = useState(false)
+  const [progress, setProgress] = useState(0)
+
+  const handleExport = async () => {
+    setIsExporting(true)
+    setProgress(0)
+
+    try {
+      if (exportType === 'json') {
+        const data = photos.map(p => ({
+          filename: p.filename,
+          date: p.date,
+          exifDate: p.exifDate,
+          description: p.description,
+          tags: p.tags?.map(t => t.name),
+        }))
+        
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `photo-album-${new Date().toISOString().split('T')[0]}.json`
+        a.click()
+        URL.revokeObjectURL(url)
+        
+        setProgress(100)
+      } else if (exportType === 'zip') {
+        alert('ZIP 导出鍔熻兘开发中锛屾暚璇锋湡寰咃紒')
+      } else if (exportType === 'video') {
+        alert('视频导出鍔熻兘开发中锛屾暚璇锋湡寰咃紒')
+      }
+    } catch (error) {
+      console.error('Export failed:', error)
+      alert('导出失败锛岃重试')
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
+  const exportOptions = [
+    {
+      type: 'zip' as const,
+      icon: Image,
+      title: 'ZIP 压缩包,'
+      description: '导出鎵€月夌収鐗囦负 ZIP 压缩包,'
+      available: false,
+    },
+    {
+      type: 'video' as const,
+      icon: Film,
+      title: '视频',
+      description: '生成鐓х墖杞挱视频',
+      available: false,
+    },
+    {
+      type: 'json' as const,
+      icon: FileText,
+      title: 'JSON 数据',
+      description: '导出鐓х墖鍏冩暟鎹紙鎻忚堪銆佹爣绛剧瓑锛,'
+      available: true,
+    },
+  ]
+
+  return (
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+        <div className="flex items-center justify-between p-4 border-b border-gray-100">
+          <h3 className="text-lg font-medium text-gray-800">导出影集</h3>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 transition-colors"
+          >
+            <X size={20} className="text-gray-500" />
+          </button>
+        </div>
+
+        <div className="p-4 space-y-3">
+          {exportOptions.map((option) => {
+            const Icon = option.icon
+            return (
+              <button
+                key={option.type}
+                onClick={() => setExportType(option.type)}
+                disabled={!option.available}
+                className={`w-full p-4 rounded-xl border-2 transition-all text-left ${
+                  exportType === option.type
+                    ? 'border-primary bg-primary/5'
+                    : 'border-gray-100 hover:border-gray-200'
+                } ${!option.available ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
+                <div className="flex items-start gap-3">
+                  <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                    exportType === option.type ? 'bg-primary/10 text-primary' : 'bg-gray-100 text-gray-500'
+                  }`}>
+                    <Icon size={20} />
+                  </div>
+                  <div className="flex-1">
+                    <div className="font-medium text-gray-800">{option.title}</div>
+                    <div className="text-sm text-gray-500">{option.description}</div>
+                    {!option.available && (
+                      <div className="text-xs text-amber-600 mt-1">开发中</div>
+                    )}
+                  </div>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+
+        {isExporting && (
+          <div className="px-4 pb-2">
+            <div className="flex items-center gap-2 text-sm text-gray-600">
+              <Loader size={16} className="animate-spin" />
+              导出中.. {progress}%
+            </div>
+            <div className="mt-2 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-primary transition-all duration-300"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+          </div>
+        )}
+
+        <div className="flex gap-3 p-4 border-t border-gray-100 bg-gray-50">
+          <button
+            onClick={onClose}
+            className="flex-1 py-2.5 px-4 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-200 transition-colors"
+          >
+            取消
+          </button>
+          <button
+            onClick={handleExport}
+            disabled={isExporting}
+            className="flex-1 py-2.5 px-4 rounded-lg text-sm font-medium bg-primary text-white hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            {isExporting ? (
+              <>
+                <Loader size={16} className="animate-spin" />
+                导出中..
+              </>
+            ) : (
+              <>
+                <Download size={16} />
+                开始导出              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

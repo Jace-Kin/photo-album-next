@@ -1,0 +1,6 @@
+- [x] bridge.js 已添加环境检测和兼容处理
+- [x] lowebutil.js 已添加 cookie API 模拟
+- [x] player_thread.js 默认使用 front 模式
+- [x] controller/play.js 在非扩展环境中使用 front 模式
+- [x] 控制台无 Chrome 扩展 API 相关报错
+- [x] 音乐播放器界面正常显示

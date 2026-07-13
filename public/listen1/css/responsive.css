@@ -1,0 +1,799 @@
+/* Listen1 Responsive Design */
+
+/* Use viewport meta to ensure proper scaling on mobile */
+@media screen {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+}
+
+/* Tablet styles (768px - 1024px) */
+@media screen and (max-width: 1024px) {
+  .main .sidebar {
+    flex: 0 0 180px;
+  }
+
+  .footer .left-control {
+    flex: 0 0 250px;
+  }
+
+  .footer .right-control {
+    flex: 0 0 250px;
+  }
+
+  .footer .menu {
+    left: 250px;
+    right: 250px;
+  }
+
+  .page .playsong-detail .detail-head {
+    flex: 0 0 300px;
+  }
+
+  .page .playsong-detail .detail-head .detail-head-cover {
+    width: 200px;
+    height: 200px;
+    margin-top: 80px;
+  }
+
+  .page .playsong-detail .detail-head img {
+    width: 200px;
+    height: 200px;
+  }
+
+  .page .playsong-detail .detail-songinfo .lyric {
+    flex: 0 0 300px;
+  }
+}
+
+/* Mobile styles (< 768px) */
+@media screen and (max-width: 768px) {
+  /* Hide sidebar on mobile */
+  .main .sidebar {
+    display: none;
+  }
+
+  /* Content full width */
+  .main .content {
+    width: 100%;
+  }
+
+  /* Navigation bar */
+  .main .content .navigation {
+    height: 46px;
+    flex: 0 0 46px;
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+  }
+
+  .navigation .backfront {
+    flex: 0 0 36px;
+    padding: 0 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: normal;
+  }
+
+  .navigation .backfront .icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0;
+    padding: 4px;
+  }
+
+  .navigation .backfront .icon:nth-of-type(1) {
+    margin-right: 2px;
+  }
+
+  .navigation .search {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  .navigation .search-input {
+    width: 100%;
+    max-width: none;
+    height: 28px;
+    font-size: 13px;
+    padding-left: 10px;
+    border-radius: 14px;
+  }
+
+  .navigation .settings {
+    flex: 0 0 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .navigation .window-control {
+    display: none;
+  }
+
+  .navigation svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .navigation .icon {
+    opacity: 0.6;
+  }
+
+  .navigation .icon:hover {
+    opacity: 1;
+  }
+
+  /* Footer / Player controls */
+  .footer {
+    height: 60px;
+  }
+
+  .footer .left-control {
+    flex: 0 0 70px;
+    padding: 0 4px;
+  }
+
+  .footer .left-control .icon {
+    font-size: 16px;
+    margin: 0 6px;
+  }
+
+  .footer .left-control .icon:first-of-type {
+    margin-left: 8px;
+  }
+
+  .footer .main-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .footer .main-info .cover {
+    height: 44px;
+    width: 44px;
+    flex: 0 0 44px;
+  }
+
+  .footer .main-info .cover img{
+    height: 44px;
+    width: 44px;
+  }
+
+  .footer .main-info .detail {
+    padding: 0 4px;
+  }
+
+  .footer .main-info .detail .title{
+    font-size: 12px;
+    margin: 2px 35px 0 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .footer .main-info .detail .more-info{
+    display: none;
+  }
+
+  .footer .main-info .detail .playbar .playbar-clickable{
+    padding: 5px 4px;
+  }
+
+  .footer .main-info .detail .ctrl {
+    padding-right: 4px;
+  }
+
+  .footer .main-info .detail .ctrl:first-of-type .icon {
+    margin-right: 3px;
+  }
+
+  .footer .main-info .detail .ctrl .icon {
+    margin-left: 3px;
+  }
+
+  .footer .right-control {
+    flex: 0 0 60px;
+  }
+
+  .footer .right-control .playlist-toggle{
+    margin-left: 6px;
+  }
+
+  .footer .right-control .lyric-toggle{
+    margin-right: 6px;
+  }
+
+  .footer .right-control .volume-ctrl{
+    display: none;
+  }
+
+  /* Playlist menu - smaller height on mobile */
+  .footer .menu{
+    left: 0;
+    right: 0;
+    bottom: calc(-35vh - 20px);
+    height: 35vh;
+    border-radius: 12px 12px 0 0;
+  }
+
+  .footer .menu.slideup{
+    bottom: 60px;
+  }
+
+  .footer .menu ul.menu-list{
+    height: calc(35vh - 30px);
+  }
+
+  /* Menu header */
+  .footer .menu .menu-header {
+    height: 28px;
+    padding: 0 10px;
+  }
+
+  .footer .menu .menu-header .menu-title {
+    padding: 10px;
+    font-size: 12px;
+  }
+
+  .footer .menu .menu-header .add-all,
+  .footer .menu .menu-header .remove-all {
+    padding-right: 8px;
+  }
+
+  .footer .menu .menu-header .close {
+    flex: 0 0 24px;
+  }
+
+  .footer .menu .menu-header .close svg {
+    height: 14px;
+    width: 14px;
+    margin-right: 2px;
+  }
+
+  /* Song detail page */
+  .page .songdetail-wrapper{
+    bottom: 60px;
+  }
+
+  .page .playsong-detail{
+    flex-direction: column;
+    align-items: center;
+    padding: 8px;
+    left: 4px;
+    right: 4px;
+  }
+
+  .page .playsong-detail .detail-head{
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .page .playsong-detail .detail-head .detail-head-cover{
+    width: 160px;
+    height: 160px;
+    margin-top: 50px;
+    padding: 0;
+  }
+
+  .page .playsong-detail .detail-head img{
+    width: 160px;
+    height: 160px;
+  }
+
+  .page .playsong-detail .detail-songinfo{
+    flex: 1;
+    margin-top: 15px;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .page .playsong-detail .detail-songinfo .title {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .page .playsong-detail .detail-songinfo .title h2{
+    font-size: 16px;
+    text-align: center;
+    margin: 0;
+  }
+
+  .page .playsong-detail .detail-songinfo .title .badge {
+    font-size: 10px;
+    padding: 1px 3px;
+    height: 16px;
+    margin-left: 4px;
+    margin-top: 0;
+  }
+
+  .page .playsong-detail .detail-songinfo .info {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    padding: 6px 0;
+    border-bottom: 1px solid #333;
+    margin-bottom: 8px;
+  }
+
+  .page .playsong-detail .detail-songinfo .info .singer,
+  .page .playsong-detail .detail-songinfo .info .album {
+    flex: none;
+    width: auto;
+    text-align: center;
+    padding: 0 8px;
+  }
+
+  .page .playsong-detail .detail-songinfo .info .singer {
+    border-right: 1px solid #333;
+  }
+
+  .page .playsong-detail .detail-songinfo .lyric{
+    flex: 0 0 120px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .page .playsong-detail .detail-songinfo .lyric p {
+    margin: 12px 0 0 0;
+  }
+
+  /* Close button on song detail */
+  .page .songdetail-wrapper .close {
+    top: 16px;
+    left: 16px;
+    height: 28px;
+    width: 28px;
+  }
+
+  .page .songdetail-wrapper .window-control {
+    top: 16px;
+    right: 16px;
+    height: 28px;
+  }
+
+  .page .songdetail-wrapper .window-control svg {
+    margin-left: 6px;
+  }
+
+  /* Playlist covers */
+  .page-hot-playlist{
+    padding: 8px;
+  }
+
+  .playlist-covers{
+    padding: 0 4px;
+  }
+
+  .playlist-covers li{
+    flex: 0 1 calc(50% - 8px);
+    min-height: 100px;
+    margin: 0 4px 8px 4px;
+  }
+
+  .playlist-covers .u-cover img{
+    height: 80px;
+    min-width: 80px;
+  }
+
+  .playlist-covers .desc .title {
+    min-height: 24px;
+    font-size: 12px;
+  }
+
+  /* Song list */
+  ul.detail-songlist{
+    padding: 0 8px;
+  }
+
+  ul.detail-songlist li{
+    padding: 0 8px;
+    height: 40px;
+    font-size: 12px;
+  }
+
+  ul.detail-songlist li .title {
+    flex: 2;
+  }
+
+  ul.detail-songlist li .artist,
+  ul.detail-songlist li .album {
+    display: none;
+  }
+
+  ul.detail-songlist li .tools{
+    flex: 0 0 60px;
+  }
+
+  ul.detail-songlist li .tools .icon{
+    width: 14px;
+    height: 14px;
+    margin-right: 6px;
+  }
+
+  /* Playlist detail */
+  .page .playlist-detail .detail-head{
+    flex-direction: column;
+    align-items: center;
+    padding: 10px;
+  }
+
+  .page .playlist-detail .detail-head .detail-head-cover{
+    padding: 10px;
+  }
+
+  .page .playlist-detail .detail-head img{
+    height: 100px;
+    width: 100px;
+  }
+
+  .page .playlist-detail .detail-head .detail-head-title{
+    text-align: center;
+    padding: 0 10px 10px;
+  }
+
+  .page .playlist-detail .detail-head .detail-head-title h2{
+    font-size: 16px;
+  }
+
+  .playlist-button-list{
+    justify-content: center;
+    padding: 0 10px;
+  }
+
+  .playlist-button-list .playlist-button {
+    margin: 0 8px 10px 0;
+    height: 24px;
+  }
+
+  .playlist-button-list .playlist-button.playadd-button{
+    flex: 0 0 80px;
+  }
+
+  .playlist-button-list .playlist-button .play-list {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  /* Settings page */
+  .page .settings-title{
+    margin: 0 12px;
+    font-size: 14px;
+    padding: 8px 0;
+  }
+
+  .page .settings-content{
+    margin: 0 12px 12px 12px;
+  }
+
+  .page .settings-content .shortcut {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .page .settings-content .shortcut_table {
+    overflow-x: auto;
+  }
+
+  .page .settings-content .shortcut_table .shortcut_table-header,
+  .page .settings-content .shortcut_table .shortcut_table-line {
+    min-width: 280px;
+  }
+
+  /* Source list */
+  .source-list{
+    margin: 12px 12px 8px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .source-list .source-button{
+    font-size: 12px;
+    padding-bottom: 2px;
+  }
+
+  .source-list .splitter{
+    display: none;
+  }
+
+  /* Search box */
+  .page .searchbox .search-pagination{
+    padding: 8px;
+  }
+
+  .page .searchbox .playlist-search {
+    position: relative;
+    top: 0;
+    right: 0;
+    margin-bottom: 8px;
+  }
+
+  .page .searchbox .playlist-search .playlist-search-input {
+    width: 100%;
+    max-width: 200px;
+    margin-right: 0;
+    padding: 0 25px 0 25px;
+  }
+
+  /* Dialog */
+  .dialog{
+    width: 90%;
+    max-width: 350px;
+    left: 5%;
+    right: 5%;
+    top: 40px;
+  }
+
+  .dialog-header {
+    height: 28px;
+    padding: 10px;
+    font-size: 14px;
+  }
+
+  .dialog-body{
+    height: 250px;
+    padding: 0 12px;
+  }
+
+  /* Login page */
+  .page .login .usercard{
+    width: 90%;
+    max-width: 300px;
+  }
+
+  .page .login .login-form .login-form_field{
+    width: 90%;
+    max-width: 220px;
+  }
+
+  .page .login .login-submit_button{
+    width: 90%;
+    max-width: 220px;
+  }
+
+  .page .login .login-notice{
+    width: 90%;
+    max-width: 220px;
+  }
+
+  /* Source buttons in footer */
+  .footer .menu .menu-list {
+    font-size: 11px;
+  }
+
+  .footer .menu .menu-list li {
+    height: 28px;
+    padding-right: 12px;
+  }
+
+  .footer .menu .menu-list li .song-title {
+    flex: 2;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .footer .menu .menu-list li .song-singer {
+    flex: 1;
+    display: none;
+  }
+
+  .footer .menu .menu-list li .song-time {
+    flex: 0 0 35px;
+    font-size: 10px;
+  }
+
+  /* Playlist internal UI text adaptation */
+  .page .playlist-detail .detail-head-title h2 {
+    font-size: 16px;
+    line-height: 1.3;
+    word-break: break-word;
+  }
+
+  .page .playlist-detail .detail-head-title .playlist-description {
+    font-size: 11px;
+    line-height: 1.4;
+    max-height: 60px;
+    overflow: hidden;
+  }
+
+  .playlist-button-list .playlist-button {
+    font-size: 11px;
+    padding: 0 8px;
+    min-width: 80px;
+    height: 28px;
+    flex-wrap: nowrap;
+  }
+
+  .playlist-button-list .playlist-button .play-list {
+    flex-direction: row;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .playlist-button-list .playlist-button .play-list svg {
+    flex-shrink: 0;
+  }
+
+  .playlist-button-list .playlist-button svg {
+    width: 12px;
+    height: 12px;
+    margin-right: 4px;
+    flex-shrink: 0;
+  }
+
+  /* Song list item text */
+  ul.detail-songlist li .title a {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+  }
+
+  ul.detail-songlist li .artist a,
+  ul.detail-songlist li .album a {
+    font-size: 11px;
+  }
+
+  /* Hot playlist page title */
+  .page-hot-playlist .section-title {
+    font-size: 14px;
+    padding: 8px 12px;
+    margin: 0;
+  }
+
+  /* Playlist cover title */
+  .playlist-covers .desc .title {
+    font-size: 11px;
+    line-height: 1.3;
+    max-height: 32px;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .playlist-covers .desc .playcount {
+    font-size: 10px;
+  }
+
+  /* Source tabs */
+  .source-list .source-button {
+    font-size: 11px;
+    padding: 4px 8px;
+    border-radius: 12px;
+  }
+
+  /* Search results */
+  .page .searchbox .search-result-item {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+
+  .page .searchbox .search-result-item .title {
+    font-size: 12px;
+  }
+
+  .page .searchbox .search-result-item .artist {
+    font-size: 11px;
+  }
+
+  /* Loading and empty state text */
+  .page .loading,
+  .page .empty {
+    font-size: 13px;
+  }
+
+  /* Toast notification */
+  .toast {
+    font-size: 12px;
+    padding: 8px 16px;
+    max-width: 80%;
+  }
+}
+
+/* Very small screens (< 360px) */
+@media screen and (max-width: 360px) {
+  .footer {
+    height: 56px;
+  }
+
+  .footer .left-control {
+    flex: 0 0 56px;
+  }
+
+  .footer .left-control .icon{
+    font-size: 14px;
+    margin: 0 4px;
+  }
+
+  .footer .left-control .icon:first-of-type{
+    margin-left: 4px;
+  }
+
+  .footer .main-info .cover{
+    height: 36px;
+    width: 36px;
+    flex: 0 0 36px;
+  }
+
+  .footer .main-info .cover img{
+    height: 36px;
+    width: 36px;
+  }
+
+  .footer .main-info .detail .title{
+    font-size: 11px;
+    margin: 2px 28px 0 6px;
+  }
+
+  .footer .right-control {
+    flex: 0 0 50px;
+  }
+
+  .footer .right-control .playlist-toggle{
+    margin-left: 4px;
+  }
+
+  .footer .right-control .lyric-toggle{
+    margin-right: 4px;
+  }
+
+  .footer .menu{
+    bottom: calc(-40vh - 20px);
+    height: 40vh;
+  }
+
+  .footer .menu.slideup{
+    bottom: 56px;
+  }
+
+  .footer .menu ul.menu-list{
+    height: calc(40vh - 28px);
+  }
+
+  .page .songdetail-wrapper{
+    bottom: 56px;
+  }
+
+  .page .playsong-detail .detail-head .detail-head-cover{
+    width: 120px;
+    height: 120px;
+    margin-top: 40px;
+  }
+
+  .page .playsong-detail .detail-head img{
+    width: 120px;
+    height: 120px;
+  }
+
+  .page .playsong-detail .detail-songinfo .lyric{
+    flex: 0 0 100px;
+    font-size: 11px;
+  }
+
+  .page .playsong-detail .detail-songinfo .title h2{
+    font-size: 14px;
+  }
+
+  .playlist-covers li{
+    flex: 0 1 calc(50% - 8px);
+  }
+
+  .playlist-covers .u-cover img{
+    height: 70px;
+    min-width: 70px;
+  }
+}

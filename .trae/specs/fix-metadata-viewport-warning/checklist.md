@@ -1,0 +1,2 @@
+- [x] viewport 使用独立导出，控制台无警告
+- [x] favicon.ico 文件存在，无 404 错误

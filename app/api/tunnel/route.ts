@@ -1,0 +1,113 @@
+import { NextRequest, NextResponse } from 'next/server'
+import {
+  getTunnelStatus,
+  startNgrok,
+  startCloudflared,
+  stopNgrok,
+  stopCloudflared,
+  stopAllTunnels,
+  getConfig,
+  saveConfig,
+  TunnelConfig,
+} from '@/lib/tunnel-service'
+
+export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url)
+  const action = searchParams.get('action')
+  
+  if (action === 'status') {
+    const status = await getTunnelStatus()
+    return NextResponse.json({
+      success: true,
+      ...status,
+    })
+  }
+  
+  if (action === 'config') {
+    const config = getConfig()
+    return NextResponse.json({
+      success: true,
+      config,
+    })
+  }
+  
+  // Default: return full status
+  const status = await getTunnelStatus()
+  return NextResponse.json({
+    success: true,
+    ...status,
+  })
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json()
+    const { action, tool, port = 3000 } = body
+    
+    if (action === 'start') {
+      if (tool === 'ngrok') {
+        const result = await startNgrok(port)
+        return NextResponse.json({
+          success: result.success,
+          url: result.url,
+          error: result.error,
+        })
+      } else if (tool === 'cloudflared') {
+        const result = await startCloudflared(port)
+        return NextResponse.json({
+          success: result.success,
+          url: result.url,
+          error: result.error,
+        })
+      } else {
+        return NextResponse.json({
+          success: false,
+          error: '月煡鐨勫唴缃戠┛閫忓伐鍏,'
+        }, { status: 400 })
+      }
+    }
+    
+    if (action === 'stop') {
+      if (tool === 'ngrok') {
+        stopNgrok()
+        return NextResponse.json({ success: true })
+      } else if (tool === 'cloudflared') {
+        stopCloudflared()
+        return NextResponse.json({ success: true })
+      } else if (tool === 'all') {
+        stopAllTunnels()
+        return NextResponse.json({ success: true })
+      } else {
+        return NextResponse.json({
+          success: false,
+          error: '月煡鐨勫唴缃戠┛閫忓伐鍏,'
+        }, { status: 400 })
+      }
+    }
+    
+    return NextResponse.json({
+      success: false,
+      error: '月煡鐨勬搷浣,'
+    }, { status: 400 })
+  } catch (error) {
+    console.error('Tunnel API error:', error)
+    return NextResponse.json({
+      success: false,
+      error: '操作失败',
+    }, { status: 500 })
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  try {
+    const config: TunnelConfig = await request.json()
+    saveConfig(config)
+    return NextResponse.json({ success: true })
+  } catch (error) {
+    console.error('Failed to save tunnel config:', error)
+    return NextResponse.json({
+      success: false,
+      error: '保存閰嶇疆失败',
+    }, { status: 500 })
+  }
+}

@@ -1,0 +1,1 @@
+- [x] globals.css 无 @theme 警告（需要重新加载 VS Code）

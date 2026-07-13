@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Photo {
+  id          String   @id @default(uuid())
+  filename    String
+  path        String
+  date        DateTime
+  exifDate    DateTime?
+  description String?
+  order       Int      @default(0)
+  isCover     Boolean  @default(false)
+  type        String   @default("image")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tags        PhotoTag[]
+
+  @@index([date])
+  @@index([order])
+  @@index([type])
+}
+
+model Tag {
+  id        String   @id @default(uuid())
+  name      String
+  photos    PhotoTag[]
+  
+  @@unique([name])
+  @@index([name])
+}
+
+model PhotoTag {
+  photoId   String
+  tagId     String
+  photo     Photo @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  tag       Tag   @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([photoId, tagId])
+}
+
+model ShareLink {
+  id          String   @id @default(uuid())
+  url         String   @unique
+  expiryDate  DateTime?
+  createdAt   DateTime @default(now())
+  accessCount Int      @default(0)
+
+  @@index([expiryDate])
+}
+
+model Settings {
+  id               String   @id @default("default")
+  shareBaseUrl     String?
+  autoPlayInterval Int     @default(2700)
+  updatedAt        DateTime @updatedAt
+}

@@ -1,0 +1,8 @@
+- [x] Store 中已添加 gridPhotoIndices 数组
+- [x] Store 中已添加 setGridPhotoIndices action
+- [x] 网格照片索引生成逻辑已修改
+- [x] 首页生成索引并存储到 store
+- [x] PhotoCollageBackground 使用 store 中的索引
+- [x] 首页资源加载完成后再预加载 Gallery 页面资源
+- [x] 预加载照片与实际显示一致
+- [x] 进入 Gallery 页面无延迟

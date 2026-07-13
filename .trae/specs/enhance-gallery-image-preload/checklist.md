@@ -1,0 +1,10 @@
+- [x] Store 中已添加 collagePhotos 数组和 collagePhotosLoaded 状态
+- [x] Store 中已添加 setCollagePhotos action
+- [x] useImagePreload hook 已创建
+- [x] useCollagePhotos hook 已创建并支持缓存
+- [x] 首页已预加载 collagePhotos 数据
+- [x] 首页已预加载照片图片
+- [x] 首页已预加载背景照片图片
+- [x] Gallery 页面使用 store 中的 collagePhotos
+- [x] 从首页进入 Gallery 页面图片立即可见
+- [x] Gallery 页面所有功能正常工作

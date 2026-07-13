@@ -1,0 +1,5 @@
+- [x] 轮播过程中无遮挡问题（交叉淡入淡出实现）
+- [x] 过渡动画平滑自然（CSS transition 400ms ease-in-out）
+- [x] 过渡时长适中（400ms）
+- [x] 布局稳定性良好（transitioningRef 防止冲突）
+- [x] 不同屏幕尺寸下表现正常

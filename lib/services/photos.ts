@@ -1,0 +1,206 @@
+import { prisma } from '@/lib/db'
+import type { Photo } from '@/types'
+
+interface RawPhotoRow {
+  id: string
+  filename: string
+  path: string
+  date: string | Date
+  exifDate: string | Date | null
+  description: string | null
+  order: number
+  isCover: boolean
+  type: string
+  tags: { tag: { id: string; name: string } }[]
+  createdAt: string | Date
+  updatedAt: string | Date
+}
+
+export async function getAllPhotos(): Promise<Photo[]> {
+  const rows = await prisma.photo.findMany({
+    orderBy: [{ order: 'asc' }, { date: 'asc' }],
+    include: { tags: { include: { tag: true } } },
+  })
+  return rows.map(toPhotoDTO)
+}
+
+export async function getPhotoById(id: string): Promise<Photo | null> {
+  const row = await prisma.photo.findUnique({
+    where: { id },
+    include: { tags: { include: { tag: true } } },
+  })
+  return row ? toPhotoDTO(row) : null
+}
+
+export async function getPhotosPaginated({
+  page = 1,
+  pageSize = 60,
+  tag,
+  dateStart,
+  dateEnd,
+  search,
+}: {
+  page?: number
+  pageSize?: number
+  tag?: string
+  dateStart?: string
+  dateEnd?: string
+  search?: string
+} = {}): Promise<{ photos: Photo[]; total: number }> {
+  const where: Record<string, unknown> = {}
+  if (tag) {
+    where.tags = { some: { tag: { name: tag } } }
+  }
+  if (dateStart || dateEnd) {
+    const dateWhere: Record<string, Date> = {}
+    if (dateStart) dateWhere.gte = new Date(dateStart)
+    if (dateEnd) dateWhere.lte = new Date(dateEnd)
+    where.date = dateWhere
+  }
+  if (search) {
+    where.OR = [
+      { description: { contains: search } },
+      { filename: { contains: search } },
+    ]
+  }
+
+  const [photos, total] = await Promise.all([
+    prisma.photo.findMany({
+      where: where as any,
+      orderBy: [{ order: 'asc' }, { date: 'asc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      include: { tags: { include: { tag: true } } },
+    }),
+    prisma.photo.count({ where: where as any }),
+  ])
+
+  return { photos: photos.map(toPhotoDTO), total }
+}
+
+export async function getPhotosStats() {
+  const [total, allTags] = await Promise.all([
+    prisma.photo.count(),
+    prisma.tag.findMany({ orderBy: { name: 'asc' } }),
+  ])
+
+  const first = await prisma.photo.findFirst({
+    orderBy: { date: 'asc' },
+    select: { date: true },
+  })
+  const last = await prisma.photo.findFirst({
+    orderBy: { date: 'desc' },
+    select: { date: true },
+  })
+
+  let growthMonths = 0
+  if (first?.date && last?.date) {
+    const fd = new Date(first.date)
+    const ld = new Date(last.date)
+    growthMonths = Math.max(0, (ld.getFullYear() - fd.getFullYear()) * 12 + (ld.getMonth() - fd.getMonth()))
+  }
+
+  return { count: total, growthMonths, tags: allTags }
+}
+
+export async function getAllTags() {
+  return prisma.tag.findMany({ orderBy: { name: 'asc' } })
+}
+
+export async function createPhoto(params: {
+  filename: string
+  path: string
+  date: string
+  exifDate?: string | null
+  description?: string | null
+  tags?: { name: string }[]
+  order?: number
+  type?: string
+}): Promise<Photo> {
+  const { tags: tagNames = [], ...rest } = params
+  const maxOrder = await prisma.photo.aggregate({ _max: { order: true } })
+  const order = rest.order ?? (maxOrder._max.order ?? 0) + 1
+
+  const row = await prisma.photo.create({
+    data: {
+      id: crypto.randomUUID(),
+      filename: rest.filename,
+      path: rest.path,
+      date: new Date(rest.date),
+      exifDate: rest.exifDate ? new Date(rest.exifDate) : null,
+      description: rest.description,
+      order,
+      type: rest.type ?? 'image',
+      tags: {
+        create: tagNames.map((t) => ({
+          tag: { connectOrCreate: { where: { name: t.name }, create: { id: crypto.randomUUID(), name: t.name } } },
+        })),
+      },
+    },
+    include: { tags: { include: { tag: true } } },
+  })
+
+  return toPhotoDTO(row)
+}
+
+export async function updatePhoto(
+  id: string,
+  params: { description?: string | null; tags?: { name: string }[]; date?: string }
+): Promise<Photo> {
+  const { tags: tagNames, ...rest } = params
+  const data: Record<string, unknown> = {}
+  if (rest.description !== undefined) data.description = rest.description
+  if (rest.date !== undefined) data.date = new Date(rest.date)
+
+  if (tagNames !== undefined && tagNames.length > 0) {
+    data.tags = {
+      create: tagNames.map((t) => ({
+        tag: { connectOrCreate: { where: { name: t.name }, create: { id: crypto.randomUUID(), name: t.name } } },
+      })),
+    }
+  }
+
+  const row = await prisma.photo.update({
+    where: { id },
+    data,
+    include: { tags: { include: { tag: true } } },
+  })
+
+  return toPhotoDTO(row)
+}
+
+export async function deletePhoto(id: string): Promise<void> {
+  await prisma.photo.delete({ where: { id } })
+}
+
+export async function reorderPhotos(photoIds: string[]): Promise<void> {
+  await prisma.$transaction(
+    photoIds.map((id, index) =>
+      prisma.photo.update({ where: { id }, data: { order: index } })
+    )
+  )
+}
+
+export async function setCoverPhoto(id: string): Promise<void> {
+  await prisma.$transaction([
+    prisma.photo.updateMany({ where: { isCover: true }, data: { isCover: false } }),
+    prisma.photo.update({ where: { id }, data: { isCover: true } }),
+  ])
+}
+
+function toPhotoDTO(row: RawPhotoRow): Photo {
+  return {
+    id: row.id,
+    filename: row.filename,
+    path: row.path,
+    date: new Date(row.date),
+    exifDate: row.exifDate ? new Date(row.exifDate) : null,
+    description: row.description,
+    order: row.order,
+    isCover: row.isCover,
+    type: row.type as 'image' | 'video' | undefined,
+    tags: row.tags.map((rt) => ({ id: rt.tag.id, name: rt.tag.name })),
+    createdAt: new Date(row.createdAt),
+    updatedAt: new Date(row.updatedAt),
+  }
+}

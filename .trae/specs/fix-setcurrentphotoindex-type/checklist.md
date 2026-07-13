@@ -1,0 +1,8 @@
+- [x] `app/gallery/page.tsx` 第 84 行使用直接值形式调用 `setCurrentPhotoIndex`
+- [x] `app/gallery/page.tsx` 第 101 行使用直接值形式调用 `setCurrentPhotoIndex`
+- [x] `app/gallery/page.tsx` 第 105 行使用直接值形式调用 `setCurrentPhotoIndex`
+- [x] `lib/hooks/useAutoPlay.ts` 第 15 行使用直接值形式调用 `setCurrentPhotoIndex`
+- [x] TypeScript 类型检查无错误
+- [x] 影集浏览功能正常（照片切换、自动播放）- 代码逻辑验证正确
+- [x] 影集编辑功能正常 - 代码逻辑验证正确
+- [x] 影集筛选功能正常 - 代码逻辑验证正确
