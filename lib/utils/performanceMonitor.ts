@@ -70,18 +70,18 @@ export function generatePerformanceReport(): PerformanceReport {
 export function logPerformanceReport(): void {
   const report = generatePerformanceReport()
   
-  console.group('馃搳 Performance Report')
+  console.group('溪溪 Performance Report')
   
   if (report.memory) {
-    console.log('馃捑 Memory:')
+    console.log('溪溪 Memory:')
     console.log(`  Used: ${report.memory.used} / ${report.memory.limit} (${report.memory.usedPercent})`)
   }
   
-  console.log('馃摝 Cache:')
+  console.log('溪溪 Cache:')
   console.log(`  Images: ${report.cache.imageCount} (${report.cache.imageSize})`)
   console.log(`  Data: ${report.cache.dataCount} (${report.cache.dataSize})`)
   
-  console.log('鈴憋笍 Timing:')
+  console.log('溪溪 Timing:')
   console.log(`  DOM Content Loaded: ${report.timing.domContentLoaded}ms`)
   console.log(`  Load: ${report.timing.load}ms`)
   

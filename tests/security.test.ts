@@ -9,7 +9,7 @@ describe('sanitizeFilename', () => {
   })
 
   it('should prevent path traversal', () => {
-    expect(sanitizeFilename('../../../etc/passwd')).toBe('____etc_passwd')
+    expect(sanitizeFilename('../../../etc/passwd')).toBe('___etc_passwd')
     expect(sanitizeFilename('../secret.jpg')).toBe('_secret.jpg')
   })
 

@@ -56,7 +56,7 @@ export default function SearchBar({ onSearch, autoFocus = false, initialValue = 
         onChange={(e) => handleChange(e.target.value)}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
-        placeholder="搜索鐓х墖..."
+        placeholder="搜索照片..."
         className="w-full h-10 pl-9 pr-8 text-sm bg-gray-100 dark:bg-gray-700 rounded-full border-none outline-none focus:bg-white dark:focus:bg-gray-600 focus:ring-2 focus:ring-primary/30 transition-all text-gray-700 dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500"
       />
       {query && (

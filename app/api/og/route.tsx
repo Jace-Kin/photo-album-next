@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
                 marginRight: '20px',
               }}
             >
-              <span style={{ fontSize: '40px' }}>馃嵓</span>
+              <span style={{ fontSize: '40px' }}>溪溪成长影集</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <h1
@@ -101,14 +101,14 @@ export async function GET(request: NextRequest) {
             </div>
             <div style={{ width: '1px', height: '40px', backgroundColor: '#eee' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <span style={{ fontSize: '36px', fontWeight: 'bold', color: primaryColor }}>馃巰</span>
-              <span style={{ fontSize: '16px', color: '#999' }}>珍贵回忆</span>
+              <span style={{ fontSize: '36px', fontWeight: 'bold', color: primaryColor }}>月</span>
+              <span style={{ fontSize: '16px', color: '#999' }}>成长月份</span>
             </div>
           </div>
         </div>
 
         <p style={{ fontSize: '16px', color: '#999', marginTop: '30px', fontFamily: 'sans-serif' }}>
-          记录成长的每一个瞬间        </p>
+          记录成长的每一个瞬间       </p>
       </div>
     ),
     {

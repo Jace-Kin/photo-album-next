@@ -17,7 +17,7 @@ export default function ConfirmDialog({
   isOpen,
   title,
   message,
-  confirmText = '纭',
+  confirmText = '确认删除',
   cancelText = '取消',
   onConfirm,
   onCancel,

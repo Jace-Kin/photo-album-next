@@ -72,6 +72,8 @@ export const zqmqw = localFont({
   preload: false,
 })
 
+export const ziqumiaowu = zqmqw
+
 export const allFonts = [
   bellamystevenson,
   cervanttis,

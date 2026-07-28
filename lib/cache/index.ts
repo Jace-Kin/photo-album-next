@@ -65,7 +65,7 @@ class UnifiedCache {
   has(key: string): boolean {
     const entry = this.cache.get(key)
     if (!entry) return false
-    return Date.now() - (entry as CacheEntry<unknown>).timestamp <= (entry as CacheEntry<unknown>).ttl ?? DEFAULT_TTL
+    return Date.now() - entry.timestamp <= (entry.ttl ?? DEFAULT_TTL)
   }
 
   clear(): void {

@@ -1,10 +1,12 @@
-import { prisma } from '@/lib/db'
+import { prisma, queryWithTimeout } from '@/lib/db'
 import type { Photo } from '@/types'
 
 interface RawPhotoRow {
   id: string
   filename: string
   path: string
+  thumbnailPath: string | null
+  livePhotoVideoPath: string | null
   date: string | Date
   exifDate: string | Date | null
   description: string | null
@@ -17,19 +19,35 @@ interface RawPhotoRow {
 }
 
 export async function getAllPhotos(): Promise<Photo[]> {
-  const rows = await prisma.photo.findMany({
-    orderBy: [{ order: 'asc' }, { date: 'asc' }],
-    include: { tags: { include: { tag: true } } },
-  })
-  return rows.map(toPhotoDTO)
+  try {
+    const rows = await queryWithTimeout(
+      prisma.photo.findMany({
+        orderBy: [{ order: 'asc' }, { date: 'asc' }],
+        include: { tags: { include: { tag: true } } },
+      }),
+      'getAllPhotos'
+    )
+    return rows.map(toPhotoDTO)
+  } catch (error) {
+    console.error('Failed to load all photos:', error)
+    return []
+  }
 }
 
 export async function getPhotoById(id: string): Promise<Photo | null> {
-  const row = await prisma.photo.findUnique({
-    where: { id },
-    include: { tags: { include: { tag: true } } },
-  })
-  return row ? toPhotoDTO(row) : null
+  try {
+    const row = await queryWithTimeout(
+      prisma.photo.findUnique({
+        where: { id },
+        include: { tags: { include: { tag: true } } },
+      }),
+      'getPhotoById'
+    )
+    return row ? toPhotoDTO(row) : null
+  } catch (error) {
+    console.error('Failed to load photo:', error)
+    return null
+  }
 }
 
 export async function getPhotosPaginated({
@@ -65,14 +83,20 @@ export async function getPhotosPaginated({
   }
 
   const [photos, total] = await Promise.all([
-    prisma.photo.findMany({
-      where: where as any,
-      orderBy: [{ order: 'asc' }, { date: 'asc' }],
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-      include: { tags: { include: { tag: true } } },
-    }),
-    prisma.photo.count({ where: where as any }),
+    queryWithTimeout(
+      prisma.photo.findMany({
+        where: where as any,
+        orderBy: [{ order: 'asc' }, { date: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: { tags: { include: { tag: true } } },
+      }),
+      'findMany'
+    ),
+    queryWithTimeout(
+      prisma.photo.count({ where: where as any }),
+      'count'
+    ),
   ])
 
   return { photos: photos.map(toPhotoDTO), total }
@@ -193,6 +217,8 @@ function toPhotoDTO(row: RawPhotoRow): Photo {
     id: row.id,
     filename: row.filename,
     path: row.path,
+    thumbnailPath: row.thumbnailPath,
+    livePhotoVideoPath: row.livePhotoVideoPath,
     date: new Date(row.date),
     exifDate: row.exifDate ? new Date(row.exifDate) : null,
     description: row.description,

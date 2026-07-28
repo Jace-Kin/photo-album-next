@@ -56,7 +56,7 @@ export const config = {
   },
   
   fonts: {
-    preload: ['瀛楄叮濂囧鐗╄'],
+    preload: ['Inter', 'Dancing Script'],
     display: 'swap' as const,
   },
   

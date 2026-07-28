@@ -242,7 +242,7 @@ export async function startNgrok(port: number = 3000): Promise<{ success: boolea
   const status = await getTunnelStatus()
   
   if (!status.ngrok.installed) {
-    return { success: false, url: null, error: 'ngrok月畨瑁咃紝璇峰厛瀹夎ngrok' }
+    return { success: false, url: null, error: 'ngrok 未安装，请先安装 ngrok' }
   }
   
   if (status.ngrok.running) {
@@ -271,7 +271,7 @@ export async function startNgrok(port: number = 3000): Promise<{ success: boolea
     
     await new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
-        reject(new Error('ngrok鍚姩超时'))
+        reject(new Error('ngrok 隧道启动失败'))
       }, 15000)
       
       ngrokProcess?.stdout?.on('data', (data: Buffer) => {
@@ -299,9 +299,9 @@ export async function startNgrok(port: number = 3000): Promise<{ success: boolea
       return { success: true, url: runningStatus.url, error: null }
     }
     
-    return { success: false, url: null, error: '无法获取ngrok公网地址' }
+    return { success: false, url: null, error: 'ngrok 隧道启动失败' }
   } catch (error) {
-    return { success: false, url: null, error: `启动ngrok失败: ${error}` }
+    return { success: false, url: null, error: `cloudflared 隧道启动失败: ${error}` }
   }
 }
 
@@ -309,7 +309,7 @@ export async function startCloudflared(port: number = 3000): Promise<{ success: 
   const status = await getTunnelStatus()
   
   if (!status.cloudflared.installed) {
-    return { success: false, url: null, error: 'cloudflared未安装' }
+    return { success: false, url: null, error: 'cloudflared 未安装' }
   }
   
   if (status.cloudflared.running) {
@@ -403,7 +403,7 @@ export async function startCloudflared(port: number = 3000): Promise<{ success: 
           console.log('Process still running, assuming success')
           resolve()
         } else {
-          reject(new Error('cloudflared启动超时'))
+      reject(new Error('cloudflared 隧道启动失败'))
         }
       }, 60000)
       
@@ -465,7 +465,7 @@ export async function startCloudflared(port: number = 3000): Promise<{ success: 
     return { success: true, url: tunnelUrl, error: null }
   } catch (error) {
     console.error('startCloudflared error:', error)
-    return { success: false, url: null, error: `启动cloudflared失败: ${error}` }
+    return { success: false, url: null, error: `cloudflared 隧道启动失败: ${error}` }
   }
 }
 

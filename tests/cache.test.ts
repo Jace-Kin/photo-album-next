@@ -10,7 +10,7 @@ describe("UnifiedCache", () => {
     const cache = getCacheManager()
     cache.set("key1", { value: 123 }, 100)
     
-    const result = cache.get("{key1}")
+    const result = cache.get("key1")
     expect(result).toEqual({ value: 123 })
   })
 

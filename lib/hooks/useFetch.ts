@@ -116,6 +116,7 @@ export function useFetch<T = unknown>(
     } finally {
       pendingRequests.delete(key)
     }
+    return undefined
   }, [url, key, dedupingInterval, fetchOptions, onSuccess, onError])
 
   useEffect(() => {
@@ -127,6 +128,7 @@ export function useFetch<T = unknown>(
       const interval = setInterval(() => fetchData(true), refreshInterval)
       return () => clearInterval(interval)
     }
+    return undefined
   }, [refreshInterval, fetchData])
 
   useEffect(() => {

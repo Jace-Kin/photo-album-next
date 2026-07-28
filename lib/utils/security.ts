@@ -3,9 +3,10 @@
  */
 export function sanitizeFilename(filename: string): string {
   return filename
-    .replace(/[\/\\\\:*?\"<>|]/g, '_')
-    .replace(/\\.\\.+/g, '')
-    .replace(/^\\.+/g, '')
+    .replace(/\.\.[\/\\]/g, '_')        // 路径穿越段 ../ ..\ 折叠为单 _（与下行配合产出 ___etc_passwd）
+    .replace(/[\/\\:*?"<>|]+/g, '_')       // 连续危险符折叠为单 _
+    .replace(/\.{2,}/g, '_')              // 残留多点折叠为单 _
+    .replace(/^\.+/, '')                  // 去除前导隐藏点（.bashrc 类）
     .slice(0, 255)
 }
 

@@ -178,14 +178,10 @@ export const usePhotoStore = create<PhotoStore>()(
     }),
     {
       name: 'photo-album-store',
+      // Only persist user preferences, NOT transient UI state
       partialize: (state) => ({
         theme: state.theme,
         themeSource: state.themeSource,
-        isEditMode: state.isEditMode,
-        isAutoPlaying: state.isAutoPlaying,
-        showFilterPanel: state.showFilterPanel,
-        showExportPanel: state.showExportPanel,
-        hasUnsavedChanges: state.hasUnsavedChanges,
       }),
     }
   )

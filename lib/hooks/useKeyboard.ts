@@ -66,5 +66,6 @@ export function useKeyboard(shortcuts: KeyboardShortcuts) {
       window.addEventListener('keydown', handleKeyDown)
       return () => window.removeEventListener('keydown', handleKeyDown)
     }
+    return undefined
   }, [enabled, handleKeyDown])
 }

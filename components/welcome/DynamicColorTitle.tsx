@@ -1,4 +1,4 @@
-'use client'
+﻿﻿﻿﻿﻿﻿﻿'use client'
 
 import { useEffect, useRef, useCallback, useState } from 'react'
 
@@ -88,6 +88,7 @@ export default function DynamicColorTitle({
   const [isReady, setIsReady] = useState(false)
   const [computedFontSize, setComputedFontSize] = useState(48)
   const [activeCanvas, setActiveCanvas] = useState<'A' | 'B'>('A')
+  const activeCanvasRef = useRef<'A' | 'B'>(activeCanvas)
   const [isTransitioning, setIsTransitioning] = useState(false)
   const rafIdRef = useRef<number | null>(null)
   const rvfIdRef = useRef<number | null>(null)
@@ -519,8 +520,8 @@ export default function DynamicColorTitle({
         setActiveCanvas(prev => prev === 'A' ? 'B' : 'A')
       }
     } else {
-      const activeCanvasRef = activeCanvas === 'A' ? canvasRefA : canvasRefB
-      renderToCanvas(activeCanvasRef)
+      const canvasToRender = activeCanvasRef.current === 'A' ? canvasRefA : canvasRefB
+      renderToCanvas(canvasToRender)
     }
 
     if (mediaType === 'image' && 'complete' in mediaElement) {
@@ -531,8 +532,8 @@ export default function DynamicColorTitle({
           const inactiveCanvasRef = activeCanvas === 'A' ? canvasRefB : canvasRefA
           renderToCanvas(inactiveCanvasRef)
         } else {
-          const activeCanvasRef = activeCanvas === 'A' ? canvasRefA : canvasRefB
-          renderToCanvas(activeCanvasRef)
+          const canvasToRender = activeCanvasRef.current === 'A' ? canvasRefA : canvasRefB
+          renderToCanvas(canvasToRender)
         }
       }
       
@@ -553,8 +554,8 @@ export default function DynamicColorTitle({
           const inactiveCanvasRef = activeCanvas === 'A' ? canvasRefB : canvasRefA
           renderToCanvas(inactiveCanvasRef)
         } else {
-          const activeCanvasRef = activeCanvas === 'A' ? canvasRefA : canvasRefB
-          renderToCanvas(activeCanvasRef)
+          const canvasToRender = activeCanvasRef.current === 'A' ? canvasRefA : canvasRefB
+          renderToCanvas(canvasToRender)
         }
       }
       
@@ -568,6 +569,7 @@ export default function DynamicColorTitle({
         video.removeEventListener('loadeddata', handleLoadedData)
       }
     }
+    return undefined
   }, [mediaElement, mediaType, renderPixelComplementary, renderToCanvas, measureText, isReady, activeCanvas])
 
   useEffect(() => {
@@ -577,8 +579,8 @@ export default function DynamicColorTitle({
       const video = mediaElement as HTMLVideoElement
       
       const callback = () => {
-        const activeCanvasRef = activeCanvas === 'A' ? canvasRefA : canvasRefB
-        renderToCanvas(activeCanvasRef)
+        const canvasToRender = activeCanvasRef.current === 'A' ? canvasRefA : canvasRefB
+        renderToCanvas(canvasToRender)
         rvfIdRef.current = video.requestVideoFrameCallback(callback)
       }
       
@@ -591,8 +593,8 @@ export default function DynamicColorTitle({
       }
     } else {
       const animate = () => {
-        const activeCanvasRef = activeCanvas === 'A' ? canvasRefA : canvasRefB
-        renderToCanvas(activeCanvasRef)
+        const canvasToRender = activeCanvasRef.current === 'A' ? canvasRefA : canvasRefB
+        renderToCanvas(canvasToRender)
         rafIdRef.current = requestAnimationFrame(animate)
       }
       
@@ -604,17 +606,17 @@ export default function DynamicColorTitle({
         }
       }
     }
-  }, [mediaElement, mediaType, renderToCanvas, activeCanvas])
+  }, [mediaElement, mediaType, renderToCanvas])
 
   useEffect(() => {
     const handleResize = () => {
       lastCanvasSizeRef.current = { width: 0, height: 0 }
-      const activeCanvasRef = activeCanvas === 'A' ? canvasRefA : canvasRefB
-      renderToCanvas(activeCanvasRef)
+      const canvasToRender = activeCanvasRef.current === 'A' ? canvasRefA : canvasRefB
+      renderToCanvas(canvasToRender)
     }
     window.addEventListener('resize', handleResize)
     return () => window.removeEventListener('resize', handleResize)
-  }, [renderToCanvas, activeCanvas])
+  }, [renderToCanvas])
 
   useEffect(() => {
     return () => {

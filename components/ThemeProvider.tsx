@@ -14,6 +14,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   const setThemeFromSystem = usePhotoStore((state) => state.setThemeFromSystem)
   const [mounted, setMounted] = useState(false)
 
+  // On mount, sync with store theme immediately to avoid flash
   useLayoutEffect(() => {
     const root = document.documentElement
     
@@ -48,9 +49,6 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     return () => mediaQuery.removeEventListener('change', handleChange)
   }, [themeSource, setThemeFromSystem])
 
-  if (!mounted) {
-    return null
-  }
-
+  // Always render children - don't hide content during SSR hydration
   return <>{children}</>
 }

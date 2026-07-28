@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useState, useEffect } from 'react'
 
 interface Particle {
   id: number
@@ -47,10 +47,13 @@ export default function ParticleOverlay({
   minDuration = 20,
   maxDuration = 40,
 }: ParticleOverlayProps) {
-  const particles = useMemo(
-    () => generateParticles(count, { minSize, maxSize, minOpacity, maxOpacity, minDuration, maxDuration }),
-    [count, minSize, maxSize, minOpacity, maxOpacity, minDuration, maxDuration]
-  )
+  // 粒子位置依赖 Math.random()，服务端与客户端各执行一次结果必然不一致，
+  // 会触发 hydration mismatch。先以空数组渲染（SSR 与客户端首帧 hydration 一致），
+  // 在客户端挂载后再生成随机粒子，避免服务端/客户端属性对不上。
+  const [particles, setParticles] = useState<Particle[]>([])
+  useEffect(() => {
+    setParticles(generateParticles(count, { minSize, maxSize, minOpacity, maxOpacity, minDuration, maxDuration }))
+  }, [count, minSize, maxSize, minOpacity, maxOpacity, minDuration, maxDuration])
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none">

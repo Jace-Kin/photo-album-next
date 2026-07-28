@@ -6,6 +6,7 @@ import { existsSync } from 'fs'
 import { join } from 'path'
 import { revalidateGallery } from './revalidation'
 import type { Photo } from '@/types'
+import { requireAdminOrThrow } from '@/lib/auth-guard'
 
 export interface ActionResult<T = void> {
   success: boolean
@@ -38,6 +39,7 @@ export interface ReorderPhotosInput {
 export async function updatePhoto(input: UpdatePhotoInput): Promise<PhotoActionResult> {
   try {
     const { id, data } = input
+    await requireAdminOrThrow('updatePhoto')
     const row = await prisma.photo.update({
       where: { id },
       data: {
@@ -69,6 +71,7 @@ export async function updatePhoto(input: UpdatePhotoInput): Promise<PhotoActionR
 
 export async function deletePhoto(input: DeletePhotoInput): Promise<ActionResult> {
   try {
+    await requireAdminOrThrow('deletePhoto')
     await prisma.photo.delete({ where: { id: input.id } })
     
     if (input.filename) {
@@ -88,6 +91,7 @@ export async function deletePhoto(input: DeletePhotoInput): Promise<ActionResult
 
 export async function reorderPhotos(input: ReorderPhotosInput): Promise<ActionResult> {
   try {
+    await requireAdminOrThrow('reorderPhotos')
     const photoIds = input.photos.map((p) => p.id)
     await prisma.$transaction(
       photoIds.map((id, index) =>
@@ -119,6 +123,7 @@ export interface SaveAllPhotosInput {
 
 export async function saveAllPhotos(input: SaveAllPhotosInput): Promise<ActionResult> {
   try {
+    await requireAdminOrThrow('saveAllPhotos')
     const ops = input.photos.map((p) =>
       prisma.photo.upsert({
         where: { id: p.id },

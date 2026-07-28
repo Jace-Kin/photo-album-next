@@ -24,7 +24,7 @@ export {
 export { useHead, generateMetaTags } from './useHead'
 export type { SortType } from './useUrlFilterState'
 
-// Responsive/layout hooks - exported directly from source modules
+// Responsive/layout hooks
 export { useResponsive, useBreakpoint, useWindowSize, useResponsiveSafe } from './useBreakpoint'
 export { useDevicePixelRatio, useImageQuality } from './useDpr'
 export { useSpacing, useSpacingSafe, useMasonryConfig, useMasonryConfigSafe, useGridConfig, useWelcomeHeight } from './useLayoutConfig'
@@ -33,11 +33,15 @@ export { useOrientation } from './useResponsive'
 // Device type hooks
 export { useIsMobile, useIsTablet, useIsDesktop, useDeviceType, useMediaQuery } from './useBreakpoint'
 
-// Types
-export type { Breakpoint, ResponsiveInfo, DeviceType, Orientation, DprLevel, SpacingConfig, HeightBreakpoint } from './useResponsive'
+// Types - from correct source files
+export type { Breakpoint, ResponsiveInfo, DeviceType } from './useBreakpoint'
+export type { Orientation } from './useResponsive'
+export type { DprLevel } from './useDpr'
+export type { SpacingConfig, HeightBreakpoint } from './useLayoutConfig'
 
 // Constants
-export { SPACING_CONFIG, BREAKPOINTS, WELCOME_HEIGHT_BREAKPOINTS, WELCOME_HEIGHT_CONFIG } from './useLayoutConfig'
+export { BREAKPOINTS } from './useBreakpoint'
+export { SPACING_CONFIG, WELCOME_HEIGHT_BREAKPOINTS, WELCOME_HEIGHT_CONFIG } from './useLayoutConfig'
 
 // Utility hooks
 export {

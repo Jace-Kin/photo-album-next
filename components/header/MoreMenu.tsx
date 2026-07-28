@@ -74,7 +74,7 @@ export default function MoreMenu({
         className={`w-9 h-9 sm:w-10 sm:h-10 action-btn dark:text-gray-300 dark:hover:text-white touch-manipulation ${
           isOpen ? 'text-primary bg-primary/10' : ''
         }`}
-        title="鏇村"
+        title="更多"
       >
         <MoreVertical size={18} className="sm:w-5 sm:h-5" />
       </button>
@@ -90,7 +90,7 @@ export default function MoreMenu({
                 }`}
               >
                 {isEditMode ? <Check size={18} /> : <Edit3 size={18} />}
-                {isEditMode ? '退出编辑 : '编辑模式'}'
+                {isEditMode ? '退出编辑模式' : '进入编辑模式'}
               </button>
             )}
 
@@ -100,8 +100,7 @@ export default function MoreMenu({
                 className="w-full px-4 py-2.5 text-sm text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-3 text-gray-700 dark:text-gray-200"
               >
                 <Download size={18} />
-                导出
-              </button>
+                导出              </button>
             )}
 
             <button
@@ -111,7 +110,7 @@ export default function MoreMenu({
               }`}
             >
               {isAutoPlaying ? <Pause size={18} /> : <Play size={18} />}
-              {isAutoPlaying ? '鍋滄播放' : '自动播放'}
+              {isAutoPlaying ? '停止自动播放' : '开始自动播放'}
             </button>
 
             <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
@@ -123,7 +122,7 @@ export default function MoreMenu({
               }`}
             >
               <ArrowUpAz size={18} />
-              时间正序
+              升序排列
             </button>
 
             <button
@@ -133,7 +132,7 @@ export default function MoreMenu({
               }`}
             >
               <ArrowDownZa size={18} />
-              时间倒序
+              降序排列
             </button>
 
             <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
@@ -143,15 +142,14 @@ export default function MoreMenu({
               className="w-full px-4 py-2.5 text-sm text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-3 text-gray-700 dark:text-gray-200"
             >
               <Share2 size={18} />
-              分享
-            </button>
+                分享              </button>
 
             <button
               onClick={() => handleItemClick(onThemeToggle)}
               className="w-full px-4 py-2.5 text-sm text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-3 text-gray-700 dark:text-gray-200"
             >
               {isDark ? <Sun size={18} /> : <Moon size={18} />}
-              {isDark ? '娴呰壊妯″紡' : '娣辫壊妯″紡'}
+                {isDark ? '浅色主题' : '深色主题'}
             </button>
           </div>
         </div>
@@ -159,3 +157,4 @@ export default function MoreMenu({
     </div>
   )
 }
+

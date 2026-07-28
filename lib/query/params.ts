@@ -62,7 +62,7 @@ export type PhotoEdit = z.infer<typeof PhotoEditSchema>
 
 export const UploadSchema = z.object({
 
-  files: z.array(z.instanceof(File)).min(1, '请选择至少一个文件'),
+  files: z.array(z.instanceof(File)).min(1, '至少需要选择一个文件'),
 
   albumId: z.string().optional(),
 

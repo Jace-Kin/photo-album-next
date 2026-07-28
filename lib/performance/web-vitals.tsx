@@ -449,7 +449,7 @@ export function PerformanceReporter({
       const scores = getScore()
 
       if (report.length > 0) {
-        console.group('馃搳 Core Web Vitals Report')
+        console.group('妫ｅ啯鎯?Core Web Vitals Report')
         console.table(
           report.map((r) => ({
             Metric: r.name.toUpperCase(),
@@ -461,13 +461,13 @@ export function PerformanceReporter({
       }
 
       if (scores.length > 0) {
-        console.group('馃搱 Performance Scores')
+        console.group('妫ｅ啯鎯?Performance Scores')
         console.table(scores)
         console.groupEnd()
       }
 
       if (budgetResult.violations.length > 0) {
-        console.group('鈿狅笍 Budget Violations')
+        console.group('闁宠法濯寸粭?Budget Violations')
         budgetResult.violations.forEach((v) => {
           if (v.type === 'error') {
             console.error(v.message)
@@ -507,7 +507,7 @@ export function PerformanceReporter({
       }}
     >
       <div style={{ fontWeight: 'bold', marginBottom: '8px', borderBottom: '1px solid #444', paddingBottom: '4px' }}>
-        馃搳 Web Vitals
+        妫ｅ啯鎯?Web Vitals
       </div>
       {Object.entries(metrics).map(([name, value]) => {
         if (value === null) return null
@@ -527,7 +527,7 @@ export function PerformanceReporter({
       {budgetResult.violations.length > 0 && (
         <div style={{ marginTop: '8px', borderTop: '1px solid #444', paddingTop: '8px' }}>
           <div style={{ fontWeight: 'bold', marginBottom: '4px', color: '#fbbf24' }}>
-            鈿狅笍 Budget Alerts ({budgetResult.violations.length})
+            闁宠法濯寸粭?Budget Alerts ({budgetResult.violations.length})
           </div>
           {budgetResult.violations.map((v, i) => (
             <div key={i} style={{ color: v.type === 'error' ? '#f87171' : '#fbbf24', fontSize: '11px' }}>

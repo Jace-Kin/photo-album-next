@@ -74,7 +74,7 @@ export default function DropZone({ onFileDrop, onError, className = '' }: DropZo
     if (files.length === 0) return
 
     if (files.length > 1) {
-      onError?.('一次只能上传一个文件，已选择第一个文件')
+    onError?.('拖拽文件到此上传，或点击选择文件')
     }
 
     const file = files[0]
@@ -143,11 +143,11 @@ export default function DropZone({ onFileDrop, onError, className = '' }: DropZo
         </div>
         
         <p className="text-base font-medium text-gray-700 mb-2">
-          {isDragging ? '释放文件以上传' : '拖拽文件到这里'}
+{isDragging ? '松开鼠标释放文件' : '点击或拖拽文件到这里'}
         </p>
         
         <p className="text-sm text-gray-500 mb-4">
-          或点击选择文件
+      拖拽文件到此上传
         </p>
         
         <div className="flex flex-wrap justify-center gap-2">

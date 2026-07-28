@@ -11,6 +11,8 @@ export interface PhotoCardServerProps {
   className?: string
 }
 
+const PLACEHOLDER_BLUR = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIj48c3RvcCBvZmZzZXQ9IjIwJSIgc3RvcC1jb2xvcj0iI2Y1YjhiNyIvPjxzdG9wIG9mZnNldD0iNTAlIiBzdG9wLWNvbG9yPSIjZThhMGEwIi8+PHN0b3Agb2Zmc2V0PSI4MCUiIHN0b3AtY29sb3I9IiNmNWI4YjciLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMTAiIGhlaWdodD0iMTAiIGZpbGw9IiNmMGQwZDAiIC8+PHJlY3Qgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIiBmaWxsPSJ1cmwoI2cpIiAvPjwvc3ZnPg=="
+
 function getHeightClass(aspectRatio: number): string {
   if (aspectRatio > 1.2) return 'aspect-[4/3]'
   if (aspectRatio < 0.8) return 'aspect-[3/4]'
@@ -41,7 +43,7 @@ export default function PhotoCardServer({
   
   return (
     <div
-      className={`relative group overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800 ${heightClass} ${className}`}
+      className="relative group overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800"
       data-photo-id={photo.id}
       data-photo-index={index}
     >
@@ -53,41 +55,25 @@ export default function PhotoCardServer({
         className="object-cover transition-transform duration-300 group-hover:scale-105"
         loading={shouldPriority ? 'eager' : 'lazy'}
         priority={shouldPriority}
-        placeholder="empty"
+        placeholder="blur"
+        blurDataURL={PLACEHOLDER_BLUR}
       />
 
       <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
 
-      {showDescription && (photo.description || formattedDate) && (
-        <div className="absolute bottom-0 left-0 right-0 p-3 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-          {photo.description && (
-            <p className="text-sm text-white font-medium truncate drop-shadow-lg">
-              {photo.description}
-            </p>
-          )}
-          {formattedDate && (
-            <p className="text-xs text-white/80 mt-0.5 drop-shadow">
-              {formattedDate}
-            </p>
-          )}
+      {showDescription && photo.description && (
+        <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+          <p className="text-white text-xs truncate">{photo.description}</p>
         </div>
       )}
 
       {showTags && photo.tags && photo.tags.length > 0 && (
-        <div className="absolute top-2 right-2 flex flex-wrap gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-          {photo.tags.slice(0, 3).map(tag => (
-            <span
-              key={tag.id}
-              className="px-2 py-0.5 text-[10px] bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-full text-gray-700 dark:text-gray-200 shadow-sm"
-            >
+        <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+          {photo.tags.slice(0, 2).map(tag => (
+            <span key={tag.id} className="px-1.5 py-0.5 bg-primary/80 text-white text-[10px] rounded-full">
               {tag.name}
             </span>
           ))}
-          {photo.tags.length > 3 && (
-            <span className="px-2 py-0.5 text-[10px] bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-full text-gray-500 dark:text-gray-400 shadow-sm">
-              +{photo.tags.length - 3}
-            </span>
-          )}
         </div>
       )}
     </div>

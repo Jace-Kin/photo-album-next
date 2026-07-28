@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
     if (!imageBase64) {
       return NextResponse.json({
         success: false,
-        error: '缂哄皯图片鏁版嵁',
+        error: '缺少图片数据',
       }, { status: 400 })
     }
     

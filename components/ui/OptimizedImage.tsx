@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
-import Image, { ImageProps } from 'next/image'
+import Image from 'next/image'
+import type { ImageProps } from 'next/image'
 import { generatePlaceholderURL, PLACEHOLDER_COLORS, type PlaceholderColorKey } from '@/lib/images/placeholder'
 
 export interface OptimizedImageProps extends Omit<ImageProps, 'onLoad' | 'onError'> {

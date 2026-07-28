@@ -11,7 +11,7 @@ export async function GET() {
   } catch (error) {
     return NextResponse.json({
       success: false,
-      error: error instanceof Error ? error.message : '获取 AI 服务状态失败,'
+      error: error instanceof Error ? error.message : '获取 AI 服务状态失败'
     }, { status: 500 })
   }
 }

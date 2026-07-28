@@ -78,7 +78,12 @@ const nextConfig: NextConfig = {
       headers: [
         {
           key: 'Cache-Control',
-          value: 'public, max-age=31536000, immutable',
+          // dev 下关闭 immutable：Turbopack 的 chunk URL 是稳定 ID 不带内容哈希，
+          // immutable 会让浏览器永久缓存旧 chunk，源码改了也看不到。生产保留 immutable。
+          value:
+            process.env.NODE_ENV === 'production'
+              ? 'public, max-age=31536000, immutable'
+              : 'no-cache, no-store, must-revalidate',
         },
       ],
     },

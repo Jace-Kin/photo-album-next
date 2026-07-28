@@ -8,8 +8,8 @@ import {
   stopAllTunnels,
   getConfig,
   saveConfig,
-  TunnelConfig,
 } from '@/lib/tunnel-service'
+import type { TunnelConfig } from '@/lib/tunnel-service'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
       } else {
         return NextResponse.json({
           success: false,
-          error: '月煡鐨勫唴缃戠┛閫忓伐鍏,'
+          error: '请选择有效的工具'
         }, { status: 400 })
       }
     }
@@ -80,14 +80,14 @@ export async function POST(request: NextRequest) {
       } else {
         return NextResponse.json({
           success: false,
-          error: '月煡鐨勫唴缃戠┛閫忓伐鍏,'
+          error: '请选择有效的工具'
         }, { status: 400 })
       }
     }
     
     return NextResponse.json({
       success: false,
-      error: '月煡鐨勬搷浣,'
+      error: '未知的操作类型'
     }, { status: 400 })
   } catch (error) {
     console.error('Tunnel API error:', error)
@@ -107,7 +107,7 @@ export async function PUT(request: NextRequest) {
     console.error('Failed to save tunnel config:', error)
     return NextResponse.json({
       success: false,
-      error: '保存閰嶇疆失败',
+      error: '保存配置失败',
     }, { status: 500 })
   }
 }

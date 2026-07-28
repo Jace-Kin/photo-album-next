@@ -11,6 +11,8 @@ export interface Photo {
   createdAt: Date
   updatedAt: Date
   type?: 'image' | 'video'
+  thumbnailPath?: string | null
+  livePhotoVideoPath?: string | null
   dateModified?: boolean
 }
 
