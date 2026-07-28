@@ -38,13 +38,13 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
         
         setProgress(100)
       } else if (exportType === 'zip') {
-        alert('ZIP 导出鍔熻兘开发中锛屾暚璇锋湡寰咃紒')
+          alert('ZIP 导出功能开发中，敬请期待！')
       } else if (exportType === 'video') {
-        alert('视频导出鍔熻兘开发中锛屾暚璇锋湡寰咃紒')
+          alert('视频导出功能开发中，敬请期待！')
       }
     } catch (error) {
       console.error('Export failed:', error)
-      alert('导出失败锛岃重试')
+        alert('导出失败，请重试')
     } finally {
       setIsExporting(false)
     }
@@ -54,22 +54,22 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
     {
       type: 'zip' as const,
       icon: Image,
-      title: 'ZIP 压缩包,'
-      description: '导出鎵€月夌収鐗囦负 ZIP 压缩包,'
+      title: 'ZIP 压缩包',
+      description: '导出所有照片为 ZIP 压缩包',
       available: false,
     },
     {
       type: 'video' as const,
       icon: Film,
       title: '视频',
-      description: '生成鐓х墖杞挱视频',
+      description: '生成照片轮播视频',
       available: false,
     },
     {
       type: 'json' as const,
       icon: FileText,
       title: 'JSON 数据',
-      description: '导出鐓х墖鍏冩暟鎹紙鎻忚堪銆佹爣绛剧瓑锛,'
+      description: '导出照片元数据（描述、标签等）',
       available: true,
     },
   ]
@@ -81,7 +81,7 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
           <h3 className="text-lg font-medium text-gray-800">导出影集</h3>
           <button
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 transition-colors"
+            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 transition-colors"
           >
             <X size={20} className="text-gray-500" />
           </button>
@@ -135,17 +135,17 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
           </div>
         )}
 
-        <div className="flex gap-3 p-4 border-t border-gray-100 bg-gray-50">
+        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 p-4 border-t border-gray-100 bg-gray-50">
           <button
             onClick={onClose}
-            className="flex-1 py-2.5 px-4 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-200 transition-colors"
+            className="flex-1 py-3 px-4 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-200 transition-colors"
           >
             取消
           </button>
           <button
             onClick={handleExport}
             disabled={isExporting}
-            className="flex-1 py-2.5 px-4 rounded-lg text-sm font-medium bg-primary text-white hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="flex-1 py-3 px-4 rounded-lg text-sm font-medium bg-primary text-white hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {isExporting ? (
               <>

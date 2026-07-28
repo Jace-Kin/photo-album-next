@@ -67,11 +67,11 @@ export default function UploadForm({ isOpen, onClose, onSuccess }: UploadFormPro
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center">
       <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden">
         <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-700">
-          <h3 className="text-lg font-medium text-gray-800 dark:text-gray-100">上传鐓х墖</h3>
+        <h3 className="text-lg font-medium text-gray-800 dark:text-gray-100">上传照片</h3>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
           >
             <X size={20} className="text-gray-500 dark:text-gray-400" />
           </button>
@@ -100,8 +100,8 @@ export default function UploadForm({ isOpen, onClose, onSuccess }: UploadFormPro
             ) : (
               <label className="cursor-pointer block">
                 <Upload className="w-12 h-12 mx-auto text-gray-400 mb-2" />
-                <p className="text-sm text-gray-500 dark:text-gray-400">鐐瑰嚮鎴栨嫋鎷戒笂浼</p>
-                <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">鏀寔 JPG, PNG, GIF, MP4</p>
+          <p className="text-sm text-gray-500 dark:text-gray-400">点击或拖拽文件到此上传</p>
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">支持 JPG, PNG, GIF, MP4</p>
                 <input
                   type="file"
                   name="file"
@@ -120,7 +120,7 @@ export default function UploadForm({ isOpen, onClose, onSuccess }: UploadFormPro
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              日ユ湡
+          <span className="text-sm">日期</span>
             </label>
             <input
               type="date"
@@ -132,7 +132,7 @@ export default function UploadForm({ isOpen, onClose, onSuccess }: UploadFormPro
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              鎻忚堪
+          <span className="text-sm">描述</span>
             </label>
             <textarea
               name="description"
@@ -144,7 +144,7 @@ export default function UploadForm({ isOpen, onClose, onSuccess }: UploadFormPro
 
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              标签
+          <span className="text-sm">上传中...</span>
             </label>
             <div className="flex gap-2 mb-2">
               <input
@@ -153,14 +153,14 @@ export default function UploadForm({ isOpen, onClose, onSuccess }: UploadFormPro
                 onChange={(e) => setNewTag(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addTag())}
                 className="flex-1 px-3 py-2 border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200"
-                placeholder="娣诲姞标签..."
+          placeholder="添加标签..."
               />
               <button
                 type="button"
                 onClick={addTag}
                 className="px-4 py-2 bg-gray-100 dark:bg-gray-700 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600"
               >
-                娣诲姞
+          <span className="text-sm">添加</span>
               </button>
             </div>
             <input type="hidden" name="tags" value={JSON.stringify(tags)} />
@@ -189,7 +189,7 @@ export default function UploadForm({ isOpen, onClose, onSuccess }: UploadFormPro
               onClick={onClose}
               className="flex-1 py-2.5 px-4 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
             >
-              取消
+          <span className="text-sm">删除</span>
             </button>
             <button
               type="submit"
@@ -199,10 +199,10 @@ export default function UploadForm({ isOpen, onClose, onSuccess }: UploadFormPro
               {isPending ? (
                 <>
                   <Loader2 size={16} className="animate-spin" />
-                  上传中..
+        上传完成.
                 </>
               ) : (
-                '上传'
+        "上传完成."
               )}
             </button>
           </div>

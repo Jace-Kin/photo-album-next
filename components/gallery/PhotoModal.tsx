@@ -27,8 +27,10 @@ interface PhotoModalProps {
   animationOrigin?: AnimationOrigin | null
 }
 
-const SWIPE_THRESHOLD = 50
-const CLOSE_SWIPE_THRESHOLD = 100
+// 竖屏单手操作位移偏小,阈值按屏幕宽度自适应:小屏 40、大屏 56,兼顾灵敏与防误触。
+const SWIPE_THRESHOLD = typeof window !== "undefined" && window.innerWidth < 640 ? 40 : 56
+// 下滑关闭:竖屏 80 更易触发(手势自然向上/下滑距短),大屏 120 防误关。
+const CLOSE_SWIPE_THRESHOLD = typeof window !== "undefined" && window.innerWidth < 640 ? 80 : 120
 const ANIMATION_DURATION = 300
 
 export default function PhotoModal({
@@ -230,6 +232,8 @@ export default function PhotoModal({
     const deltaX = touch.clientX - touchStart.x
     const deltaY = touch.clientY - touchStart.y
 
+    // 起手 8px 内视为抖动,不更新位移,防误触发左右切/下滑关的视觉位移。
+    if (Math.abs(deltaX) < 8 && Math.abs(deltaY) < 8) return
     setTouchDelta({ x: deltaX, y: deltaY })
   }, [touchStart])
 
@@ -247,9 +251,11 @@ export default function PhotoModal({
     const absX = Math.abs(deltaX)
     const absY = Math.abs(deltaY)
 
-    if (absY > absX && deltaY > CLOSE_SWIPE_THRESHOLD) {
+    // 主轴判定:absY > absX 垂直主轴才判下滑关,否则才判左右切,避免斜滑误关+误切。
+    // 垂直主轴下滑超阈值 -> 关闭;水平主轴左右滑超阈值 -> 切换。短滑不触发(保持当前)。
+    if (absY >= absX && deltaY > CLOSE_SWIPE_THRESHOLD) {
       handleClose()
-    } else if (absX > SWIPE_THRESHOLD) {
+    } else if (absX > absY && Math.abs(deltaX) > SWIPE_THRESHOLD) {
       if (deltaX > 0) {
         onPrev()
       } else {
@@ -456,7 +462,8 @@ export default function PhotoModal({
             {new Date(photo.exifDate || photo.date).toLocaleDateString('zh-CN')}
           </p>
 
-          <div className="flex items-center justify-center gap-2 sm:gap-4 mt-1.5 sm:mt-2">
+          {/* 竖屏三控件(实况/自动播放/计数)水平易溢出,允许换行+居中,避免横向滚动与按压重叠 */}
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 mt-1.5 sm:mt-2">
             {photo.livePhotoVideoPath && !isVideo && (
               <button
                 onClick={(e) => {
