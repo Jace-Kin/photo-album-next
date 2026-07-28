@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useCallback, useState, useRef } from 'react'
+import { useEffect, useCallback, useState, useRef, useMemo } from 'react'
 import Image from 'next/image'
-import { X, ChevronLeft, ChevronRight, Play, Pause } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, Play, Pause, Aperture } from 'lucide-react'
 import type { Photo } from '@/types'
 
 interface AnimationOrigin {
@@ -14,6 +14,8 @@ interface AnimationOrigin {
 
 interface PhotoModalProps {
   photo: Photo
+  photos: Photo[]
+  preloadCount?: number
   onClose: () => void
   onPrev: () => void
   onNext: () => void
@@ -31,6 +33,8 @@ const ANIMATION_DURATION = 300
 
 export default function PhotoModal({
   photo,
+  photos,
+  preloadCount = 3,
   onClose,
   onPrev,
   onNext,
@@ -47,7 +51,11 @@ export default function PhotoModal({
   const [isSwiping, setIsSwiping] = useState(false)
   const [animationState, setAnimationState] = useState<'opening' | 'open' | 'closing'>('opening')
   const [animationStyle, setAnimationStyle] = useState<React.CSSProperties | null>(null)
+  // 图片是否加载完成：用于让描述/日期与图片同步淡入，避免文字先跳、图后到。
   const [imageLoaded, setImageLoaded] = useState(false)
+  const [isLivePlaying, setIsLivePlaying] = useState(false)
+  const [liveVideoReady, setLiveVideoReady] = useState(false)
+  const liveVideoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const animationOriginRef = useRef(animationOrigin)
@@ -56,17 +64,33 @@ export default function PhotoModal({
     animationOriginRef.current = animationOrigin
   }, [animationOrigin])
 
+  // 切换照片时重置加载态；加载完成后联动描述/日期同步淡入。
+  useEffect(() => {
+    setImageLoaded(false)
+    setIsLivePlaying(false)
+    setLiveVideoReady(false)
+  }, [photo?.path])
+
+  // 预取接下来的几张模态尺寸图。复用同样的 sizes="90vw"，命中 next/image 的精确优化缓存，
+  // 自动播放切换时图片已就绪，避免“前几张加载慢”且与文字同步。
+  const preloadPhotos = useMemo<Photo[]>(() => {
+    if (!photos || photos.length === 0) return []
+    const list: Photo[] = []
+    for (let i = 1; i <= preloadCount; i++) {
+      const p = photos[(currentIndex + i) % photos.length]
+      if (p && p.id !== photo?.id) list.push(p)
+    }
+    return list
+  }, [photos, currentIndex, preloadCount, photo?.id])
+
   useEffect(() => {
     const updateWindowSize = () => {
-      setWindowSize({
-        width: window.innerWidth,
-        height: window.innerHeight
-      })
+      setWindowSize({ width: window.innerWidth, height: window.innerHeight })
     }
-    
+
     updateWindowSize()
     window.addEventListener('resize', updateWindowSize)
-    
+
     return () => window.removeEventListener('resize', updateWindowSize)
   }, [])
 
@@ -81,19 +105,19 @@ export default function PhotoModal({
       const modalCenterY = contentRect.top + contentRect.height / 2
       const cardCenterX = animationOrigin.x + animationOrigin.width / 2
       const cardCenterY = animationOrigin.y + animationOrigin.height / 2
-      
+
       const translateX = cardCenterX - modalCenterX
       const translateY = cardCenterY - modalCenterY
-      
+
       const scaleX = animationOrigin.width / contentRect.width
       const scaleY = animationOrigin.height / contentRect.height
       const scale = Math.min(scaleX, scaleY, 0.5)
-      
+
       setAnimationStyle({
         transform: `translate(${translateX}px, ${translateY}px) scale(${scale})`,
         opacity: 0.8,
       })
-      
+
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           setAnimationStyle({
@@ -101,7 +125,7 @@ export default function PhotoModal({
             opacity: 1,
             transition: `transform ${ANIMATION_DURATION}ms cubic-bezier(0.16, 1, 0.3, 1), opacity ${ANIMATION_DURATION}ms ease-out`,
           })
-          
+
           setTimeout(() => {
             setAnimationState('open')
             setAnimationStyle(null)
@@ -115,7 +139,7 @@ export default function PhotoModal({
 
   const handleClose = useCallback(() => {
     if (animationState === 'closing') return
-    
+
     const origin = animationOriginRef.current
     if (!origin || !contentRef.current) {
       onClose()
@@ -127,21 +151,21 @@ export default function PhotoModal({
     const modalCenterY = contentRect.top + contentRect.height / 2
     const cardCenterX = origin.x + origin.width / 2
     const cardCenterY = origin.y + origin.height / 2
-    
+
     const translateX = cardCenterX - modalCenterX
     const translateY = cardCenterY - modalCenterY
-    
+
     const scaleX = origin.width / contentRect.width
     const scaleY = origin.height / contentRect.height
     const scale = Math.min(scaleX, scaleY, 0.5)
-    
+
     setAnimationState('closing')
     setAnimationStyle({
       transform: `translate(${translateX}px, ${translateY}px) scale(${scale})`,
       opacity: 0.3,
       transition: `transform ${ANIMATION_DURATION}ms cubic-bezier(0.4, 0, 0.2, 1), opacity ${ANIMATION_DURATION}ms ease-in`,
     })
-    
+
     setTimeout(() => {
       onClose()
     }, ANIMATION_DURATION)
@@ -150,7 +174,7 @@ export default function PhotoModal({
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       if (animationState === 'closing') return
-      
+
       switch (e.key) {
         case 'Escape':
           handleClose()
@@ -173,7 +197,7 @@ export default function PhotoModal({
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown)
     document.body.style.overflow = 'hidden'
-    
+
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
       document.body.style.overflow = ''
@@ -189,21 +213,21 @@ export default function PhotoModal({
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
     if (!touchStart) return
-    
+
     const touch = e.touches[0]
     const deltaX = touch.clientX - touchStart.x
     const deltaY = touch.clientY - touchStart.y
-    
+
     setTouchDelta({ x: deltaX, y: deltaY })
   }, [touchStart])
 
   const handleTouchEnd = useCallback(() => {
     if (!touchStart) return
-    
+
     const { x: deltaX, y: deltaY } = touchDelta
     const absX = Math.abs(deltaX)
     const absY = Math.abs(deltaY)
-    
+
     if (absY > absX && deltaY > CLOSE_SWIPE_THRESHOLD) {
       handleClose()
     } else if (absX > SWIPE_THRESHOLD) {
@@ -213,17 +237,35 @@ export default function PhotoModal({
         onNext()
       }
     }
-    
+
     setTouchStart(null)
     setTouchDelta({ x: 0, y: 0 })
     setIsSwiping(false)
   }, [touchStart, touchDelta, handleClose, onPrev, onNext])
 
+  const toggleLive = useCallback(() => {
+    setIsLivePlaying((v) => !v)
+  }, [])
+
+  // 实况动态播放控制：切换或换片时控制内嵌 motion 视频。
+  useEffect(() => {
+    const v = liveVideoRef.current
+    if (!v) return
+    if (isLivePlaying) {
+      v.muted = true
+      try { v.currentTime = 0 } catch {}
+      v.play().catch(() => {})
+    } else {
+      v.pause()
+    }
+  }, [isLivePlaying, photo?.id])
+
   const isVideo = photo.filename.toLowerCase().endsWith('.mp4') || photo.filename.toLowerCase().endsWith('.mov')
 
   const maxContainerWidth = windowSize.width * 0.9
   const maxContainerHeight = windowSize.height * 0.9
-  const infoHeight = 80
+  // Narrow screens wrap info controls; reserve more height to avoid image overflowing them.
+  const infoHeight = windowSize.height < 600 ? 110 : 80
   const maxImageHeight = maxContainerHeight - infoHeight
 
   const getTransformStyle = (): React.CSSProperties => {
@@ -232,11 +274,11 @@ export default function PhotoModal({
       backfaceVisibility: 'hidden',
       WebkitBackfaceVisibility: 'hidden',
     }
-    
+
     if (animationStyle) {
       return { ...baseStyle, ...animationStyle }
     }
-    
+
     if (isSwiping) {
       return {
         ...baseStyle,
@@ -244,7 +286,7 @@ export default function PhotoModal({
         transition: 'none',
       }
     }
-    
+
     return {
       ...baseStyle,
       transform: 'translateX(0) translateY(0)',
@@ -253,11 +295,28 @@ export default function PhotoModal({
   }
 
   return (
-    <div 
+    <div
       ref={containerRef}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 touch-pan-y"
       onClick={handleClose}
     >
+      {/* 预取接下来的几张模态尺寸图，命中 next/image 同尺寸优化缓存。 */}
+      <div aria-hidden className="absolute -z-50 left-[-9999px] top-0 w-px h-px overflow-hidden opacity-0 pointer-events-none">
+        {preloadPhotos.map((p) => (
+          <div key={p.id} className="relative w-px h-px">
+            <Image
+              src={p.path}
+              alt=""
+              fill
+              sizes="90vw"
+              priority
+              style={{ display: 'block' }}
+              draggable={false}
+            />
+          </div>
+        ))}
+      </div>
+
       <button
         onClick={(e) => {
           e.stopPropagation()
@@ -277,6 +336,7 @@ export default function PhotoModal({
         className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center rounded-full bg-white/90 hover:bg-white text-gray-600 transition-colors z-10 touch-manipulation"
         aria-label="上一张"
       >
+        <ChevronLeft size={24} className="sm:hidden" />
         <ChevronLeft size={32} className="hidden sm:block" />
       </button>
 
@@ -301,7 +361,7 @@ export default function PhotoModal({
         onTouchEnd={handleTouchEnd}
         style={getTransformStyle()}
       >
-        <div 
+        <div
           className="relative flex items-center justify-center"
           style={{
             maxWidth: `${maxContainerWidth}px`,
@@ -321,7 +381,7 @@ export default function PhotoModal({
               playsInline
             />
           ) : (
-            <div 
+            <div
               className="relative bg-transparent"
               style={{
                 width: `${maxContainerWidth}px`,
@@ -336,21 +396,62 @@ export default function PhotoModal({
                 className="object-contain"
                 priority
                 draggable={false}
+                onLoad={() => setImageLoaded(true)}
               />
+              {photo.livePhotoVideoPath && (
+                <video
+                  ref={liveVideoRef}
+                  src={photo.livePhotoVideoPath}
+                  className={`object-contain transition-opacity duration-300 ${
+                    isLivePlaying && liveVideoReady ? 'opacity-100' : 'opacity-0'
+                  } pointer-events-none`}
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+                  loop
+                  muted
+                  playsInline
+                  preload="none"
+                  onPlaying={() => setLiveVideoReady(true)}
+                  onPause={() => setLiveVideoReady(false)}
+                  onEnded={() => setLiveVideoReady(false)}
+                />
+              )}
             </div>
           )}
         </div>
 
         <div className="flex flex-col items-center w-full mt-2 sm:mt-3 px-2 sm:px-4 max-w-[90vw]">
-          <p className="text-sm sm:text-base font-medium text-white text-center bg-transparent line-clamp-2">
-            {photo.description || '宝宝成长记录'}
+          {/* 描述与日期随图片加载同步淡入，避免文字先于图切换。 */}
+          <p
+            className={`text-sm sm:text-base font-medium text-white text-center bg-transparent line-clamp-2 transition-opacity duration-300 ${
+              imageLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            {photo.description || "宝宝成长记录"}
           </p>
-          
-          <p className="text-xs sm:text-sm text-white/70 mt-1">
+
+          <p
+            className={`text-xs sm:text-sm text-white/70 mt-1 transition-opacity duration-300 ${
+              imageLoaded ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
             {new Date(photo.exifDate || photo.date).toLocaleDateString('zh-CN')}
           </p>
-          
+
           <div className="flex items-center justify-center gap-2 sm:gap-4 mt-1.5 sm:mt-2">
+            {photo.livePhotoVideoPath && !isVideo && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggleLive()
+                }}
+                className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-full transition-colors touch-manipulation ${
+                  isLivePlaying ? 'bg-amber-400 text-white hover:bg-amber-500' : 'bg-white/90 hover:bg-white text-gray-700'
+                }`}
+              >
+                <Aperture className="w-4 h-4" />
+                <span className="text-xs sm:text-sm">{isLivePlaying ? '实况播放中' : '实况'}</span>
+              </button>
+            )}
             <button
               onClick={(e) => {
                 e.stopPropagation()
@@ -359,9 +460,9 @@ export default function PhotoModal({
               className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-full bg-white/90 hover:bg-white text-gray-700 transition-colors touch-manipulation"
             >
               {isAutoPlaying ? <Pause size={14} className="sm:w-4 sm:h-4" /> : <Play size={14} className="sm:w-4 sm:h-4" />}
-              <span className="text-xs sm:text-sm">{isAutoPlaying ? '暂停' : '播放'}</span>
+              <span className="text-xs sm:text-sm">{isAutoPlaying ? '自动播放中' : '自动播放暂停'}</span>
             </button>
-            
+
             <span className="text-xs sm:text-sm text-white/80">
               {currentIndex + 1} / {total}
             </span>

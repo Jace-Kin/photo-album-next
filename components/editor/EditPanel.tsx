@@ -120,7 +120,7 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
         const data = await result.json()
         
         if (data.success && data.content) {
-          const newTags = data.content.split(/[,锛宂/).map((t: string) => t.trim()).filter((t: string) => t)
+          const newTags = data.content.split(/[,，\s]/).map((t: string) => t.trim()).filter((t: string) => t)
           const uniqueTags = [...new Set([...tags, ...newTags])]
           setTags(uniqueTags)
         } else {
@@ -200,7 +200,7 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
           <h3 className="text-lg font-semibold">编辑照片信息</h3>
           <button
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100"
+            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100"
           >
             <X size={20} />
           </button>
@@ -248,7 +248,7 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
-              placeholder="娣诲姞照片描述..."
+              placeholder="添加照片描述..."
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary resize-none"
             />
           </div>
@@ -283,7 +283,7 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
                 value={newTag}
                 onChange={(e) => setNewTag(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="娣诲姞标签..."
+                placeholder="添加标签..."
                 className="w-full px-2 py-1 text-sm border-none bg-transparent focus:outline-none"
               />
             </div>

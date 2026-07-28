@@ -146,7 +146,8 @@ export async function upgradeVideoThumbnailTo4K(
  * 解析 realsr-ncnn-vulkan(真 AI 超分)二进制与模型目录。按 环境变量 -> 项目内 tools -> USERPROFILE/.codex/tools 顺序探测;
  * 任一缺失返回 null,主流程优雅退回忠实帧(1080),不阻断封面生成。可经 REALESRGAN_BIN / REALESRGAN_MODELS 覆盖探测。
  */
-function resolveRealsr(): { bin: string; modelsDir: string } | null {
+// 导出供测试探测优先级验证(项目工具优先、env 覆盖、缺失返回 null);实现逻辑不随导出而变。
+export function resolveRealsr(): { bin: string; modelsDir: string } | null {
   const candidates = [
     process.env.REALESRGAN_BIN,
     join(process.cwd(), 'tools', 'realsr', 'realsr-ncnn-vulkan-20220728-windows', 'realsr-ncnn-vulkan.exe'),

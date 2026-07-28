@@ -77,7 +77,7 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
             
             if (tag === 0x9003 || tag === 0x0132) {
               const valueOffset = view.getUint32(entryOffset + 8, bigEndian)
-              const dateStr = []
+              const dateStr: string[] = []
               for (let j = 0; j < 19; j++) {
                 dateStr.push(String.fromCharCode(view.getUint8(tiffOffset + valueOffset + j)))
               }
@@ -143,11 +143,12 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
         setPreviewUrl(result.dataUrl)
       } catch (err) {
         console.error('Failed to generate video thumbnail:', err)
-        setError('无法生成视频缩略图')
+        setError('生成缩略图失败')
       } finally {
         setIsGeneratingThumbnail(false)
       }
     }
+    return undefined
   }, [])
 
   useEffect(() => {
@@ -217,7 +218,7 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
     
     setIsGeneratingDescription(true)
     try {
-      const response = await fetch(previewUrl)
+      const response = await fetch(previewUrl!)
       const blob = await response.blob()
       const reader = new FileReader()
       
@@ -233,13 +234,13 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
         if (data.success && data.content) {
           setDescription(data.content)
         } else {
-          console.error('AI 生成描述失败:', data.error)
+          console.error('AI 生成描述失败', data.error)
         }
       }
       
       reader.readAsDataURL(blob)
     } catch (error) {
-      console.error('AI 生成描述失败:', error)
+      console.error('AI 生成描述失败', error)
     } finally {
       setIsGeneratingDescription(false)
     }
@@ -250,7 +251,7 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
     
     setIsGeneratingTags(true)
     try {
-      const response = await fetch(previewUrl)
+      const response = await fetch(previewUrl!)
       const blob = await response.blob()
       const reader = new FileReader()
       
@@ -264,17 +265,17 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
         const data = await result.json()
         
         if (data.success && data.content) {
-tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
+          const newTags = data.content.split(/[,\s]/).map((t: string) => t.trim()).filter((t: string) => t)
           const uniqueTags = [...new Set([...tags, ...newTags])]
           setTags(uniqueTags)
         } else {
-          console.error('AI 生成标签失败:', data.error)
+          console.error('AI 生成标签失败', data.error)
         }
       }
       
       reader.readAsDataURL(blob)
     } catch (error) {
-      console.error('AI 生成标签失败:', error)
+      console.error('AI 生成标签失败', error)
     } finally {
       setIsGeneratingTags(false)
     }
@@ -301,7 +302,7 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
       }
     } catch (error) {
       console.error('Upload failed:', error)
-      setError('上传失败锛岃重试')
+      setError('上传失败，请重试')
     } finally {
       setIsUploading(false)
     }
@@ -319,20 +320,20 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
     return <File size={48} className="text-gray-400" />
   }
 
-  const getFileTypeName = () => {
-    if (!currentFile) return '未知类型'
-    
-    if (currentFile.type.startsWith('image/')) return '图片'
-    if (isVideoFile(currentFile)) return '视频'
-    return '文件'
-  }
-
-  const formatFileSize = (bytes: number) => {
+    const formatFileSize = (bytes: number) => {
     if (bytes === 0) return '0 B'
     const k = 1024
     const sizes = ['B', 'KB', 'MB', 'GB']
     const i = Math.floor(Math.log(bytes) / Math.log(k))
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+  }
+
+const getFileTypeName = () => {
+    if (!currentFile) return '未知文件'
+    
+    if (currentFile.type.startsWith('image/')) return '图片'
+    if (isVideoFile(currentFile)) return '视频'
+    return '图片'
   }
 
   const getAIButton = (type: 'description' | 'tags', onClick: () => void, isLoading: boolean) => {
@@ -344,7 +345,7 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
           className="flex items-center gap-1 px-2 py-1 text-xs text-gray-400 rounded-md"
         >
           <Loader2 size={12} className="animate-spin" />
-          加载中{aiStatus.progress}%
+          {aiStatus.progress}%
         </button>
       )
     }
@@ -353,36 +354,26 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
       return (
         <button
           type="button"
-          disabled
-          className="flex items-center gap-1 px-2 py-1 text-xs text-gray-400 rounded-md"
-          title="AI 模型正在后台加载，请稍后再试"
+          disabled={isLoading}
+          title="AI 功能未启用"
+          className="flex items-center gap-1 px-2 py-1 text-xs text-primary hover:bg-primary/10 rounded-md transition-colors disabled:opacity-50"
         >
-          <Download size={12} />
-          AI 加载中..
+          {isLoading ? (
+            <>
+              <Loader2 size={12} className="animate-spin" />
+              {'AI 生成中...'}
+            </>
+          ) : (
+            <>
+              <Sparkles size={12} />
+              AI {type === 'description' ? '生成描述' : '生成标签'}
+            </>
+          )}
         </button>
       )
     }
     
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        disabled={isLoading}
-        className="flex items-center gap-1 px-2 py-1 text-xs text-primary hover:bg-primary/10 rounded-md transition-colors disabled:opacity-50"
-      >
-        {isLoading ? (
-          <>
-            <Loader2 size={12} className="animate-spin" />
-            生成中..
-          </>
-        ) : (
-          <>
-            <Sparkles size={12} />
-            AI {type === 'description' ? '生成' : '推荐'}
-          </>
-        )}
-      </button>
-    )
+    return null
   }
 
   const canShowAI = currentFile?.type.startsWith('image/')
@@ -393,10 +384,10 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
     <div className="fixed inset-0 bg-black/50 dark:bg-black/70 flex items-center justify-center z-50 p-4">
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">上传文件</h3>
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">编辑照片信息</h3>
           <button
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400"
+            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400"
           >
             <X size={20} />
           </button>
@@ -416,8 +407,7 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
                 <div className="aspect-video flex items-center justify-center bg-gray-100 dark:bg-gray-800 relative">
                   {isGeneratingThumbnail ? (
                     <div className="flex flex-col items-center gap-2">
-                      <Loader2 size={32} className="text-primary animate-spin" />
-                      <span className="text-sm text-gray-500 dark:text-gray-400">生成缂╃暐鍥..</span>
+                      <span className="text-sm text-gray-500 dark:text-gray-400">AI 正在分析图片内容...</span>
                     </div>
                   ) : previewUrl ? (
                     <img
@@ -443,7 +433,7 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
                     {currentFile.name}
                   </p>
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    {getFileTypeName()} 路 {formatFileSize(currentFile.size)}
+                    {getFileTypeName()} · {formatFileSize(currentFile.size)}
                   </p>
                 </div>
               </div>
@@ -454,7 +444,7 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
                   onClick={() => setCurrentFile(null)}
                   className="text-sm text-primary hover:text-primary/80"
                 >
-                  閫夋嫨鍏朵粬文件
+                  替换图片
                 </button>
               </div>
             </>
@@ -469,11 +459,8 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
             <>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                  <span className="flex items-center gap-1">
-                    <Calendar size={14} />
-                    拍摄日期
-                    {hasExifDate && <span className="text-xs text-green-600 dark:text-green-400">(来自EXIF)</span>}
-                  </span>
+                  EXIF 日期
+                  {hasExifDate && <span className="text-xs text-green-600 dark:text-green-400">(自动识别EXIF)</span>}
                 </label>
                 <input
                   type="date"
@@ -489,7 +476,7 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    鎻忚堪
+                    描述
                   </label>
                   {canShowAI && getAIButton('description', handleAIGenerateDescription, isGeneratingDescription)}
                 </div>
@@ -509,37 +496,43 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
                   </label>
                   {canShowAI && getAIButton('tags', handleAIGenerateTags, isGeneratingTags)}
                 </div>
-                <div className="border border-gray-300 dark:border-gray-600 rounded-lg p-2 bg-gray-50 dark:bg-gray-900">
-                  <div className="flex flex-wrap gap-2 mb-2">
-                    {tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="inline-flex items-center gap-1 px-2 py-1 bg-primary/20 text-primary rounded-full text-sm"
+                <div className="flex flex-wrap gap-1 mb-2">
+                  {tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="flex items-center gap-1 px-2 py-1 bg-primary/10 text-primary text-xs rounded-full"
+                    >
+                      {tag}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveTag(tag)}
+                        className="hover:text-primary/70"
                       >
-                        {tag}
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveTag(tag)}
-                          className="hover:text-primary/70"
-                        >
-                          <X size={14} />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
+                        <X size={14} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+                <div className="flex gap-2">
                   <input
                     type="text"
                     value={newTag}
                     onChange={(e) => setNewTag(e.target.value)}
                     onKeyDown={handleKeyDown}
-                    placeholder="娣诲姞标签..."
-                    className="w-full px-2 py-1 text-sm border-none bg-transparent focus:outline-none text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500"
+                    placeholder="添加标签..."
+                    className="flex-1 px-2 py-1 text-sm border-none bg-transparent border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500"
                   />
+                  <button
+                    type="button"
+                    onClick={handleAddTag}
+                    className="px-3 py-1 text-sm bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
+                  >
+                    添加
+                  </button>
                 </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">按回车添加标签</p>
               </div>
 
-              <div className="flex justify-end gap-2 pt-4">
+              <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={onClose}
@@ -555,8 +548,8 @@ tent.split(/[,，]/).map((t: string) => t.trim()).filter((t: string) => t)
                 >
                   {isUploading ? (
                     <>
-                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      上传中..
+                      <Loader2 size={16} className="animate-spin" />
+                      上传中...
                     </>
                   ) : (
                     <>
