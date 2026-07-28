@@ -1,0 +1,452 @@
+﻿'use client'
+
+import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react'
+import Image from 'next/image'
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragOverlay,
+} from '@dnd-kit/core'
+import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core'
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { GripVertical, Play, Aperture, Loader2 } from 'lucide-react'
+import type { Photo } from '@/types'
+import { useMasonryConfig, useImageQuality, useSpacing } from '@/lib/hooks'
+
+const LOAD_MORE_THRESHOLD = 500
+const MIN_HEIGHT_RATIO = 0.5
+const MAX_HEIGHT_RATIO = 2.0
+
+function seededRandom(seed: string): number {
+  let hash = 0
+  for (let i = 0; i < seed.length; i++) {
+    hash = Math.imul(31, hash) + seed.charCodeAt(i) | 0
+  }
+  return ((Math.abs(hash) + 1) % 1000) / 1000
+}
+
+function getRandomHeightRatio(photoId: string, index: number): number {
+  const idRandom = seededRandom(photoId)
+  const indexRandom = Math.abs(Math.sin(index * 12.9898) * 43758.5453) % 1
+  const combined = (idRandom + indexRandom) / 2
+  return MIN_HEIGHT_RATIO + combined * (MAX_HEIGHT_RATIO - MIN_HEIGHT_RATIO)
+}
+
+interface PhotoGridProps {
+  photos: Photo[]
+  onPhotoClick: (index: number) => void
+  isEditMode: boolean
+  onEditPhoto: (photoId: string) => void
+  onDeletePhoto: (photoId: string) => void
+  onReorder?: (photos: Photo[]) => void
+  highlightedPhotoId?: string | null
+  photoCardRefs?: React.MutableRefObject<Map<string, HTMLDivElement>>
+}
+
+interface PhotoWithDimensions extends Photo {
+  aspectRatio: number
+  displayHeight: number
+}
+
+interface SortablePhotoCardProps {
+  photo: PhotoWithDimensions
+  index: number
+  isEditMode: boolean
+  onPhotoClick: (index: number) => void
+  onEditPhoto: (photoId: string) => void
+  onDeletePhoto: (photoId: string) => void
+  highlighted?: boolean
+  photoCardRef?: (node: HTMLDivElement | null) => void
+}
+
+const SortablePhotoCard = memo(function SortablePhotoCard({
+  photo,
+  index,
+  isEditMode,
+  onPhotoClick,
+  onEditPhoto,
+  onDeletePhoto,
+  highlighted = false,
+  photoCardRef,
+}: SortablePhotoCardProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: photo.id })
+
+  const [hasError, setHasError] = useState(false)
+  const imageQuality = useImageQuality()
+  // 视频封面两阶段升级:阶段2覆盖成 4K 后靠 updatedAt 变化破浏览器缓存重拉。
+  const thumbSrc =
+    photo.thumbnailPath && photo.type === 'video'
+      ? `${photo.thumbnailPath}?v=${new Date(photo.updatedAt).getTime()}`
+      : photo.thumbnailPath || photo.path
+  const pendingCover = photo.type === 'video' && !photo.thumbnailPath
+
+  const setRefs = useCallback((node: HTMLDivElement | null) => {
+    setNodeRef(node)
+    photoCardRef?.(node)
+  }, [setNodeRef, photoCardRef])
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 50 : undefined,
+  }
+
+  const heightStyle = useMemo(() => {
+    const baseHeight = typeof window !== 'undefined' && window.innerWidth < 414 ? 180 : typeof window !== 'undefined' && window.innerWidth < 640 ? 200 : typeof window !== 'undefined' && window.innerWidth < 768 ? 240 : typeof window !== 'undefined' && window.innerWidth < 1024 ? 280 : typeof window !== 'undefined' && window.innerWidth < 1280 ? 300 : typeof window !== 'undefined' && window.innerWidth < 1536 ? 320 : 350
+    const height = baseHeight / photo.aspectRatio
+    return { 
+      height: `${height}px`,
+      minHeight: `${height}px`,
+      maxHeight: `${height}px`,
+    }
+  }, [photo.aspectRatio])
+
+  return (
+    <div
+      ref={setRefs}
+      style={{
+        ...style,
+        height: `${(typeof window !== 'undefined' && window.innerWidth < 414 ? 180 : typeof window !== 'undefined' && window.innerWidth < 640 ? 200 : typeof window !== 'undefined' && window.innerWidth < 768 ? 240 : typeof window !== 'undefined' && window.innerWidth < 1024 ? 280 : typeof window !== 'undefined' && window.innerWidth < 1280 ? 300 : typeof window !== 'undefined' && window.innerWidth < 1536 ? 320 : 350) / photo.aspectRatio}px`,
+      }}
+      className={`photo-card relative w-full bg-gray-100 dark:bg-gray-800 overflow-hidden rounded-lg group ${
+        isDragging ? 'shadow-2xl scale-105 opacity-90' : ''
+      } ${
+        highlighted ? 'ring-4 ring-primary ring-offset-2 ring-offset-background shadow-lg scale-[1.02]' : ''
+      }`}
+      onClick={() => !isEditMode && onPhotoClick(index)}
+    >
+      {!pendingCover && (
+      <Image
+        src={thumbSrc}
+        alt={photo.description || photo.filename}
+        fill
+        sizes="50vw, (min-width: 640px) 33vw, (min-width: 1024px) 25vw, (min-width: 1280px) 20vw, (min-width: 1536px) 16vw"
+        quality={imageQuality}
+        className={`object-cover transition-opacity duration-300 ${
+          !hasError ? 'opacity-100' : 'opacity-0'
+        }`}
+        loading={index < 12 ? 'eager' : 'lazy'}
+        onError={() => {
+          console.error(`Failed to load image: ${photo.path}`)
+          setHasError(true)
+        }}
+      />
+      )}
+      {!hasError && !pendingCover && photo.type === 'video' && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-black/50 flex items-center justify-center backdrop-blur-sm shadow-md">
+            <Play className="w-6 h-6 sm:w-7 sm:h-7 text-white fill-white ml-1" />
+          </div>
+        </div>
+      )}
+      {!hasError && photo.type !== 'video' && photo.livePhotoVideoPath && (
+        <div className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 z-[2] pointer-events-none flex items-center gap-1 px-1.5 py-0.5 sm:px-2 sm:py-0.5 rounded-full bg-black/45 backdrop-blur-sm text-white text-[10px] sm:text-xs font-medium leading-none">
+          <Aperture className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+          实况
+        </div>
+      )}
+      {(hasError || pendingCover) && (
+        <div className="absolute inset-0 bg-gray-100 dark:bg-gray-800 flex flex-col items-center justify-center gap-1.5 sm:gap-2 text-center px-2">
+          {pendingCover ? (
+            <>
+              <Loader2 className="w-5 h-5 sm:w-6 sm:h-6 text-gray-400 dark:text-gray-500 animate-spin" />
+              <span className="text-gray-500 dark:text-gray-400 text-[11px] sm:text-xs">封面生成中…</span>
+            </>
+          ) : (
+            <span className="text-gray-500 dark:text-gray-400 text-sm">请添加照片到影集</span>
+          )}
+        </div>
+      )}
+
+      <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="absolute bottom-0 left-0 right-0 p-2 sm:p-4 text-white">
+          <p className="text-xs sm:text-sm font-medium truncate">
+            {photo.description || '宝宝成长记录'}
+          </p>
+          <p className="text-[10px] sm:text-xs opacity-80">
+          </p>
+        </div>
+      </div>
+
+      {isEditMode && (
+        <div className="absolute inset-0 bg-black/30 flex items-center justify-center gap-1 sm:gap-2">
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              onEditPhoto(photo.id)
+            }}
+            className="edit-mode-btn px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium shadow-sm"
+          >
+            编辑
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              if (confirm('确定要删除这张照片吗？')) {
+                onDeletePhoto(photo.id)
+              }
+            }}
+            className="px-2 sm:px-3 py-1 sm:py-1.5 bg-red-500 text-white rounded-lg text-xs sm:text-sm font-medium hover:bg-red-600"
+          >
+            删除
+          </button>
+        </div>
+      )}
+
+      {isEditMode && (
+        <div
+          {...attributes}
+          {...listeners}
+          className="absolute top-1 left-1 sm:top-2 sm:left-2 p-1 sm:p-1.5 bg-white/90 dark:bg-gray-700/90 rounded-lg cursor-grab active:cursor-grabbing shadow-md hover:bg-white dark:hover:bg-gray-600 transition-colors"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <GripVertical className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600 dark:text-gray-300" />
+        </div>
+      )}
+    </div>
+  )
+})
+
+function usePhotosWithDimensions(photos: Photo[], maxCount?: number): PhotoWithDimensions[] {
+  return useMemo(() => {
+    const limit = maxCount ?? photos.length
+    return photos.slice(0, limit).map((photo, index) => {
+      const randomRatio = getRandomHeightRatio(photo.id, index)
+      const aspectRatio = randomRatio
+      const displayHeight = 350 / aspectRatio
+      
+      return {
+        ...photo,
+        aspectRatio,
+        displayHeight,
+      }
+    })
+  }, [photos, maxCount])
+}
+
+function useMasonryDistribution(photos: PhotoWithDimensions[], columns: number, gap: number) {
+  return useMemo(() => {
+    if (photos.length === 0 || !columns || columns <= 0 || !Number.isFinite(columns)) {
+      return []
+    }
+    
+    const columnHeights = Array(columns).fill(0)
+    const columnPhotos: { photo: PhotoWithDimensions; index: number; top: number }[][] = 
+      Array.from({ length: columns }, () => [])
+    
+    photos.forEach((photo, index) => {
+      const shortestColumn = columnHeights.indexOf(Math.min(...columnHeights))
+      const top = columnHeights[shortestColumn]
+      
+      columnPhotos[shortestColumn].push({ photo, index, top })
+      columnHeights[shortestColumn] += photo.displayHeight + gap
+    })
+    
+    return columnPhotos
+  }, [photos, columns, gap])
+}
+
+export default function PhotoGrid({
+  photos,
+  onPhotoClick,
+  isEditMode,
+  onEditPhoto,
+  onDeletePhoto,
+  onReorder,
+  highlightedPhotoId,
+  photoCardRefs,
+}: PhotoGridProps) {
+  const [localPhotos, setLocalPhotos] = useState<Photo[]>(photos)
+  const [visibleCount, setVisibleCount] = useState(30)
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const loadMoreRef = useRef<HTMLDivElement>(null)
+  
+  const masonryConfig = useMasonryConfig()
+  const spacing = useSpacing()
+  const photosWithDimensions = usePhotosWithDimensions(isEditMode ? localPhotos : photos, visibleCount)
+  
+  const visiblePhotos = useMemo(() => {
+    return photosWithDimensions.slice(0, visibleCount)
+  }, [photosWithDimensions, visibleCount])
+  
+  const columnPhotos = useMasonryDistribution(
+    visiblePhotos, 
+    masonryConfig.columns, 
+    spacing.column
+  )
+
+  useEffect(() => {
+    setLocalPhotos(photos)
+    setVisibleCount(30)
+  }, [photos])
+
+  useEffect(() => {
+    if (!loadMoreRef.current) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          setVisibleCount(prev => Math.min(prev + 30, photos.length))
+        }
+      },
+      { rootMargin: `${LOAD_MORE_THRESHOLD}px` }
+    )
+
+    observer.observe(loadMoreRef.current)
+    return () => observer.disconnect()
+  }, [photos.length])
+
+  const hasMore = visibleCount < photos.length
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  )
+
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    setActiveId(event.active.id as string)
+  }, [])
+
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
+    const { active, over } = event
+    setActiveId(null)
+
+    if (over && active.id !== over.id) {
+      const oldIndex = localPhotos.findIndex((p) => p.id === active.id)
+      const newIndex = localPhotos.findIndex((p) => p.id === over.id)
+
+      const newPhotos = arrayMove(localPhotos, oldIndex, newIndex)
+      setLocalPhotos(newPhotos)
+      onReorder?.(newPhotos)
+    }
+  }, [localPhotos, onReorder])
+
+  const handleDragCancel = useCallback(() => {
+    setActiveId(null)
+  }, [])
+
+  const activePhoto = useMemo(() => {
+    if (!activeId) return null
+    return photosWithDimensions.find((p) => p.id === activeId)
+  }, [activeId, photosWithDimensions])
+
+  if (photos.length === 0) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="text-center text-gray-500">
+          <p className="text-lg">暂无照片</p>
+          <p className="text-sm mt-2">点击上传按钮开始探索回忆</p>
+        </div>
+      </div>
+    )
+  }
+
+  const content = (
+    <div className="pb-10 w-full px-4" style={{ paddingLeft: 'var(--spacing-container)', paddingRight: 'var(--spacing-container)' }}>
+      <div 
+        className="flex"
+        style={{ gap: 'var(--spacing-column)' }}
+      >
+        {columnPhotos.map((column, columnIndex) => (
+          <div 
+            key={columnIndex}
+            className="flex-1 flex flex-col items-start"
+            style={{ gap: 'var(--spacing-row)' }}
+          >
+            {column.map(({ photo, index }, photoIndexInColumn) => (
+              <SortablePhotoCard
+                key={photo.id}
+                photo={photo}
+                index={index}
+                isEditMode={isEditMode}
+                onPhotoClick={onPhotoClick}
+                onEditPhoto={onEditPhoto}
+                onDeletePhoto={onDeletePhoto}
+                highlighted={highlightedPhotoId === photo.id}
+                photoCardRef={(node) => {
+                  if (node && photoCardRefs) {
+                    photoCardRefs.current.set(photo.id, node)
+                  }
+                }}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+      
+      {hasMore && (
+        <div 
+          ref={loadMoreRef}
+          className="flex justify-center py-8"
+        >
+          <div className="w-8 h-8 border-3 border-primary/30 border-t-primary rounded-full animate-spin" />
+        </div>
+      )}
+    </div>
+  )
+
+  if (isEditMode) {
+    return (
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd}
+        onDragCancel={handleDragCancel}
+      >
+        <SortableContext
+          items={visiblePhotos.map((p) => p.id)}
+          strategy={verticalListSortingStrategy}
+        >
+          {content}
+        </SortableContext>
+
+        <DragOverlay>
+          {activePhoto && (
+            <div className="photo-card relative bg-gray-100 dark:bg-gray-800 overflow-hidden rounded-lg shadow-2xl opacity-90">
+              <div 
+                className="relative w-full"
+                style={{ height: `${350 / activePhoto.aspectRatio}px` }}
+              >
+                <Image
+                  src={activePhoto.path}
+                  alt={activePhoto.description || activePhoto.filename}
+                  fill
+                  sizes="350px"
+                  className="object-cover"
+                />
+              </div>
+            </div>
+          )}
+        </DragOverlay>
+      </DndContext>
+    )
+  }
+
+  return content
+}
+

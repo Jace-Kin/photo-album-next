@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react'
 import Image from 'next/image'
@@ -9,10 +9,9 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
-  DragEndEvent,
-  DragStartEvent,
   DragOverlay,
 } from '@dnd-kit/core'
+import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core'
 import {
   arrayMove,
   SortableContext,
@@ -21,13 +20,16 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical } from 'lucide-react'
+import { GripVertical, Play, Loader2 } from 'lucide-react'
 import type { Photo } from '@/types'
-import { useMasonryConfig, useImageQuality, useSpacing } from '@/lib/hooks'
+import { useMasonryConfig, useImageQuality, useSpacing, useResponsive } from '@/lib/hooks'
 
 const LOAD_MORE_THRESHOLD = 500
 const MIN_HEIGHT_RATIO = 0.5
 const MAX_HEIGHT_RATIO = 2.0
+const CARD_BASE_HEIGHT: Record<string, number> = {
+  xs: 180, sm: 200, md: 240, lg: 280, xl: 300, '2xl': 320, '3xl': 350,
+}
 
 function seededRandom(seed: string): number {
   let hash = 0
@@ -92,6 +94,12 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
 
   const [hasError, setHasError] = useState(false)
   const imageQuality = useImageQuality()
+  // 视频封面两阶段升级:阶段2覆盖成 4K 后靠 updatedAt 变化破浏览器缓存重拉。
+  const thumbSrc =
+    photo.thumbnailPath && photo.type === 'video'
+      ? `${photo.thumbnailPath}?v=${new Date(photo.updatedAt).getTime()}`
+      : photo.thumbnailPath || photo.path
+  const pendingCover = photo.type === 'video' && !photo.thumbnailPath
 
   const setRefs = useCallback((node: HTMLDivElement | null) => {
     setNodeRef(node)
@@ -104,22 +112,17 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
     zIndex: isDragging ? 50 : undefined,
   }
 
-  const heightStyle = useMemo(() => {
-    const baseHeight = typeof window !== 'undefined' && window.innerWidth < 414 ? 180 : typeof window !== 'undefined' && window.innerWidth < 640 ? 200 : typeof window !== 'undefined' && window.innerWidth < 768 ? 240 : typeof window !== 'undefined' && window.innerWidth < 1024 ? 280 : typeof window !== 'undefined' && window.innerWidth < 1280 ? 300 : typeof window !== 'undefined' && window.innerWidth < 1536 ? 320 : 350
-    const height = baseHeight / photo.aspectRatio
-    return { 
-      height: `${height}px`,
-      minHeight: `${height}px`,
-      maxHeight: `${height}px`,
-    }
-  }, [photo.aspectRatio])
+  const { breakpoint } = useResponsive()
+  const baseHeight = CARD_BASE_HEIGHT[breakpoint]
+  const cardHeight = Math.round(baseHeight / photo.aspectRatio)
+  const heightStyle = { height: `${cardHeight}px` }
 
   return (
     <div
       ref={setRefs}
       style={{
         ...style,
-        height: `${(typeof window !== 'undefined' && window.innerWidth < 414 ? 180 : typeof window !== 'undefined' && window.innerWidth < 640 ? 200 : typeof window !== 'undefined' && window.innerWidth < 768 ? 240 : typeof window !== 'undefined' && window.innerWidth < 1024 ? 280 : typeof window !== 'undefined' && window.innerWidth < 1280 ? 300 : typeof window !== 'undefined' && window.innerWidth < 1536 ? 320 : 350) / photo.aspectRatio}px`,
+        height: heightStyle.height,
       }}
       className={`photo-card relative w-full bg-gray-100 dark:bg-gray-800 overflow-hidden rounded-lg group ${
         isDragging ? 'shadow-2xl scale-105 opacity-90' : ''
@@ -128,8 +131,9 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
       }`}
       onClick={() => !isEditMode && onPhotoClick(index)}
     >
+      {!pendingCover && (
       <Image
-        src={photo.path}
+        src={thumbSrc}
         alt={photo.description || photo.filename}
         fill
         sizes="50vw, (min-width: 640px) 33vw, (min-width: 1024px) 25vw, (min-width: 1280px) 20vw, (min-width: 1536px) 16vw"
@@ -137,15 +141,30 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
         className={`object-cover transition-opacity duration-300 ${
           !hasError ? 'opacity-100' : 'opacity-0'
         }`}
-        loading="lazy"
+        loading={index < 12 ? 'eager' : 'lazy'}
         onError={() => {
           console.error(`Failed to load image: ${photo.path}`)
           setHasError(true)
         }}
       />
-      {hasError && (
-        <div className="absolute inset-0 bg-gray-200 dark:bg-gray-700 flex items-center justify-center">
-          <span className="text-gray-500 dark:text-gray-400 text-sm">图片加载失败</span>
+      )}
+      {!hasError && !pendingCover && photo.type === 'video' && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-black/50 flex items-center justify-center backdrop-blur-sm shadow-md">
+            <Play className="w-6 h-6 sm:w-7 sm:h-7 text-white fill-white ml-1" />
+          </div>
+        </div>
+      )}
+      {(hasError || pendingCover) && (
+        <div className="absolute inset-0 bg-gray-100 dark:bg-gray-800 flex flex-col items-center justify-center gap-1.5 sm:gap-2 text-center px-2">
+          {pendingCover ? (
+            <>
+              <Loader2 className="w-5 h-5 sm:w-6 sm:h-6 text-gray-400 dark:text-gray-500 animate-spin" />
+              <span className="text-gray-500 dark:text-gray-400 text-[11px] sm:text-xs">封面生成中…</span>
+            </>
+          ) : (
+            <span className="text-gray-500 dark:text-gray-400 text-sm">请添加照片到影集</span>
+          )}
         </div>
       )}
 
@@ -155,7 +174,6 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
             {photo.description || '宝宝成长记录'}
           </p>
           <p className="text-[10px] sm:text-xs opacity-80">
-            {new Date(photo.exifDate || photo.date).toLocaleDateString('zh-CN')}
           </p>
         </div>
       </div>
@@ -167,7 +185,7 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
               e.stopPropagation()
               onEditPhoto(photo.id)
             }}
-            className="px-2 sm:px-3 py-1 sm:py-1.5 bg-white rounded-lg text-xs sm:text-sm font-medium hover:bg-gray-100"
+            className="edit-mode-btn px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium shadow-sm"
           >
             编辑
           </button>
@@ -199,9 +217,10 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
   )
 })
 
-function usePhotosWithDimensions(photos: Photo[]): PhotoWithDimensions[] {
+function usePhotosWithDimensions(photos: Photo[], maxCount?: number): PhotoWithDimensions[] {
   return useMemo(() => {
-    return photos.map((photo, index) => {
+    const limit = maxCount ?? photos.length
+    return photos.slice(0, limit).map((photo, index) => {
       const randomRatio = getRandomHeightRatio(photo.id, index)
       const aspectRatio = randomRatio
       const displayHeight = 350 / aspectRatio
@@ -212,7 +231,7 @@ function usePhotosWithDimensions(photos: Photo[]): PhotoWithDimensions[] {
         displayHeight,
       }
     })
-  }, [photos])
+  }, [photos, maxCount])
 }
 
 function useMasonryDistribution(photos: PhotoWithDimensions[], columns: number, gap: number) {
@@ -248,13 +267,13 @@ export default function PhotoGrid({
   photoCardRefs,
 }: PhotoGridProps) {
   const [localPhotos, setLocalPhotos] = useState<Photo[]>(photos)
-  const [visibleCount, setVisibleCount] = useState(50)
+  const [visibleCount, setVisibleCount] = useState(30)
   const [activeId, setActiveId] = useState<string | null>(null)
   const loadMoreRef = useRef<HTMLDivElement>(null)
   
   const masonryConfig = useMasonryConfig()
   const spacing = useSpacing()
-  const photosWithDimensions = usePhotosWithDimensions(isEditMode ? localPhotos : photos)
+  const photosWithDimensions = usePhotosWithDimensions(isEditMode ? localPhotos : photos, visibleCount)
   
   const visiblePhotos = useMemo(() => {
     return photosWithDimensions.slice(0, visibleCount)
@@ -268,7 +287,7 @@ export default function PhotoGrid({
 
   useEffect(() => {
     setLocalPhotos(photos)
-    setVisibleCount(50)
+    setVisibleCount(30)
   }, [photos])
 
   useEffect(() => {
@@ -332,7 +351,7 @@ export default function PhotoGrid({
       <div className="flex items-center justify-center py-20">
         <div className="text-center text-gray-500">
           <p className="text-lg">暂无照片</p>
-          <p className="text-sm mt-2">璇锋坊鍔犵収鐗囧埌影集</p>
+          <p className="text-sm mt-2">点击上传按钮开始探索回忆</p>
         </div>
       </div>
     )
@@ -400,7 +419,7 @@ export default function PhotoGrid({
 
         <DragOverlay>
           {activePhoto && (
-            <div className="photo-card relative bg-gray-100 overflow-hidden rounded-lg shadow-2xl opacity-90">
+            <div className="photo-card relative bg-gray-100 dark:bg-gray-800 overflow-hidden rounded-lg shadow-2xl opacity-90">
               <div 
                 className="relative w-full"
                 style={{ height: `${350 / activePhoto.aspectRatio}px` }}
@@ -422,3 +441,4 @@ export default function PhotoGrid({
 
   return content
 }
+// trigger turbopack recompile: hydration fix uses breakpoint-based height

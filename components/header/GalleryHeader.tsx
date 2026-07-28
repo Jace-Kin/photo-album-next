@@ -1,5 +1,7 @@
 'use client'
 
+const PHOTOS_LABEL = '\u5f20\u7167\u7247'
+
 import { useState } from 'react'
 import ActionButtons from './ActionButtons'
 import EditModeControls from './EditModeControls'
@@ -23,7 +25,6 @@ interface GalleryHeaderProps {
   photosCount: number
   onEditToggle: () => void
   photos: Photo[]
-  onFilter: (filteredPhotos: Photo[]) => void
   hasUnsavedChanges: boolean
   onSave: () => void
   onUndo: () => void
@@ -48,7 +49,6 @@ export default function GalleryHeader({
   photosCount,
   onEditToggle,
   photos,
-  onFilter,
   hasUnsavedChanges,
   onSave,
   onUndo,
@@ -69,30 +69,31 @@ export default function GalleryHeader({
   }
 
   return (
-    <header className="fixed top-0 left-0 right-0 h-header lg:h-header bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-700 z-40">
+    <header className="fixed top-0 left-0 right-0 h-header bg-white/80 dark:bg-gray-900/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-700 z-40">
       <div className="h-full container-main flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 md:gap-3 lg:gap-4 min-w-0 flex-shrink-0">
+        <div className="flex items-center gap-2 md:gap-3 lg:gap-4 min-w-0">
           <h1
             className="font-bellamy-stevenson text-sm sm:text-base md:text-lg lg:text-xl xl:text-2xl text-gray-800 dark:text-gray-100 cursor-pointer hover:text-primary transition-colors truncate"
             onClick={onReturnToWelcome}
           >
-            Xixi&apos;s Growth Journey
+            Xixi's Growth Journey
           </h1>
           <span className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 hidden sm:inline whitespace-nowrap">
-            {photosCount} 张照片          </span>
+            {`${photosCount}${PHOTOS_LABEL}`}
+          </span>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-2 min-w-0">
-          <div className="hidden md:block">
+        <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-shrink-0">
+          <div className="hidden xl:block">
             <SearchBar onSearch={onSearchChange} initialValue={searchQuery} />
           </div>
-          
+
           {showMobileSearch && (
-            <div className="md:hidden absolute top-full left-0 right-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 p-2 z-50">
+            <div className="xl:hidden absolute top-full left-0 right-0 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 p-2 z-50">
               <SearchBar onSearch={onSearchChange} autoFocus initialValue={searchQuery} />
             </div>
           )}
-          
+
           {isEditMode && !isReadOnly ? (
             <EditModeControls
               hasUnsavedChanges={hasUnsavedChanges}
@@ -113,7 +114,6 @@ export default function GalleryHeader({
               onEditToggle={onEditToggle}
               onExportClick={() => {}}
               photos={photos}
-              onFilter={onFilter}
               isReadOnly={isReadOnly}
               onMobileSearch={handleMobileSearch}
               filter={filter}

@@ -6,19 +6,23 @@ import { usePhotoStore } from '@/lib/store'
 import { useUrlFilterState } from '@/lib/hooks/useUrlFilterState'
 import { useAutoPlay, useKeyboard, useWelcomeTextHeight, useGalleryEdit, usePhotoModal, useDragUpload } from '@/lib/hooks'
 import GalleryHeader from '@/components/header/GalleryHeader'
-import PhotoGrid from '@/components/gallery/PhotoGrid'
+import PhotoGrid from '@/components/gallery/PhotoTileGrid'
 import PhotoModal from '@/components/gallery/PhotoModal'
+import EditPanel from '@/components/editor/EditPanel'
 import UploadEditPanel from '@/components/editor/UploadEditPanel'
 import ShareModal from '@/components/share/ShareModal'
 import MusicPlayer from '@/components/music/MusicPlayer'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import TypingAnimation from '@/components/welcome/TypingAnimation'
+import type { TypingAnimationRef } from '@/components/welcome/TypingAnimation'
 import GalleryWelcomeBackground from '@/components/gallery/GalleryWelcomeBackground'
+import { WELCOME_MESSAGE, AUTO_PLAY_INTERVAL } from '@/lib/constants'
 import { isReadOnlyMode } from '@/lib/share-mode'
 import { 
   updatePhoto, 
   deletePhoto,
   reorderPhotos,
-  saveAllPhotos,
+  saveAllPhotos
 } from '@/lib/actions/photos'
 import { uploadPhoto } from '@/lib/actions/upload'
 import { Upload } from 'lucide-react'
@@ -33,7 +37,10 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
   const {
     isWelcomePage,
     isEditMode,
+    setIsWelcomePage,
+    setIsGalleryVisible,
     toggleEditMode,
+    setIsEditMode,
     showExportPanel,
     setShowExportPanel,
   } = usePhotoStore()
@@ -48,140 +55,390 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
     clearFilter,
   } = useUrlFilterState()
   
-  const photoModalHook = usePhotoModal()
+  const { 
+    editState, 
+    startEditMode, 
+    exitEditMode, 
+    updateLocalPhoto, 
+    deleteLocalPhoto, 
+    reorderPhotos, 
+    addPendingUpload, 
+    undoChanges, 
+    clearEditState 
+  } = useGalleryEdit()
+  
   const {
     isModalOpen,
+    currentPhotoIndex,
+    animationOrigin,
+    photoCardRefs,
     openModal,
     closeModal,
     nextPhoto,
     prevPhoto,
     scrollToCurrentPhoto,
-  } = photoModalHook
-
-  const [isUploading, setIsUploading] = useState(false)
+    getFirstVisiblePhotoIndex,
+  } = usePhotoModal()
+  
+  const { isPageDragging, handleDragEnter, handleDragOver, handleDragLeave, handleDrop } = useDragUpload(isEditMode)
+  
+  const [isReadOnly, setIsReadOnly] = useState(false)
+  const [customWelcomeMessage, setCustomWelcomeMessage] = useState<string>("")
+  const [photos, setPhotos] = useState<Photo[]>(initialPhotos)
+  const pendingCoverPollRef = useRef(0)
+  const typingAnimationRef = useRef<TypingAnimationRef>(null)
+  const welcomeContainerHeight = useWelcomeTextHeight(typingAnimationRef, { padding: 24, minHeight: 120 })
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false)
+  const [isMusicPlayerOpen, setIsMusicPlayerOpen] = useState(false)
+  const [editingPhoto, setEditingPhoto] = useState<string | null>(null)
+  const [pendingUploadFile, setPendingUploadFile] = useState<File | null>(null)
   const [showUploadPanel, setShowUploadPanel] = useState(false)
-  const [showShareModal, setShowShareModal] = useState(false)
-  const [showMusicPlayer, setShowMusicPlayer] = useState(false)
-  const [showConfirmDialog, setShowConfirmDialog] = useState<{
-    title: string
-    message: string
-    onConfirm: () => void
-    onCancel: () => void
-  } | null>(null)
+  const [showExitConfirm, setShowExitConfirm] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const {
-    isAutoPlaying,
-    toggleAutoPlay,
-  } = useAutoPlay(initialPhotos.length)
+  const filteredPhotos = useMemo(() => {
+    const sourcePhotos = isEditMode ? editState.localPhotos : photos
+    let result = sourcePhotos
+
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase()
+      result = result.filter((photo) =>
+        photo.filename.toLowerCase().includes(query) ||
+        photo.description?.toLowerCase().includes(query) ||
+        photo.tags?.some((tag: { name: string }) => tag.name.toLowerCase().includes(query))
+      )
+    }
+
+    // 标签筛选：以 URL 上的 filter 为唯一真相源直接过滤，不再依赖已移除的 FilterPanel 回填。
+    if (filter.tags.length > 0) {
+      result = result.filter((p) => p.tags?.some((t) => filter.tags.includes(t.name)))
+    }
+
+    // 日期范围筛选
+    if (filter.dateStart) {
+      const start = new Date(filter.dateStart)
+      result = result.filter((p) => new Date(p.exifDate || p.date) >= start)
+    }
+    if (filter.dateEnd) {
+      const end = new Date(filter.dateEnd)
+      end.setHours(23, 59, 59, 999)
+      result = result.filter((p) => new Date(p.exifDate || p.date) <= end)
+    }
+
+    return result.sort((a, b) => {
+      const dateA = new Date(a.exifDate || a.date)
+      const dateB = new Date(b.exifDate || b.date)
+      return sortType === 'asc' ? dateA.getTime() - dateB.getTime() : dateB.getTime() - dateA.getTime()
+    })
+  }, [isEditMode, editState.localPhotos, photos, searchQuery, sortType, filter])
+
+  const { isAutoPlaying, toggleAutoPlay, stopAutoPlay } = useAutoPlay(filteredPhotos.length)
+
+  useEffect(() => {
+    if (isWelcomePage) {
+      setIsWelcomePage(false)
+      setIsGalleryVisible(true)
+    }
+  }, [isWelcomePage, setIsWelcomePage, setIsGalleryVisible])
+
+  useEffect(() => {
+    setIsReadOnly(isReadOnlyMode())
+  }, [])
+
+  // Fetch custom welcome message from API
+  useEffect(() => {
+    fetch(`/api/settings/welcome`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.welcomeMessage && data.hasCustomMessage) {
+          setCustomWelcomeMessage(data.welcomeMessage)
+        }
+      })
+      .catch(err => console.error("Failed to fetch welcome message:", err))
+  }, [])
+
+  // 编辑态不同步 prop→state,避免拖拽/删除中途被刷新覆盖;非编辑态采用服务器最新数据,
+  // 修复此前 router.refresh() 后 state 不更新的隐性缺陷(上传/删除/封面轮询都依赖此)。
+  useEffect(() => {
+    if (isEditMode) return
+    setPhotos(initialPhotos)
+  }, [initialPhotos, isEditMode])
+
+  // 轮询:有待生成封面的视频(null thumbnailPath)时每 2s router.refresh,让阶段1 的 1080 忠实帧
+  // 一就绪就立刻显现(缩短占位空窗);编辑态则停。无待生成封面也会清零计数并停,避免无谓重渲染。
+  // 阶段2 的 4K 覆盖后靠 updatedAt 破缓存,在下次刷新/导航自动从 1080 升级到 4K。
+  // 护栏:若封面永久生成失败(ffmpeg 罕见失败等),最多轮询 ~90 次(约 3 分钟)后停止,避免持续刷新。
+  useEffect(() => {
+    if (isEditMode) return
+    const hasPending = photos.some((p) => p.type === 'video' && !p.thumbnailPath)
+    if (!hasPending) {
+      pendingCoverPollRef.current = 0
+      return
+    }
+    if (pendingCoverPollRef.current >= 90) return
+    pendingCoverPollRef.current += 1
+    const id = setInterval(() => router.refresh(), 2000)
+    return () => clearInterval(id)
+  }, [photos, isEditMode, router])
+
+
+  useEffect(() => {
+    if (isAutoPlaying && isModalOpen) {
+      const timer = setTimeout(() => {
+        nextPhoto(filteredPhotos.length)
+      }, AUTO_PLAY_INTERVAL)
+      return () => clearTimeout(timer)
+    }
+    return () => {}
+  }, [isAutoPlaying, isModalOpen, currentPhotoIndex, filteredPhotos.length, nextPhoto])
+
+  const handlePhotoClick = useCallback((index: number) => {
+    openModal(index, filteredPhotos)
+  }, [openModal, filteredPhotos])
+
+  const handleAutoPlayToggle = useCallback(() => {
+    if (!isModalOpen) {
+      const firstVisibleIndex = getFirstVisiblePhotoIndex(filteredPhotos)
+      openModal(firstVisibleIndex, filteredPhotos)
+    }
+    toggleAutoPlay()
+  }, [isModalOpen, getFirstVisiblePhotoIndex, filteredPhotos, openModal, toggleAutoPlay])
+
+  const handleModalClose = useCallback(() => {
+    closeModal()
+    stopAutoPlay()
+  }, [closeModal, stopAutoPlay])
+
+  const handlePrevPhoto = useCallback(() => {
+    prevPhoto(filteredPhotos.length)
+  }, [prevPhoto, filteredPhotos.length])
+
+  const handleNextPhoto = useCallback(() => {
+    nextPhoto(filteredPhotos.length)
+  }, [nextPhoto, filteredPhotos.length])
+
+  const handleEditPhoto = useCallback((photoId: string) => {
+    setEditingPhoto(photoId)
+  }, [])
+  const handleSaveEdit = useCallback(async (data: { date: string; description: string; tags: string[] }) => {
+    if (!editingPhoto) return
+    const updates = {
+      description: data.description,
+      tags: data.tags.map(tag => ({ id: crypto.randomUUID(), name: tag })),
+      date: data.date,
+    }
+    if (isEditMode) {
+      updateLocalPhoto(editingPhoto, {
+        ...updates,
+        date: new Date(data.date),
+      })
+    } else {
+      await updatePhoto({ id: editingPhoto, data: updates })
+      setPhotos(prev => prev.map(p =>
+        p.id === editingPhoto ? { ...p, description: data.description, tags: data.tags.map(tag => ({ id: crypto.randomUUID(), name: tag })), date: new Date(data.date) } : p
+      ))
+    }
+    setEditingPhoto(null)
+  }, [editingPhoto, isEditMode, updateLocalPhoto, updatePhoto, setPhotos])
+
+  const handleDeletePhoto = useCallback(async (photoId: string) => {
+    const photo = photos.find(p => p.id === photoId)
+    if (photo) {
+      await deletePhoto({ id: photoId, filename: photo.filename })
+      setPhotos(prev => prev.filter(p => p.id !== photoId))
+      if (isModalOpen && filteredPhotos[currentPhotoIndex]?.id === photoId) {
+        closeModal()
+      }
+    }
+  }, [photos, isModalOpen, filteredPhotos, currentPhotoIndex, closeModal])
+
+  const handleReturnToWelcome = useCallback(() => {
+    router.push('/')
+  }, [router])
+
+  const handleEditToggle = useCallback(() => {
+    if (!isEditMode) {
+      startEditMode(photos)
+      toggleEditMode()
+    } else {
+      if (editState.hasUnsavedChanges) {
+        setShowExitConfirm(true)
+      } else {
+        setIsEditMode(false)
+        clearEditState()
+      }
+    }
+  }, [isEditMode, photos, startEditMode, toggleEditMode, editState.hasUnsavedChanges, setIsEditMode, clearEditState])
+
+  const handleSaveChanges = useCallback(async () => {
+    try {
+      for (const [tempId, file] of editState.pendingUploads) {
+        const photo = editState.localPhotos.find(p => p.id === tempId)
+        if (!photo) continue
+
+        const result = await uploadPhoto({
+          file,
+          description: photo.description || '',
+          tags: photo.tags?.map(t => t.name) || [],
+          customDate: photo.date instanceof Date 
+            ? photo.date.toISOString().split('T')[0] 
+            : typeof photo.date === 'string' 
+              ? photo.date 
+              : new Date().toISOString().split('T')[0]
+        })
+
+        if (!result.success) {
+          console.error('Failed to upload photo:', result.error)
+        }
+      }
+
+      for (const photoId of editState.pendingDeletes) {
+        const photo = editState.localPhotos.find(p => p.id === photoId)
+        if (photo) {
+          await deletePhoto({ id: photoId, filename: photo.filename })
+        }
+      }
+
+      const photosToSave = editState.localPhotos
+        .filter(p => !p.id.startsWith('temp-'))
+        .map(p => ({
+        id: p.id,
+        filename: p.filename,
+        path: p.path,
+        date: p.date instanceof Date ? p.date.toISOString().split('T')[0] : p.date,
+        exifDate: p.exifDate instanceof Date ? p.exifDate.toISOString().split('T')[0] : p.exifDate,
+        description: p.description || null,
+        order: p.order,
+        tags: p.tags,
+        type: p.type || 'image',
+        dateModified: p.dateModified || false,
+      }))
+
+      await saveAllPhotos({ photos: photosToSave })
+      
+      clearEditState()
+      setIsEditMode(false)
+      setPhotos(editState.localPhotos.filter(p => !p.id.startsWith('temp-')))
+    } catch (error) {
+      console.error('Failed to save changes:', error)
+    }
+  }, [editState, clearEditState, setIsEditMode])
+
+  const handleExitEditMode = useCallback(() => {
+    setShowExitConfirm(false)
+    clearEditState()
+    setIsEditMode(false)
+  }, [clearEditState, setIsEditMode])
+
+  const handleUploadClick = useCallback(() => {
+    fileInputRef.current?.click()
+  }, [])
+
+  const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) {
+      setPendingUploadFile(file)
+      setShowUploadPanel(true)
+    }
+    e.target.value = ''
+  }, [])
+
+  const handleUpload = useCallback(async (data: { description: string; tags: string[]; date: string }) => {
+    if (!pendingUploadFile) return
+
+    if (isEditMode) {
+      const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      const newPhoto: Photo = {
+        id: tempId,
+        filename: pendingUploadFile.name,
+        path: `./photos/${pendingUploadFile.name}`,
+        date: new Date(data.date),
+        exifDate: new Date(data.date),
+        description: data.description,
+        order: editState.localPhotos.length,
+        isCover: false,
+        tags: data.tags.map(tag => ({ id: crypto.randomUUID(), name: tag })),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }
+      
+      addPendingUpload(tempId, pendingUploadFile, newPhoto)
+      setPendingUploadFile(null)
+      setShowUploadPanel(false)
+    } else {
+      const result = await uploadPhoto({
+        file: pendingUploadFile,
+        description: data.description,
+        tags: data.tags,
+        customDate: data.date
+      })
+
+      if (result.success) {
+        setPendingUploadFile(null)
+        setShowUploadPanel(false)
+        router.refresh()
+      } else {
+        console.error('Upload failed:', result.error)
+      }
+    }
+  }, [pendingUploadFile, isEditMode, editState.localPhotos.length, addPendingUpload, router])
+
+  const handleFileDrop = useCallback((file: File) => {
+    setPendingUploadFile(file)
+    setShowUploadPanel(true)
+  }, [])
 
   useKeyboard({
     onEscape: () => {
-      if (isModalOpen) closeModal()
-      else if (isEditMode) toggleEditMode()
+      if (showExportPanel) setShowExportPanel(false)
+      else if (isModalOpen) handleModalClose()
+      else if (isShareModalOpen) setIsShareModalOpen(false)
+      else if (isMusicPlayerOpen) setIsMusicPlayerOpen(false)
+      else if (editingPhoto) setEditingPhoto(null)
     },
-    onArrowLeft: isModalOpen ? () => prevPhoto(initialPhotos.length) : undefined,
-    onArrowRight: isModalOpen ? () => nextPhoto(initialPhotos.length) : undefined,
+    onArrowLeft: isModalOpen ? handlePrevPhoto : undefined,
+    onArrowRight: isModalOpen ? handleNextPhoto : undefined,
     onSpace: isModalOpen ? toggleAutoPlay : undefined,
+    enabled: true,
   })
 
-  const filteredAndSortedPhotos = useMemo(() => {
-    let result = [...initialPhotos]
-
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase()
-      result = result.filter(
-        (p) =>
-          p.description?.toLowerCase().includes(q) ||
-          p.filename.toLowerCase().includes(q) ||
-          p.tags.some((t) => t.name.toLowerCase().includes(q))
-      )
-    }
-
-    if (filter.tags?.length) {
-      result = result.filter((p) =>
-        filter.tags.every((tag) => p.tags.some((t) => t.name === tag))
-      )
-    }
-
-    result.sort((a, b) => {
-      const dateA = a.date.getTime()
-      const dateB = b.date.getTime()
-      return sortType === 'asc' ? dateA - dateB : dateB - dateA
-    })
-
-    return result
-  }, [initialPhotos, searchQuery, filter.tags, sortType])
-
-  const handleUpdatePhoto = useCallback(async (id: string, updates: { description?: string | null; tags?: string[]; date?: string }) => {
-    await updatePhoto({ id, data: { ...updates, tags: updates.tags?.map((t) => ({ name: t })) } })
-    router.refresh()
-  }, [router])
-
-  const handleDeletePhoto = useCallback(async (photoId: string) => {
-    await deletePhoto({ id: photoId })
-    router.refresh()
-  }, [router])
-
-  const handleReorderPhotos = useCallback(async (photos: Photo[]) => {
-    await reorderPhotos({ photos: photos.map((p, index) => ({ id: p.id, order: index })) })
-    router.refresh()
-  }, [router])
-
-  const handleUpload = useCallback(async (file: File, description?: string, tags?: string[], customDate?: string) => {
-    setIsUploading(true)
-    try {
-      const buffer = Buffer.from(await file.arrayBuffer())
-      await uploadPhoto({ file, description, tags, customDate })
-      router.refresh()
-    } finally {
-      setIsUploading(false)
-    }
-  }, [router])
-
-  const handleSaveAllPhotos = useCallback(async (photos: Photo[]) => {
-    try {
-      await saveAllPhotos({ photos })
-      router.refresh()
-    } catch (error) {
-      console.error('Failed to save photos:', error)
-    }
-  }, [router])
-
-  const {
-    isPageDragging,
-    handleDragEnter,
-    handleDragOver,
-    handleDragLeave,
-  } = useDragUpload(isEditMode)
-
-  if (isWelcomePage) {
-    return null
-  }
-
   return (
-    <div
-      className="min-h-screen bg-gradient-to-br from-primary-50 to-primary-100 dark:from-gray-900 dark:to-gray-800"
-      onDragEnter={isEditMode ? handleDragEnter : undefined}
+    <div 
+      className="min-h-screen bg-background dark:bg-gray-900"
+      onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
+      onDrop={(e) => handleDrop(e, handleFileDrop)}
     >
-      <GalleryWelcomeBackground />
+      {isPageDragging && isEditMode && (
+        <div className="fixed inset-0 bg-primary/10 dark:bg-primary/5 border-4 border-dashed border-primary z-50 flex items-center justify-center pointer-events-none">
+          <div className="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl p-8 shadow-xl">
+            <div className="text-center">
+              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary/20 flex items-center justify-center">
+                <Upload size={32} className="text-primary" />
+              </div>
+              <p className="text-lg font-medium text-gray-900 dark:text-gray-100">释放文件以上传</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">支持图片和视频格式</p>
+            </div>
+          </div>
+        </div>
+      )}
       
       <GalleryHeader
         isAutoPlaying={isAutoPlaying}
         isEditMode={isEditMode}
-        onAutoPlayToggle={toggleAutoPlay}
-        onShareClick={() => setShowShareModal(true)}
-        onMusicClick={() => setShowMusicPlayer(true)}
-        onReturnToWelcome={() => {}}
-        photosCount={filteredAndSortedPhotos.length}
-        onEditToggle={toggleEditMode}
-        photos={filteredAndSortedPhotos}
-        onFilter={() => {}}
-        hasUnsavedChanges={false}
-        onSave={() => {}}
-        onUndo={() => {}}
-        onUpload={() => setShowUploadPanel(true)}
+        onAutoPlayToggle={handleAutoPlayToggle}
+        onShareClick={() => setIsShareModalOpen(true)}
+        onMusicClick={() => setIsMusicPlayerOpen(true)}
+        onReturnToWelcome={handleReturnToWelcome}
+        photosCount={filteredPhotos.length}
+        onEditToggle={handleEditToggle}
+        photos={photos}
+        hasUnsavedChanges={editState.hasUnsavedChanges}
+        onSave={handleSaveChanges}
+        onUndo={undoChanges}
+        onUpload={handleUploadClick}
+        isReadOnly={isReadOnly}
         sortType={sortType}
         onSortChange={setSortType}
         searchQuery={searchQuery}
@@ -189,73 +446,116 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
         filter={filter}
         onFilterChange={setFilter}
         onClearFilter={clearFilter}
-        isReadOnly={isReadOnlyMode()}
       />
 
-      <main className="relative z-10 px-4 pt-20 pb-8">
-        <div className="max-w-7xl mx-auto">
-          <PhotoGrid
-            photos={filteredAndSortedPhotos}
-            isEditMode={isEditMode}
-            onPhotoClick={(index) => openModal(index, filteredAndSortedPhotos)}
-            onEditPhoto={(id) => handleUpdatePhoto(id, {})}
-            onDeletePhoto={handleDeletePhoto}
-            onReorder={isEditMode ? handleReorderPhotos : undefined}
-            highlightedPhotoId={undefined}
-            photoCardRefs={undefined as any}
-          />
-        </div>
-      </main>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,video/*"
+        onChange={handleFileSelect}
+        className="hidden"
+      />
 
-      {isModalOpen && (
+      <div className="pt-header">
+        <div className="bg-white dark:bg-gray-800 py-2 w-full">
+          <div className="container-main">
+            <div 
+              className="w-full text-center relative overflow-hidden rounded-xl"
+              style={{ height: `${welcomeContainerHeight}px` }}
+            >
+              <GalleryWelcomeBackground />
+              <div className="relative z-10 py-3">
+                <TypingAnimation ref={typingAnimationRef} text={customWelcomeMessage || WELCOME_MESSAGE} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <PhotoGrid
+          photos={filteredPhotos}
+          onPhotoClick={handlePhotoClick}
+          isEditMode={isEditMode}
+          onEditPhoto={handleEditPhoto}
+          onDeletePhoto={isEditMode ? deleteLocalPhoto : handleDeletePhoto}
+          onReorder={isEditMode ? reorderPhotos : undefined}
+          highlightedPhotoId={isModalOpen ? filteredPhotos[currentPhotoIndex]?.id : null}
+          photoCardRefs={photoCardRefs}
+        />
+      </div>
+
+      {isModalOpen && filteredPhotos[currentPhotoIndex] && (
         <PhotoModal
-          photo={initialPhotos[photoModalHook.currentPhotoIndex]}
-          onClose={closeModal}
-          onPrev={() => prevPhoto(initialPhotos.length)}
-          onNext={() => nextPhoto(initialPhotos.length)}
-          currentIndex={photoModalHook.currentPhotoIndex}
-          total={initialPhotos.length}
+          photo={filteredPhotos[currentPhotoIndex]}
+          photos={filteredPhotos}
+          onClose={handleModalClose}
+          onPrev={handlePrevPhoto}
+          onNext={handleNextPhoto}
+          currentIndex={currentPhotoIndex}
+          total={filteredPhotos.length}
           isAutoPlaying={isAutoPlaying}
           onAutoPlayToggle={toggleAutoPlay}
-          scrollToCurrentPhoto={() => scrollToCurrentPhoto(filteredAndSortedPhotos)}
+          scrollToCurrentPhoto={() => scrollToCurrentPhoto(filteredPhotos)}
+          animationOrigin={animationOrigin}
         />
+      )}
+
+      {editingPhoto && (
+        <EditPanel
+          photo={(isEditMode ? editState.localPhotos : photos).find((p) => p.id === editingPhoto)}
+          onSave={handleSaveEdit}
+          onClose={() => setEditingPhoto(null)}
+        />
+      )}
+
+      {isShareModalOpen && (
+        <ShareModal onClose={() => setIsShareModalOpen(false)} />
+      )}
+
+      {isMusicPlayerOpen && (
+        <MusicPlayer onClose={() => setIsMusicPlayerOpen(false)} />
+      )}
+
+      {showExportPanel && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
+          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full mx-4">
+            <h3 className="text-lg font-semibold mb-4">导出影集</h3>
+            <p className="text-gray-600 dark:text-gray-400 mb-4">导出功能正在开发中...</p>
+            <button
+              onClick={() => setShowExportPanel(false)}
+              className="px-4 py-2 bg-primary text-white rounded-lg"
+            >
+              关闭
+            </button>
+          </div>
+        </div>
       )}
 
       {showUploadPanel && (
         <UploadEditPanel
-          file={null}
+          file={pendingUploadFile}
           isOpen={showUploadPanel}
-          onClose={() => setShowUploadPanel(false)}
-          onUploadComplete={() => {}}
+          onClose={() => {
+            setShowUploadPanel(false)
+            setPendingUploadFile(null)
+          }}
+          onUploadComplete={() => {
+            setShowUploadPanel(false)
+            setPendingUploadFile(null)
+            router.refresh()
+          }}
         />
       )}
 
-      {showShareModal && (
-        <ShareModal onClose={() => setShowShareModal(false)} />
-      )}
-
-      {showMusicPlayer && (
-        <MusicPlayer onClose={() => setShowMusicPlayer(false)} />
-      )}
-
-      {showConfirmDialog && (
-        <ConfirmDialog
-          title={showConfirmDialog.title}
-          message={showConfirmDialog.message}
-          onConfirm={showConfirmDialog.onConfirm}
-          onCancel={showConfirmDialog.onCancel}
-          isOpen={true}
-        />
-      )}
-
-      {isPageDragging && isEditMode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-primary/20 backdrop-blur-sm">
-          <div className="bg-white dark:bg-gray-800 rounded-2xl p-8 shadow-xl text-center">
-            <Upload className="w-12 h-12 text-primary mx-auto mb-4" />
-            <p className="text-lg font-medium text-gray-700 dark:text-gray-200">閲婃斁浠ヤ笂浼犵収鐗</p>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        isOpen={showExitConfirm}
+        title="退出编辑模式"
+        message="您有未保存的修改，确定要退出吗？未保存的修改将会丢失。"
+        confirmText="放弃修改"
+        cancelText="继续编辑"
+        onConfirm={handleExitEditMode}
+        onCancel={() => setShowExitConfirm(false)}
+      />
     </div>
   )
 }
+

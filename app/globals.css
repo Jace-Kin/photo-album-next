@@ -1,6 +1,6 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:is(.dark, .dark *));
 
 @theme {
   --color-primary: #f5b8b7;
@@ -241,6 +241,23 @@
     --foreground: #f5f5f5;
   }
 
+  /* 编辑模式按钮主题化兑底:纯 CSS 不依赖 Tailwind dark: 变体编译路径,
+     避免工具类特异性/源顺序不稳时出现白底白字。 */
+  .edit-mode-btn {
+    background-color: #ffffff !important;
+    color: #1f2937 !important;
+  }
+  .edit-mode-btn:hover {
+    background-color: #f3f4f6 !important;
+  }
+  html.dark .edit-mode-btn {
+    background-color: #374151 !important;
+    color: #ffffff !important;
+  }
+  html.dark .edit-mode-btn:hover {
+    background-color: #4b5563 !important;
+  }
+
   html.theme-transition,
   html.theme-transition *,
   html.theme-transition *::before,
@@ -357,6 +374,7 @@
 
   .container-main {
     width: 100%;
+    max-width: 1920px;
     padding-left: 0.75rem;
     padding-right: 0.75rem;
     margin-left: auto;
@@ -423,7 +441,7 @@
   }
 
   .font-ziqumiaowu {
-    font-family: var(--font-字趣奇妙物语), sans-serif;
+    font-family: var(--font-zqmqw), sans-serif;
   }
 
   .font-zihunzhengku {
@@ -631,6 +649,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
     border-radius: 9999px;
     transition: all 0.2s;
     color: #4b5563;
@@ -763,3 +783,56 @@
     display: none;
   }
 }
+
+  /* Enhanced responsive utilities */
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  
+  @media (max-width: 639px) {
+    .hide-on-mobile {
+      display: none !important;
+    }
+    
+    .show-on-mobile {
+      display: flex !important;
+    }
+  }
+  
+  @media (min-width: 640px) and (max-width: 1023px) {
+    .hide-on-tablet {
+      display: none !important;
+    }
+  }
+  
+  /* Better scroll behavior on mobile */
+  @media (max-width: 639px) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+
+  /* Enhanced responsive utilities for better mobile experience */
+  @media (max-width: 639px) {
+    /* Disable text selection on mobile for better touch experience */
+    * {
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    
+    /* Allow text selection on inputs and textareas */
+    input, textarea, [contenteditable] {
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    
+    /* Prevent zoom on input focus for iOS */
+    input[type="text"],
+    input[type="search"],
+    input[type="email"],
+    input[type="tel"],
+    textarea {
+      font-size: 16px !important;
+    }
+  }
