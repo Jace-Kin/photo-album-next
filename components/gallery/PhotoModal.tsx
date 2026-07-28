@@ -58,6 +58,7 @@ export default function PhotoModal({
   const liveVideoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const isPinchingRef = useRef(false)
   const animationOriginRef = useRef(animationOrigin)
 
   useEffect(() => {
@@ -206,12 +207,23 @@ export default function PhotoModal({
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (animationState === 'closing') return
+    if (e.touches.length > 1) {
+      isPinchingRef.current = true
+      setTouchStart(null)
+      setTouchDelta({ x: 0, y: 0 })
+      setIsSwiping(false)
+      return
+    }
     const touch = e.touches[0]
     setTouchStart({ x: touch.clientX, y: touch.clientY })
     setIsSwiping(true)
   }, [animationState])
 
   const handleTouchMove = useCallback((e: React.TouchEvent) => {
+    if (isPinchingRef.current || e.touches.length > 1) {
+      isPinchingRef.current = true
+      return
+    }
     if (!touchStart) return
 
     const touch = e.touches[0]
@@ -222,6 +234,13 @@ export default function PhotoModal({
   }, [touchStart])
 
   const handleTouchEnd = useCallback(() => {
+    if (isPinchingRef.current) {
+      isPinchingRef.current = false
+      setTouchStart(null)
+      setTouchDelta({ x: 0, y: 0 })
+      setIsSwiping(false)
+      return
+    }
     if (!touchStart) return
 
     const { x: deltaX, y: deltaY } = touchDelta

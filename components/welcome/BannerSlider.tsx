@@ -28,6 +28,7 @@ const BannerSlider = forwardRef<BannerSliderRef, BannerSliderProps>(
     const [isMobile, setIsMobile] = useState(false)
     const mediaRefs = useRef<Map<string, HTMLImageElement | HTMLVideoElement>>(new Map())
     const intervalRef = useRef<NodeJS.Timeout | null>(null)
+    const isPinchingRef = useRef(false)
 
     useEffect(() => {
       setMediaItems(BANNER_MEDIA)
@@ -109,6 +110,13 @@ const BannerSlider = forwardRef<BannerSliderRef, BannerSliderProps>(
     }))
 
     const handleTouchStart = useCallback((e: React.TouchEvent) => {
+      if (e.touches.length > 1) {
+        isPinchingRef.current = true
+        setTouchStart(null)
+        setIsSwiping(false)
+        setIsPaused(false)
+        return
+      }
       const touch = e.touches[0]
       setTouchStart({ x: touch.clientX, y: touch.clientY })
       setIsSwiping(true)
@@ -116,6 +124,13 @@ const BannerSlider = forwardRef<BannerSliderRef, BannerSliderProps>(
     }, [])
 
     const handleTouchEnd = useCallback((e: React.TouchEvent) => {
+      if (isPinchingRef.current) {
+        isPinchingRef.current = false
+        setTouchStart(null)
+        setIsSwiping(false)
+        setIsPaused(false)
+        return
+      }
       if (!touchStart) return
       
       const touch = e.changedTouches[0]
