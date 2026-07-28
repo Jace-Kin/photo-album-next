@@ -63,3 +63,34 @@ Thumbs.db
 
 # Misc
 *.log
+# Prisma 运行时锁文件 (SQLite WAL/SHM)
+prisma/dev.db-wal
+prisma/dev.db-shm
+
+# 用户媒体资源 (运行时上传/生成,体积大,不入库)
+public/photos/
+public/_motionclips/
+public/_videothumbs/
+
+# 临时调试产物 / 日志 / 截图 / 一次性脚本
+dev-*.txt
+build_out*.txt
+build-out*.txt
+npm_install.txt
+server-out.txt
+gallery_page.html
+gallery_check.html
+.header-shot.png
+test_screenshots/
+AUDIT-REVIEW.md
+_fix_tags.js
+fix_*.py
+debug-pw.js
+_test_thumb.js
+_qdb.ts
+
+# 临时备份副本
+*.bak
+*.current
+*.raw
+*.original
