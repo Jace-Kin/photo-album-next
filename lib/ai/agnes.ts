@@ -22,7 +22,7 @@ export interface AIStatus {
   error?: string
 }
 
-// 与旧 lib/ai/local.ts 的 getAILocalStatus 同形,前端无需改动。
+// 前端无需改动(与既有 AIStatus 形状一致)。
 export async function getAIStatus(): Promise<AIStatus> {
   if (!getApiKey()) {
     return { available: false, loading: false, progress: 0, error: '未配置 AGNES_API_KEY' }
