@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hashPassword } from '@/lib/auth'
+import { hashPassword, isAuthenticated, isLocalHostname } from '@/lib/auth'
 
 describe('hashPassword', () => {
   it('should produce consistent hashes', async () => {
@@ -17,5 +17,59 @@ describe('hashPassword', () => {
   it('should produce a hex string', async () => {
     const hash = await hashPassword('test')
     expect(hash).toMatch(/^[0-9a-f]+$/)
+  })
+})
+
+
+describe('isLocalHostname', () => {
+  it('accepts localhost/loopback', () => {
+    expect(isLocalHostname('localhost')).toBe(true)
+    expect(isLocalHostname('127.0.0.1')).toBe(true)
+    expect(isLocalHostname('::1')).toBe(true)
+    expect(isLocalHostname('0.0.0.0')).toBe(true)
+  })
+
+  it('accepts private IP ranges (RFC1918)', () => {
+    expect(isLocalHostname('192.168.1.5')).toBe(true)
+    expect(isLocalHostname('10.0.0.1')).toBe(true)
+    expect(isLocalHostname('172.16.0.1')).toBe(true)
+    expect(isLocalHostname('172.31.255.255')).toBe(true)
+  })
+
+  it('strips port before matching', () => {
+    expect(isLocalHostname('localhost:3000')).toBe(true)
+    expect(isLocalHostname('192.168.1.10:3000')).toBe(true)
+  })
+
+  it('rejects public hosts', () => {
+    expect(isLocalHostname('fake-tunnel.ngrok-free.app')).toBe(false)
+    expect(isLocalHostname('8.8.8.8')).toBe(false)
+    expect(isLocalHostname('172.32.0.1')).toBe(false)
+  })
+})
+
+describe('isAuthenticated (server-side)', () => {
+  // undici 的 new Request 不暴露 host 头(get('host') 恒为 null),
+  // 用 Headers 显式设置以模拟 Next 服务端从真实 HTTP 请求读到的 Host 头。
+  const mkReq = (host: string, cookie?: string) =>
+    new Request('http://' + host + '/api/x', {
+      method: 'POST',
+      headers: new Headers({ host, ...(cookie ? { cookie } : {}) }),
+    })
+
+  it('bypasses for local origin without token', () => {
+    expect(isAuthenticated(mkReq('localhost:3000'))).toBe(true)
+  })
+
+  it('bypasses for private LAN origin without token', () => {
+    expect(isAuthenticated(mkReq('192.168.1.10:3000'))).toBe(true)
+  })
+
+  it('rejects public/tunnel origin without token', () => {
+    expect(isAuthenticated(mkReq('fake-tunnel.ngrok-free.app'))).toBe(false)
+  })
+
+  it('accepts public/tunnel origin WITH admin_token cookie', () => {
+    expect(isAuthenticated(mkReq('fake-tunnel.ngrok-free.app', 'admin_token=abc'))).toBe(true)
   })
 })

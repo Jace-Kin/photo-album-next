@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { generateTagsLocal } from '@/lib/ai/local'
+import { isAuthenticated } from '@/lib/auth'
 
 export async function POST(request: NextRequest) {
+  if (!isAuthenticated(request)) {
+    return NextResponse.json({ success: false, error: '需要管理员登录' }, { status: 401 })
+  }
   try {
     const body = await request.json()
     const { imageBase64 } = body

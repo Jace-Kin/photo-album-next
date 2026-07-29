@@ -10,6 +10,7 @@ import {
   saveConfig,
 } from '@/lib/tunnel-service'
 import type { TunnelConfig } from '@/lib/tunnel-service'
+import { isAuthenticated } from '@/lib/auth'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -40,6 +41,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isAuthenticated(request)) {
+    return NextResponse.json({ success: false, error: '需要管理员登录' }, { status: 401 })
+  }
   try {
     const body = await request.json()
     const { action, tool, port = 3000 } = body
@@ -99,6 +103,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  if (!isAuthenticated(request)) {
+    return NextResponse.json({ success: false, error: '需要管理员登录' }, { status: 401 })
+  }
   try {
     const config: TunnelConfig = await request.json()
     saveConfig(config)
