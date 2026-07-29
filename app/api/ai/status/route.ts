@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
-import { getAILocalStatus } from '@/lib/ai/local'
+import { getAIStatus } from '@/lib/ai/agnes'
 
 export async function GET() {
   try {
-    const status = await getAILocalStatus()
+    const status = await getAIStatus()
     return NextResponse.json({
       success: true,
       status,

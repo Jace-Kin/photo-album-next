@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { generateTagsLocal } from '@/lib/ai/local'
+import { generateTagsAgnes } from '@/lib/ai/agnes'
 import { isAuthenticated } from '@/lib/auth'
 
 export async function POST(request: NextRequest) {
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
       }, { status: 400 })
     }
     
-    const result = await generateTagsLocal(imageBase64)
+    const result = await generateTagsAgnes(imageBase64)
     
     return NextResponse.json(result)
   } catch (error) {

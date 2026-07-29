@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { generateDescriptionLocal } from '@/lib/ai/local'
+import { generateDescriptionAgnes } from '@/lib/ai/agnes'
 import { isAuthenticated } from '@/lib/auth'
 
 export async function POST(request: NextRequest) {
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
       }, { status: 400 })
     }
     
-    const result = await generateDescriptionLocal(imageBase64)
+    const result = await generateDescriptionAgnes(imageBase64)
     
     return NextResponse.json(result)
   } catch (error) {
