@@ -7,7 +7,14 @@ const AGNES_ENDPOINT = process.env.AGNES_ENDPOINT || 'https://apihub.agnes-ai.co
 const AGNES_MODEL = process.env.AGNES_MODEL || 'agnes-2.5-flash'
 // 视觉请求体大、网络偶发抖动重试
 const MAX_RETRIES = 2
-const REQUEST_TIMEOUT_MS = 60_000
+// 2.5-flash reasoning 调用单次可能 ~40-50s(max_tokens=8192 时),给足超时避免 AbortError 误杀有效调用。
+const REQUEST_TIMEOUT_MS = 120_000
+// agnes-2.5-flash 是 reasoning 模型,会先产出 reasoning_content 再产出 content;
+// max_tokens 过小会被 reasoning 抢占导致 content 全空(实测 400 时 text_tokens=0)。
+// max_tokens 给 reasoning 的预算随 prompt 复杂度浮动:describe 实测 reasoning≈1527,tags 因模型纠结
+// "是否某国旗/逗号类型"实测 reasoning≈4728。4096 在 tags 会被占满导致 content 空;8192 实测
+// tags(reasoning≈4728)后 content≈11 能收尾。env AGNES_MAX_TOKENS 可覆盖。
+const AGNES_MAX_TOKENS = Number(process.env.AGNES_MAX_TOKENS) || 8192
 
 function getApiKey(): string {
   return (
@@ -65,7 +72,7 @@ async function callAgnesOnce(imageBase64: string, prompt: string): Promise<strin
           },
         ],
         temperature: 0.3,
-        max_tokens: 400,
+        max_tokens: AGNES_MAX_TOKENS,
       }),
       signal: ctrl.signal,
     })
@@ -109,7 +116,10 @@ async function analyzeImage(imageBase64: string, prompt: string): Promise<AgnesR
 }
 
 export async function generateDescriptionAgnes(imageBase64: string): Promise<AgnesResult> {
-  const prompt = '请用一句通顺的中文描述这张照片的内容,只输出描述本身,不要前缀。'
+  // 英文指令更稳:复杂中文 prompt 在 agnes-2.5-flash 偶尔被当作乱码文本而忽略;
+  // 英文指令必遵循,再要求输出中文句,得到一句中文描述。
+  const prompt =
+    'Describe this photo in one fluent Chinese sentence. Reply with only that Chinese sentence, no quotes, no prefix or explanation.'
   const r = await analyzeImage(imageBase64, prompt)
   if (r.success && r.content) {
     // 多行时只取第一行作为描述
@@ -119,13 +129,15 @@ export async function generateDescriptionAgnes(imageBase64: string): Promise<Agn
 }
 
 export async function generateTagsAgnes(imageBase64: string): Promise<AgnesResult> {
-  const prompt = '请给出5个能描述这张照片的中文标签,用英文逗号分隔,只输出标签不要其他内容。'
+  const prompt =
+    'Give 5 concise Chinese keyword tags that describe this photo, separated by English commas. Reply with only the comma-separated tags, no numbering, no quotes, no prefix.'
   const r = await analyzeImage(imageBase64, prompt)
   if (r.success && r.content) {
     // 取首行,统一英文逗号,去空项,留至多5个
-    const firstLine = r.content.split(/\r?\n/)[0]
+    // agnes 在中文上下文常返回全角逗号分隔;先统一成半角再拆,避免 5 个标签被当成 1 个。
+    const firstLine = r.content.split(/\r?\n/)[0].replace(/\uFF0C/g, ',')
     const tags = firstLine
-      .split(/[,,]/)
+      .split(',')
       .map((t) => t.trim())
       .filter(Boolean)
       .slice(0, 5)
