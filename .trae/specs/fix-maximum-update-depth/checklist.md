@@ -1,2 +1,0 @@
-- [x] useGridConfig 返回稳定的对象引用
-- [x] 无 Maximum update depth exceeded 错误

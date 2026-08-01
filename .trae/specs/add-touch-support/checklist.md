@@ -1,5 +1,0 @@
-- [x] PhotoModal 左右滑动切换照片正常
-- [x] PhotoModal 向下滑动关闭正常
-- [x] BannerSlider 左右滑动切换横幅正常
-- [x] 所有按钮触摸响应正常
-- [x] 触摸区域大小合适

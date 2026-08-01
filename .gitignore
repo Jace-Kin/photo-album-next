@@ -49,6 +49,7 @@ electron/*.log
 # IDE
 .vscode/
 .idea/
+.trae/
 *.swp
 *.swo
 *~
@@ -88,9 +89,18 @@ fix_*.py
 debug-pw.js
 _test_thumb.js
 _qdb.ts
+.lint-out*.txt
+__dev_launcher.cjs
+fix_*.py
+.dev.err
+gallery_*.html
+proxy.ts
+.header-shot.png
+*.tsbuildinfo
 
 # 临时备份副本
 *.bak
 *.current
 *.raw
 *.original
+*.bak2

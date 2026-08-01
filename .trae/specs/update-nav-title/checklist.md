@@ -1,3 +1,0 @@
-- [x] 导航标题文字修改为"Xixi's Growth Journey"
-- [x] 导航标题使用 Bellamy-Stevenson-2 字体
-- [x] 标题正确显示

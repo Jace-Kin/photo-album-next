@@ -1,4 +1,0 @@
-- [x] API 代理支持图片资源
-- [x] 图片 URL 代理处理已实现
-- [x] QQ 音乐图片正常显示
-- [x] 无 Tracking Prevention 警告

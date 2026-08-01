@@ -1,5 +1,0 @@
-- [x] listen1 文件已下载
-- [x] public/listen1 目录已创建
-- [x] listen1.html 入口文件存在
-- [x] 音乐播放器正常显示
-- [x] 音乐播放器功能正常

@@ -117,11 +117,12 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function OPTIONS() {
+export async function OPTIONS(request: NextRequest) {
   return new NextResponse(null, {
     status: 204,
     headers: {
-      'Access-Control-Allow-Origin': '*',
+      // 生产环境从 '通配符 *' 收紧为请求来源 origin
+      'Access-Control-Allow-Origin': process.env.NODE_ENV === 'development' ? '*' : (request.headers.get('origin') || ''),
       'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
     },
