@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { hashPassword, isAuthenticated, isLocalHostname } from '@/lib/auth'
+import { createSessionToken } from '@/lib/session'
 
 describe('hashPassword', () => {
   it('should produce consistent hashes', async () => {
@@ -69,7 +70,14 @@ describe('isAuthenticated (server-side)', () => {
     expect(isAuthenticated(mkReq('fake-tunnel.ngrok-free.app'))).toBe(false)
   })
 
-  it('accepts public/tunnel origin WITH admin_token cookie', () => {
-    expect(isAuthenticated(mkReq('fake-tunnel.ngrok-free.app', 'admin_token=abc'))).toBe(true)
+  it('accepts public/tunnel origin WITH a valid signed admin_token', () => {
+    const token = createSessionToken()
+    expect(isAuthenticated(mkReq('fake-tunnel.ngrok-free.app', `admin_token=${token}`))).toBe(true)
+  })
+
+  it('rejects public/tunnel origin WITH a forged admin_token', () => {
+    // 此前 isAuthenticated 仅判 cookie 是否含 "admin_token=" 子串,任意值即可绕过;
+    // 现在按 HMAC 签名校验,伪造值必须被拒。
+    expect(isAuthenticated(mkReq('fake-tunnel.ngrok-free.app', 'admin_token=forged'))).toBe(false)
   })
 })

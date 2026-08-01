@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { verifyCredentials, hashPassword } from '@/lib/auth'
+import { verifyCredentials } from '@/lib/auth'
+import { createSessionToken } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +19,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '用户名或密码错误' }, { status: 401 })
     }
     
-    const token = crypto.randomUUID()
+    // 无状态 HMAC 签名的会话令牌;服务端按 SESSION_SECRET 验签,不再用裸 uuid。
+    const token = createSessionToken()
     
     const response = NextResponse.json({
       success: true,

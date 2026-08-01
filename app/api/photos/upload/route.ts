@@ -27,7 +27,7 @@ async function getImageMetadata(filePath: string): Promise<{ date?: string; widt
     let date: string | undefined
     if (metadata.exif) {
       const exifString = metadata.exif.toString('utf8')
-      const match = exifString.match(/DateTimeOriginal[^\\x00]*?(\\d{4}:\\d{2}:\\d{2})/)
+      const match = exifString.match(/DateTimeOriginal[^\x00]*?(\d{4}:\d{2}:\d{2})/)
       if (match?.[1]) {
         const [year, month, day] = match[1].split(':')
         date = `${year}-${month}-${day}`
@@ -41,9 +41,9 @@ async function getImageMetadata(filePath: string): Promise<{ date?: string; widt
 
 export async function POST(request: NextRequest) {
   try {
-  if (!isAuthenticated(request)) {
-    return NextResponse.json({ error: '???,????' }, { status: 401 })
-  }
+    if (!isAuthenticated(request)) {
+      return NextResponse.json({ error: '未授权，请先登录' }, { status: 401 })
+    }
     const formData = await request.formData()
     const file = formData.get('file') as File | null
     const description = formData.get('description') as string | null
@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
     const buffer = Buffer.from(bytes)
     
     // Use shared compression utility
-    const { buffer: finalBuffer, width, height } = await compressImageBuffer(buffer, sanitizedName)
+    const { buffer: finalBuffer } = await compressImageBuffer(buffer, sanitizedName)
     const filePath = path.join(PHOTOS_DIR, sanitizedName)
     await promisify(writeFile)(filePath, finalBuffer)
 
@@ -117,31 +117,12 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function PUT(request: NextRequest) {
-  try {
-  if (!isAuthenticated(request)) {
-    return NextResponse.json({ error: '???,????' }, { status: 401 })
-  }
-    const body = await request.json()
-    const { photos } = body
-
-    if (!Array.isArray(photos)) {
-      return NextResponse.json({ error: 'Invalid data: photos must be an array' }, { status: 400 })
-    }
-
-    await revalidateGallery()
-    return NextResponse.json({ success: true })
-  } catch {
-    return NextResponse.json({ error: 'Failed to save photos' }, { status: 500 })
-  }
-}
-
 export async function OPTIONS() {
   return new NextResponse(null, {
     status: 204,
     headers: {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
     },
   })

@@ -7,6 +7,7 @@ import { join } from 'path'
 import { revalidateGallery } from './revalidation'
 import type { Photo } from '@/types'
 import { requireAdminOrThrow } from '@/lib/auth-guard'
+import { tagReplaceCreate } from '@/lib/services/photos'
 
 export interface ActionResult<T = void> {
   success: boolean
@@ -45,13 +46,9 @@ export async function updatePhoto(input: UpdatePhotoInput): Promise<PhotoActionR
       data: {
         ...(data.description !== undefined && { description: data.description }),
         ...(data.date && { date: new Date(data.date) }),
-        ...(data.tags && data.tags.length > 0 && {
-          tags: {
-            deleteMany: {},
-            create: data.tags.map((t) => ({
-              tag: { connectOrCreate: { where: { name: t.name }, create: { id: crypto.randomUUID(), name: t.name } } },
-            })),
-          },
+        // 空数组即清空标签;tagReplaceCreate 无条件 deleteMany + connectOrCreate。
+        ...(data.tags !== undefined && {
+          tags: tagReplaceCreate(data.tags),
         }),
       },
       include: { tags: { include: { tag: true } } },
@@ -131,9 +128,13 @@ export async function saveAllPhotos(input: SaveAllPhotosInput): Promise<ActionRe
           filename: p.filename,
           path: p.path,
           date: new Date(typeof p.date === 'string' ? p.date : p.date.toISOString()),
+          exifDate: p.exifDate ? new Date(p.exifDate) : null,
           description: p.description,
           order: p.order,
           type: p.type || 'image',
+          ...(p.tags && {
+            tags: tagReplaceCreate(p.tags.map((t: { id: string; name: string }) => ({ name: t.name }))),
+          }),
         },
         create: {
           id: p.id,

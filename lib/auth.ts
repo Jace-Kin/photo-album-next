@@ -1,8 +1,9 @@
 import { prisma } from '@/lib/db'
+import { hasValidSession } from '@/lib/session'
 
 // 本机/内网来源判定(服务端,基于 Host 头)。用于把"自用访问"与"公网/隧道分享"
 // 区分开:本机/内网写操作放行、无需登录(对齐 lib/share-mode.ts「localhost 非只读」),
-// 公网/隧道来源则要求 admin_token cookie,堵住分享后被直接 POST 写接口的绕过。
+// 公网/隧道来源则要求有效 admin_token 会话令牌(HMAC 签名校验),堵住分享后被直接 POST 写接口的绕过。
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1'])
 const PRIVATE_IP_PATTERNS = [
   /^192\.168\.\d{1,3}\.\d{1,3}$/,
@@ -83,10 +84,8 @@ export async function initializeAdmin(username: string, password: string): Promi
  * Check if request is authenticated
  */
 export function isAuthenticated(request: Request): boolean {
-  // 本机/内网来源(localhost、私网 IP)视为自用,写操作放行、无需登录;
-  // 公网/隧道来源(ngrok/cloudflared 等任意域名)要求请求携带 admin_token cookie。
-  // 不再依赖 NODE_ENV:dev 下经隧道分享同样受保护。
+  // 本机/内网来源(localhost、私网 IP)视为自用,写操作放行、无需登录。
+  // 公网/隧道来源要求有效 admin_token 会话令牌(HMAC 签名校验,不只判 cookie 存在)。
   if (isLocalOriginRequest(request)) return true
-  const cookieHeader = request.headers.get('cookie') || ''
-  return cookieHeader.includes('admin_token=')
+  return hasValidSession(request.headers.get('cookie') || '')
 }

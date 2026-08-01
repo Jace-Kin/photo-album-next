@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
-
 import { isAuthenticated } from '@/lib/auth'
 
 export async function GET() {
@@ -21,9 +20,9 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
-  if (!isAuthenticated(request)) {
-    return NextResponse.json({ error: '???,????' }, { status: 401 })
-  }
+    if (!isAuthenticated(request)) {
+      return NextResponse.json({ error: '未授权，请先登录' }, { status: 401 })
+    }
     const { welcomeMessage } = await request.json()
     
     const settings = await prisma.settings.upsert({
