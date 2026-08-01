@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react'
 import Image from 'next/image'
@@ -22,11 +22,15 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical, Play, Aperture, Loader2 } from 'lucide-react'
 import type { Photo } from '@/types'
-import { useMasonryConfig, useImageQuality, useSpacing } from '@/lib/hooks'
+import { useMasonryConfig, useImageQuality, useSpacing, useResponsive } from '@/lib/hooks'
 
 const LOAD_MORE_THRESHOLD = 500
 const MIN_HEIGHT_RATIO = 0.5
 const MAX_HEIGHT_RATIO = 2.0
+
+const CARD_BASE_HEIGHT: Record<string, number> = {
+  xs: 180, sm: 200, md: 240, lg: 280, xl: 300, '2xl': 320, '3xl': 350,
+}
 
 function seededRandom(seed: string): number {
   let hash = 0
@@ -109,22 +113,26 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
     zIndex: isDragging ? 50 : undefined,
   }
 
+  const { breakpoint } = useResponsive()
   const heightStyle = useMemo(() => {
-    const baseHeight = typeof window !== 'undefined' && window.innerWidth < 414 ? 180 : typeof window !== 'undefined' && window.innerWidth < 640 ? 200 : typeof window !== 'undefined' && window.innerWidth < 768 ? 240 : typeof window !== 'undefined' && window.innerWidth < 1024 ? 280 : typeof window !== 'undefined' && window.innerWidth < 1280 ? 300 : typeof window !== 'undefined' && window.innerWidth < 1536 ? 320 : 350
-    const height = baseHeight / photo.aspectRatio
+    const baseHeight = CARD_BASE_HEIGHT[breakpoint] ?? CARD_BASE_HEIGHT.xs
+    // 取整像素，避免 SSR/CSR 浮点字符串化精度差异触发 hydration mismatch（与 PhotoGrid.tsx 一致）。
+    const height = Math.round(baseHeight / photo.aspectRatio)
     return { 
       height: `${height}px`,
       minHeight: `${height}px`,
       maxHeight: `${height}px`,
     }
-  }, [photo.aspectRatio])
+  }, [photo.aspectRatio, breakpoint])
 
   return (
     <div
       ref={setRefs}
       style={{
-        ...style,
-        height: `${(typeof window !== 'undefined' && window.innerWidth < 414 ? 180 : typeof window !== 'undefined' && window.innerWidth < 640 ? 200 : typeof window !== 'undefined' && window.innerWidth < 768 ? 240 : typeof window !== 'undefined' && window.innerWidth < 1024 ? 280 : typeof window !== 'undefined' && window.innerWidth < 1280 ? 300 : typeof window !== 'undefined' && window.innerWidth < 1536 ? 320 : 350) / photo.aspectRatio}px`,
+        // 非编辑态不摊 dnd-kit 的 transform/transition/zIndex：无 DndContext 祖先时 useSortable
+        // 在 SSR/CSR 返回的 shape 不一致（服务端省略 undefined 键、客户端保留），会再叠一层 hydration diff。
+        ...(isEditMode ? style : {}),
+        height: heightStyle.height,
       }}
       className={`photo-card relative w-full bg-gray-100 dark:bg-gray-800 overflow-hidden rounded-lg group ${
         isDragging ? 'shadow-2xl scale-105 opacity-90' : ''
