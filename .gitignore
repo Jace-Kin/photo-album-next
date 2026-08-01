@@ -32,6 +32,8 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
+# dev server redirect 日志(本轮调试产物,不入库对齐 dev-*.txt)
+dev-server.*
 next-env.d.ts
 
 # Prisma
