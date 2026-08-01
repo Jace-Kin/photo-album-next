@@ -94,6 +94,30 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
   } = useSortable({ id: photo.id })
 
   const [hasError, setHasError] = useState(false)
+  // 实况长按预览:按住含动态的 tile 叠加播放 motion mp4,松开停止,不影响普通点击。
+  const [isLiveActive, setIsLiveActive] = useState(false)
+  const liveVideoRef = useRef<HTMLVideoElement>(null)
+  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const didLongPressRef = useRef(false)
+  const hasLivePhoto = photo.type !== 'video' && !!photo.livePhotoVideoPath
+
+  useEffect(() => () => { if (pressTimerRef.current) clearTimeout(pressTimerRef.current) }, [])
+
+  useEffect(() => {
+    const v = liveVideoRef.current; if (!v) return
+    if (isLiveActive) { v.muted = true; v.loop = true; try { v.currentTime = 0 } catch {} v.play().catch(() => {}) }
+    else v.pause()
+  }, [isLiveActive, photo.id])
+
+  const startPress = (e: React.PointerEvent) => {
+    if (!hasLivePhoto || isEditMode) return
+    if (e.button !== 0 && e.pointerType !== 'touch') return
+    pressTimerRef.current = setTimeout(() => { setIsLiveActive(true); didLongPressRef.current = true }, 400)
+  }
+  const endPress = () => {
+    if (pressTimerRef.current) { clearTimeout(pressTimerRef.current); pressTimerRef.current = null }
+    setIsLiveActive(false); setTimeout(() => { didLongPressRef.current = false }, 50)
+  }
   const imageQuality = useImageQuality()
   // 视频封面两阶段升级:阶段2覆盖成 4K 后靠 updatedAt 变化破浏览器缓存重拉。
   const thumbSrc =
@@ -139,7 +163,15 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
       } ${
         highlighted ? 'ring-4 ring-primary ring-offset-2 ring-offset-background shadow-lg scale-[1.02]' : ''
       }`}
-      onClick={() => !isEditMode && onPhotoClick(index)}
+      onClick={() => {
+        if (didLongPressRef.current) { didLongPressRef.current = false; return }
+        if (!isEditMode) onPhotoClick(index)
+      }}
+      onPointerDown={startPress}
+      onPointerUp={endPress}
+      onPointerLeave={endPress}
+      onPointerCancel={endPress}
+      onContextMenu={(e) => { if (hasLivePhoto) e.preventDefault() }}
     >
       {!pendingCover && (
       <Image
@@ -170,6 +202,20 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
           <Aperture className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           实况
         </div>
+      )}
+      {/* 长按实况时叠加播放动态视频,不突破卡片范围,不拦截点击/拖拽 */}
+      {hasLivePhoto && (
+        <video
+          ref={liveVideoRef}
+          src={photo.livePhotoVideoPath!}
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 pointer-events-none ${
+            isLiveActive ? 'opacity-100' : 'opacity-0'
+          }`}
+          muted
+          playsInline
+          loop
+          preload="none"
+        />
       )}
       {(hasError || pendingCover) && (
         <div className="absolute inset-0 bg-gray-100 dark:bg-gray-800 flex flex-col items-center justify-center gap-1.5 sm:gap-2 text-center px-2">
@@ -457,4 +503,3 @@ export default function PhotoGrid({
 
   return content
 }
-
