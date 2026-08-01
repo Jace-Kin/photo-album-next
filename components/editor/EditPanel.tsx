@@ -70,30 +70,27 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
 
   const handleAIGenerateDescription = async () => {
     if (!photo || isGeneratingDescription) return
-    
     setIsGeneratingDescription(true)
     try {
       const response = await fetch(photo.path)
       const blob = await response.blob()
-      const reader = new FileReader()
-      
-      reader.onload = async () => {
-        const base64 = reader.result as string
-        const result = await fetch('/api/ai/describe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageBase64: base64 }),
-        })
-        const data = await result.json()
-        
-        if (data.success && data.content) {
-          setDescription(data.content)
-        } else {
-          console.error('AI 生成描述失败:', data.error)
-        }
+      const base64: string = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(blob)
+      })
+      const result = await fetch('/api/ai/describe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64 }),
+      })
+      const data = await result.json()
+      if (data.success && data.content) {
+        setDescription(data.content)
+      } else {
+        console.error('AI 生成描述失败:', data.error)
       }
-      
-      reader.readAsDataURL(blob)
     } catch (error) {
       console.error('AI 生成描述失败:', error)
     } finally {
@@ -103,32 +100,29 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
 
   const handleAIGenerateTags = async () => {
     if (!photo || isGeneratingTags) return
-    
     setIsGeneratingTags(true)
     try {
       const response = await fetch(photo.path)
       const blob = await response.blob()
-      const reader = new FileReader()
-      
-      reader.onload = async () => {
-        const base64 = reader.result as string
-        const result = await fetch('/api/ai/tags', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageBase64: base64 }),
-        })
-        const data = await result.json()
-        
-        if (data.success && data.content) {
-          const newTags = data.content.split(/[,，\s]/).map((t: string) => t.trim()).filter((t: string) => t)
-          const uniqueTags = [...new Set([...tags, ...newTags])]
-          setTags(uniqueTags)
-        } else {
-          console.error('AI 生成标签失败:', data.error)
-        }
+      const base64: string = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(blob)
+      })
+      const result = await fetch('/api/ai/tags', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64 }),
+      })
+      const data = await result.json()
+      if (data.success && data.content) {
+        const newTags = data.content.split(/[,，\s]/).map((t: string) => t.trim()).filter((t: string) => t)
+        const uniqueTags = [...new Set([...tags, ...newTags])]
+        setTags(uniqueTags)
+      } else {
+        console.error('AI 生成标签失败:', data.error)
       }
-      
-      reader.readAsDataURL(blob)
     } catch (error) {
       console.error('AI 生成标签失败:', error)
     } finally {

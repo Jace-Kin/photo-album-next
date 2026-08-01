@@ -1,10 +1,13 @@
-// 云端 AI 图像理解:Agnes / Sapiens AI (agnes-2.0-flash 多模态)。
+// 云端 AI 图像理解:Agnes / Sapiens AI (agnes-2.5-flash 多模态)。
 // 直接 fetch OpenAI 兼容的 /v1/chat/completions,vision 模态 = 发 image_url 输入。
 // 不下本地模型、不依赖 @xenova/transformers(其实 Next/Turbopack bundle 它时跑不起来)。
 // 凭证取自环境变量 AGNES_API_KEY(本地 .env,不入库)。
 
-const AGNES_ENDPOINT = 'https://apihub.agnes-ai.com/v1/chat/completions'
-const AGNES_MODEL = 'agnes-2.0-flash'
+const AGNES_ENDPOINT = process.env.AGNES_ENDPOINT || 'https://apihub.agnes-ai.com/v1/chat/completions'
+const AGNES_MODEL = process.env.AGNES_MODEL || 'agnes-2.5-flash'
+// 视觉请求体大、网络偶发抖动重试
+const MAX_RETRIES = 2
+const REQUEST_TIMEOUT_MS = 60_000
 
 function getApiKey(): string {
   return (
@@ -30,19 +33,20 @@ export async function getAIStatus(): Promise<AIStatus> {
   return { available: true, loading: false, progress: 100 }
 }
 
-interface AgnesResult {
+export interface AgnesResult {
   success: boolean
   content?: string
   error?: string
 }
 
-async function analyzeImage(imageBase64: string, prompt: string): Promise<AgnesResult> {
+/** 单次 fetch 到 Agnes vision API；失败抛异常由上层处理。 */
+async function callAgnesOnce(imageBase64: string, prompt: string): Promise<string> {
   const key = getApiKey()
-  if (!key) return { success: false, error: '未配置 AGNES_API_KEY' }
+  if (!key) throw new Error('未配置 AGNES_API_KEY')
 
+  const ctrl = new AbortController()
+  const timeout = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS)
   try {
-    const ctrl = new AbortController()
-    const timeout = setTimeout(() => ctrl.abort(), 60_000)
     const resp = await fetch(AGNES_ENDPOINT, {
       method: 'POST',
       headers: {
@@ -65,26 +69,43 @@ async function analyzeImage(imageBase64: string, prompt: string): Promise<AgnesR
       }),
       signal: ctrl.signal,
     })
-    clearTimeout(timeout)
 
     if (!resp.ok) {
       const errText = await resp.text().catch(() => '')
-      return { success: false, error: 'Agnes API 错误(' + resp.status + '): ' + errText.slice(0, 200) }
+      throw new Error(`Agnes API 错误(${resp.status}): ${errText.slice(0, 200)}`)
     }
 
     const data = await resp.json()
     const text: string | undefined = data?.choices?.[0]?.message?.content
-    if (!text) return { success: false, error: 'AI 未返回内容' }
-    return { success: true, content: text.trim() }
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      return { success: false, error: 'AI 请求超时,请稍后重试' }
-    }
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'AI 分析失败',
+    if (!text) throw new Error('AI 未返回内容')
+    return text.trim()
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+async function analyzeImage(imageBase64: string, prompt: string): Promise<AgnesResult> {
+  if (!getApiKey()) return { success: false, error: '未配置 AGNES_API_KEY' }
+
+  let lastError = 'AI 分析失败'
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const text = await callAgnesOnce(imageBase64, prompt)
+      return { success: true, content: text }
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : 'AI 分析失败'
+      // 不再重试：超时、鉴权错误、模型不存在
+      if (error instanceof Error && error.name === 'AbortError') {
+        lastError = 'AI 请求超时,请稍后重试'
+        break // 超时就不再重试，避免叠加等待
+      }
+      if (lastError.includes('401') || lastError.includes('404')) break
+      // 其他错误（含 "fetch failed" 网络抖动）短暂退避后重试
+      if (attempt < MAX_RETRIES) await new Promise((r) => setTimeout(r, 500 * (attempt + 1)))
     }
   }
+  console.error('[agnes] analyzeImage 重试耗尽:', lastError)
+  return { success: false, error: lastError }
 }
 
 export async function generateDescriptionAgnes(imageBase64: string): Promise<AgnesResult> {

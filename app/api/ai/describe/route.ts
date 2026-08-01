@@ -18,8 +18,8 @@ export async function POST(request: NextRequest) {
     }
     
     const result = await generateDescriptionAgnes(imageBase64)
-    
-    return NextResponse.json(result)
+    // 失败时返回 500 让前端能区分网络错误和成功(原实现返回 200 导致前端误判)。
+    return NextResponse.json(result, { status: result.success ? 200 : 500 })
   } catch (error) {
     return NextResponse.json({
       success: false,

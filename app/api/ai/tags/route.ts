@@ -18,8 +18,7 @@ export async function POST(request: NextRequest) {
     }
     
     const result = await generateTagsAgnes(imageBase64)
-    
-    return NextResponse.json(result)
+    return NextResponse.json(result, { status: result.success ? 200 : 500 })
   } catch (error) {
     return NextResponse.json({
       success: false,
