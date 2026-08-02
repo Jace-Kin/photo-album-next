@@ -37,7 +37,7 @@ async function resizeImageForAI(imageBase64: string): Promise<string> {
     const m = imageBase64.match(/^data:[^;]+;base64,(.+)$/)
     if (!m) return imageBase64 // 非标准 data URI,原样发
     const buf = Buffer.from(m[1], 'base64')
-    const out = await sharp(buf)
+    const out = await (sharp as any)(buf)
       .resize(1280, 1280, { fit: 'inside', withoutEnlargement: true })
       .jpeg({ quality: 82 })
       .toBuffer()
