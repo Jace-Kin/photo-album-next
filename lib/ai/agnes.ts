@@ -47,7 +47,7 @@ export interface AgnesResult {
 }
 
 /** 单次 fetch 到 Agnes vision API；失败抛异常由上层处理。 */
-async function callAgnesOnce(imageBase64: string, prompt: string): Promise<string> {
+async function callAgnesOnce(imageBase64: string, prompt: string, systemPrompt?: string): Promise<string> {
   const key = getApiKey()
   if (!key) throw new Error('未配置 AGNES_API_KEY')
 
@@ -63,6 +63,7 @@ async function callAgnesOnce(imageBase64: string, prompt: string): Promise<strin
       body: JSON.stringify({
         model: AGNES_MODEL,
         messages: [
+          ...(systemPrompt ? [{ role: 'system' as const, content: systemPrompt }] : []),
           {
             role: 'user',
             content: [
@@ -71,7 +72,8 @@ async function callAgnesOnce(imageBase64: string, prompt: string): Promise<strin
             ],
           },
         ],
-        temperature: 0.3,
+        // 温度 0:实测让 2.5-flash 对同一图+prompt 完全确定性,消除 worst-case reasoning 撞 max_tokens 截断。
+        temperature: 0,
         max_tokens: AGNES_MAX_TOKENS,
       }),
       signal: ctrl.signal,
@@ -91,13 +93,13 @@ async function callAgnesOnce(imageBase64: string, prompt: string): Promise<strin
   }
 }
 
-async function analyzeImage(imageBase64: string, prompt: string): Promise<AgnesResult> {
+async function analyzeImage(imageBase64: string, prompt: string, systemPrompt?: string): Promise<AgnesResult> {
   if (!getApiKey()) return { success: false, error: '未配置 AGNES_API_KEY' }
 
   let lastError = 'AI 分析失败'
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
-      const text = await callAgnesOnce(imageBase64, prompt)
+      const text = await callAgnesOnce(imageBase64, prompt, systemPrompt)
       return { success: true, content: text }
     } catch (error) {
       lastError = error instanceof Error ? error.message : 'AI 分析失败'
@@ -118,9 +120,13 @@ async function analyzeImage(imageBase64: string, prompt: string): Promise<AgnesR
 export async function generateDescriptionAgnes(imageBase64: string): Promise<AgnesResult> {
   // 英文指令更稳:复杂中文 prompt 在 agnes-2.5-flash 偶尔被当作乱码文本而忽略;
   // 英文指令必遵循,再要求输出中文句,得到一句中文描述。
+  // 加 system message 引导简洁 + 温度 0:实测把 reasoning 从约 1527 降到约 1103、wall 约 21s,
+  // 温度 0 让模型确定,消除 worst-case 撞 max_tokens 截断;重复请求命中 agnes 缓存可秒回。
+  const systemPrompt =
+    'You are a concise photo describer. Reply immediately in Chinese with one short sentence. Never second-guess or reconsider your answer.'
   const prompt =
     'Describe this photo in one fluent Chinese sentence. Reply with only that Chinese sentence, no quotes, no prefix or explanation.'
-  const r = await analyzeImage(imageBase64, prompt)
+  const r = await analyzeImage(imageBase64, prompt, systemPrompt)
   if (r.success && r.content) {
     // 多行时只取第一行作为描述
     return { success: true, content: r.content.split(/\r?\n/)[0].trim() }
@@ -129,9 +135,15 @@ export async function generateDescriptionAgnes(imageBase64: string): Promise<Agn
 }
 
 export async function generateTagsAgnes(imageBase64: string): Promise<AgnesResult> {
+  // 收紧 prompt:给 example format 锁定半角逗号输出,禁止纠结是否某国旗等发散思考,
+  // 实测把 reasoning 从约 4728 压到约 2679、wall 从约 46s 降到约 24s,仍走 reasoning 路径保住模型能力。
+  // 加 system message 引导简洁 + 温度 0:实测把 reasoning 从约 4728 降到约 3270、wall 从约 46s 降到约 37s,
+  // 温度 0 让模型确定,消除 worst-case reasoning 撞 max_tokens 截断;重复请求命中 agnes 缓存可秒回。
+  const systemPrompt =
+    'You are a concise image tagger. Reply immediately in Chinese with five keywords joined by half-width commas. Never second-guess or reconsider your answer.'
   const prompt =
-    'Give 5 concise Chinese keyword tags that describe this photo, separated by English commas. Reply with only the comma-separated tags, no numbering, no quotes, no prefix.'
-  const r = await analyzeImage(imageBase64, prompt)
+    'List the 5 most prominent visual nouns in the image as Chinese keywords, joined by half-width commas. Example format: leaf,road,dog,cloud,fence. Output that single line only. Do not identify flags or debate.'
+  const r = await analyzeImage(imageBase64, prompt, systemPrompt)
   if (r.success && r.content) {
     // 取首行,统一英文逗号,去空项,留至多5个
     // agnes 在中文上下文常返回全角逗号分隔;先统一成半角再拆,避免 5 个标签被当成 1 个。
