@@ -6,6 +6,7 @@ import { usePhotoStore } from '@/lib/store'
 import { useKeyboard } from '@/lib/hooks'
 import { generateGridPhotoIndices } from '@/lib/utils/gridPhotos'
 import BannerSlider, { type BannerSliderRef } from '@/components/welcome/BannerSlider'
+import type { CarouselItem } from '@/lib/services/carousel'
 import DynamicColorTitle from '@/components/welcome/DynamicColorTitle'
 import StatsDisplay from '@/components/welcome/StatsDisplay'
 import ParticleOverlay from '@/components/welcome/ParticleOverlay'
@@ -20,11 +21,13 @@ interface WelcomeClientProps {
     height: number
     orientation: 'landscape' | 'portrait' | 'square'
   }[]
+  initialCarouselItems: CarouselItem[]
 }
 
 export default function WelcomeClient({ 
   initialStats, 
-  initialCollagePhotos 
+  initialCollagePhotos, 
+  initialCarouselItems 
 }: WelcomeClientProps) {
   const router = useRouter()
   const { 
@@ -128,7 +131,7 @@ export default function WelcomeClient({
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">
-      <BannerSlider ref={bannerRef} onIndexChange={handleIndexChange} />
+      <BannerSlider ref={bannerRef} items={initialCarouselItems} onIndexChange={handleIndexChange} />
       
       <div className="absolute inset-0 bg-gradient-welcome z-10" />
       

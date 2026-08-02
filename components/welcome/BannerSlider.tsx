@@ -2,9 +2,10 @@
 
 import { useState, useEffect, useRef, forwardRef, useImperativeHandle, useCallback, useMemo } from 'react'
 import Image from 'next/image'
-import { BANNER_MEDIA, type MediaItem } from '@/lib/constants/bannerMedia'
+import type { CarouselItem } from '@/lib/services/carousel'
 
 interface BannerSliderProps {
+  items: CarouselItem[]
   interval?: number
   onIndexChange?: (index: number, mediaElement: HTMLImageElement | HTMLVideoElement | null, mediaType: 'image' | 'video') => void
 }
@@ -18,9 +19,9 @@ export interface BannerSliderRef {
 const SWIPE_THRESHOLD = 50
 
 const BannerSlider = forwardRef<BannerSliderRef, BannerSliderProps>(
-  ({ interval = 2000, onIndexChange }, ref) => {
+  ({ items, interval = 2000, onIndexChange }, ref) => {
     const [currentIndex, setCurrentIndex] = useState(0)
-    const [mediaItems, setMediaItems] = useState<MediaItem[]>([])
+    const [mediaItems, setMediaItems] = useState<CarouselItem[]>([])
     const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null)
     const [isSwiping, setIsSwiping] = useState(false)
     const [isPaused, setIsPaused] = useState(false)
@@ -31,15 +32,15 @@ const BannerSlider = forwardRef<BannerSliderRef, BannerSliderProps>(
     const isPinchingRef = useRef(false)
 
     useEffect(() => {
-      setMediaItems(BANNER_MEDIA)
+      setMediaItems(items)
       
       const checkMobile = () => {
         setIsMobile(window.innerWidth < 768)
       }
       checkMobile()
       window.addEventListener('resize', checkMobile)
-      return () => window.removeEventListener('resize', checkMobile)
-    }, [])
+            return () => window.removeEventListener('resize', checkMobile)
+    }, [items])
 
     const effectiveInterval = useMemo(() => {
       if (typeof navigator !== 'undefined' && 'connection' in navigator) {

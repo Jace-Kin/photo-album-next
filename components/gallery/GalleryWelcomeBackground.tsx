@@ -1,19 +1,20 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { BANNER_MEDIA, type MediaItem } from '@/lib/constants/bannerMedia'
+import type { CarouselItem } from '@/lib/services/carousel'
 
 interface GalleryWelcomeBackgroundProps {
+  items: CarouselItem[]
   interval?: number
 }
 
-export default function GalleryWelcomeBackground({ interval = 2000 }: GalleryWelcomeBackgroundProps) {
+export default function GalleryWelcomeBackground({ items, interval = 2000 }: GalleryWelcomeBackgroundProps) {
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [mediaItems, setMediaItems] = useState<MediaItem[]>([])
+  const [mediaItems, setMediaItems] = useState<CarouselItem[]>([])
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
-    setMediaItems(BANNER_MEDIA)
+    setMediaItems(items)
   }, [])
 
   const goToNext = useCallback(() => {

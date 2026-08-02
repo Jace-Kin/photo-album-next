@@ -6,12 +6,22 @@ datasource db {
   provider = "sqlite"
 }
 
+model CarouselPhoto {
+  id        String   @id @default(uuid())
+  photoId   String
+  photo     Photo   @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([order])
+}
+
 model Photo {
   id          String   @id @default(uuid())
   filename    String
   path        String
-  thumbnailPath String?  // 视频缩略图 web 路径；图片为 null
-  livePhotoVideoPath String?  // 实况动态抽取出的 motion mp4 web 路径；无动态则为 null
+  thumbnailPath String?  // 瑙嗛缂╃暐鍥?web 璺緞锛涘浘鐗囦负 null
+  livePhotoVideoPath String?  // 瀹炲喌鍔ㄦ€佹娊鍙栧嚭鐨?motion mp4 web 璺緞锛涙棤鍔ㄦ€佸垯涓?null
   date        DateTime
   exifDate    DateTime?
   description String?
@@ -24,6 +34,7 @@ model Photo {
   updatedAt   DateTime @updatedAt
 
   tags        PhotoTag[]
+  carouselPhotos CarouselPhoto[]
 
   @@index([date])
   @@index([order])
@@ -71,8 +82,8 @@ model Settings {
   welcomeMessage String? @default("")
 }
 
-// 软删除归档:同步减量删 Photo 前快照全行元数据(含 tags),
-// 文件再出现时按 filename 恢复 1:1 还原,绝无 description/标签/排序丢失。
+// 杞垹闄ゅ綊妗?鍚屾鍑忛噺鍒?Photo 鍓嶅揩鐓у叏琛屽厓鏁版嵁(鍚?tags),
+// 鏂囦欢鍐嶅嚭鐜版椂鎸?filename 鎭㈠ 1:1 杩樺師,缁濇棤 description/鏍囩/鎺掑簭涓㈠け銆?
 model DeletedPhoto {
   id               String   @id
   filename         String   @unique
@@ -85,7 +96,7 @@ model DeletedPhoto {
   type             String   @default("image")
   thumbnailPath    String?
   livePhotoVideoPath String?
-  tagsJson         String   @default("[]")  // tag name 数组的 JSON
+  tagsJson         String   @default("[]")  // tag name 鏁扮粍鐨?JSON
   originalCreatedAt DateTime
   deletedAt        DateTime @default(now())
 }

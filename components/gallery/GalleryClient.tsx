@@ -16,6 +16,8 @@ import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import TypingAnimation from '@/components/welcome/TypingAnimation'
 import type { TypingAnimationRef } from '@/components/welcome/TypingAnimation'
 import GalleryWelcomeBackground from '@/components/gallery/GalleryWelcomeBackground'
+import CarouselEditor from '@/components/gallery/CarouselEditor'
+import type { CarouselItem } from '@/lib/services/carousel'
 import { WELCOME_MESSAGE, AUTO_PLAY_INTERVAL } from '@/lib/constants'
 import { isReadOnlyMode } from '@/lib/share-mode'
 import { 
@@ -25,14 +27,16 @@ import {
   saveAllPhotos
 } from '@/lib/actions/photos'
 import { uploadPhoto } from '@/lib/actions/upload'
-import { Upload } from 'lucide-react'
+import { setCarouselPhotoIds } from '@/lib/actions/carousel'
+import { Upload, Images } from 'lucide-react'
 import type { Photo } from '@/types'
 
 interface GalleryClientProps {
   initialPhotos: Photo[]
+  initialCarouselItems: CarouselItem[]
 }
 
-export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
+export default function GalleryClient({ initialPhotos, initialCarouselItems }: GalleryClientProps) {
   const router = useRouter()
   const {
     isWelcomePage,
@@ -90,10 +94,13 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
   const welcomeContainerHeight = useWelcomeTextHeight(typingAnimationRef, { padding: 24, minHeight: 120 })
   const [isShareModalOpen, setIsShareModalOpen] = useState(false)
   const [isMusicPlayerOpen, setIsMusicPlayerOpen] = useState(false)
-  const [editingPhoto, setEditingPhoto] = useState<string | null>(null)
+  const [editingPhoto, setEditingPhoto] = useState<string | null>(null)
+
   const [pendingUploadFile, setPendingUploadFile] = useState<File | null>(null)
   const [showUploadPanel, setShowUploadPanel] = useState(false)
   const [showExitConfirm, setShowExitConfirm] = useState(false)
+  const [carouselItems, setCarouselItems] = useState<CarouselItem[]>(initialCarouselItems)
+  const [isCarouselEditorOpen, setIsCarouselEditorOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const filteredPhotos = useMemo(() => {
@@ -393,6 +400,16 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
     setShowUploadPanel(true)
   }, [])
 
+  // 保存轮播照片:调用 server action 整体替换并更新本地状态
+  const handleSaveCarousel = useCallback(async (photoIds: string[]) => {
+    const result = await setCarouselPhotoIds(photoIds)
+    if (result.success && result.data) {
+      setCarouselItems(result.data)
+    } else {
+      console.error('Failed to save carousel:', result.error)
+    }
+  }, [])
+
   useKeyboard({
     onEscape: () => {
       if (showExportPanel) setShowExportPanel(false)
@@ -438,7 +455,8 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
         onReturnToWelcome={handleReturnToWelcome}
         photosCount={filteredPhotos.length}
         onEditToggle={handleEditToggle}
-        photos={photos}
+        photos={photos}
+
         hasUnsavedChanges={editState.hasUnsavedChanges}
         onSave={handleSaveChanges}
         onUndo={undoChanges}
@@ -465,10 +483,20 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
         <div className="bg-white dark:bg-gray-800 py-2 w-full">
           <div className="container-main">
             <div 
-              className="w-full text-center relative overflow-hidden rounded-xl"
+              className="w-full text-center relative overflow-hidden rounded-xl group/carousel"
               style={{ height: `${welcomeContainerHeight}px` }}
             >
-              <GalleryWelcomeBackground />
+              <GalleryWelcomeBackground items={carouselItems} />
+              {isEditMode && (
+                <button
+                  onClick={() => setIsCarouselEditorOpen(true)}
+                  className="absolute top-2 right-2 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/75 text-white text-xs font-medium backdrop-blur-sm transition-colors opacity-0 group-hover/carousel:opacity-100"
+                  title="管理轮播照片"
+                >
+                  <Images className="w-3.5 h-3.5" />
+                  管理轮播
+                </button>
+              )}
               <div className="relative z-10 py-3">
                 <TypingAnimation ref={typingAnimationRef} text={customWelcomeMessage || WELCOME_MESSAGE} />
               </div>
@@ -550,6 +578,14 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
           }}
         />
       )}
+
+      <CarouselEditor
+        isOpen={isCarouselEditorOpen}
+        onClose={() => setIsCarouselEditorOpen(false)}
+        carouselItems={carouselItems}
+        allPhotos={photos}
+        onSave={handleSaveCarousel}
+      />
 
       <ConfirmDialog
         isOpen={showExitConfirm}
