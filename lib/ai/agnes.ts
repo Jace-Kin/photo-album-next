@@ -5,10 +5,13 @@
 
 const AGNES_ENDPOINT = process.env.AGNES_ENDPOINT || 'https://apihub.agnes-ai.com/v1/chat/completions'
 const AGNES_MODEL = process.env.AGNES_MODEL || 'agnes-2.5-flash'
-// 视觉请求体大、网络偶发抖动重试
-const MAX_RETRIES = 2
-// 2.5-flash reasoning 调用单次可能 ~40-50s(max_tokens=8192 时),给足超时避免 AbortError 误杀有效调用。
-const REQUEST_TIMEOUT_MS = 120_000
+// 成功路径实测:describe wall≈21-35s,tags wall≈37-48s(prompt 压 reasoning 后)。
+// 超期视为 agnes 端卡死,让它快速失败重试新连接(压缩空等),而非空等 120s。
+const REQUEST_TIMEOUT_MS = 50_000
+// 总尝试 3 次:网络 fetch failed(秒级失败)可用满 3 次;agnes 卡死超时只允许重试 1 次,
+// 超过则不再叠加 50s 空等,直接报错。
+const MAX_ATTEMPTS = 3
+const MAX_TIMEOUT_RETRIES = 1
 // agnes-2.5-flash 是 reasoning 模型,会先产出 reasoning_content 再产出 content;
 // max_tokens 过小会被 reasoning 抢占导致 content 全空(实测 400 时 text_tokens=0)。
 // max_tokens 给 reasoning 的预算随 prompt 复杂度浮动:describe 实测 reasoning≈1527,tags 因模型纠结
@@ -85,8 +88,12 @@ async function callAgnesOnce(imageBase64: string, prompt: string, systemPrompt?:
     }
 
     const data = await resp.json()
-    const text: string | undefined = data?.choices?.[0]?.message?.content
-    if (!text) throw new Error('AI 未返回内容')
+    const choice = data?.choices?.[0]
+    const text: string | undefined = choice?.message?.content
+    if (!text) {
+      // 区分截断 vs 模型偶发空回吐,给更明确错误,便于上层重试决策与前端反馈
+      throw new Error(choice?.finish_reason === 'length' ? 'AI 思考链超长被截断,请重试' : 'AI 未返回内容')
+    }
     return text.trim()
   } finally {
     clearTimeout(timeout)
@@ -97,20 +104,36 @@ async function analyzeImage(imageBase64: string, prompt: string, systemPrompt?: 
   if (!getApiKey()) return { success: false, error: '未配置 AGNES_API_KEY' }
 
   let lastError = 'AI 分析失败'
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  let timeoutRetries = 0
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     try {
       const text = await callAgnesOnce(imageBase64, prompt, systemPrompt)
       return { success: true, content: text }
     } catch (error) {
-      lastError = error instanceof Error ? error.message : 'AI 分析失败'
-      // 不再重试：超时、鉴权错误、模型不存在
-      if (error instanceof Error && error.name === 'AbortError') {
-        lastError = 'AI 请求超时,请稍后重试'
-        break // 超时就不再重试，避免叠加等待
+      const msg = error instanceof Error ? error.message : 'AI 分析失败'
+      // undici fetch failed 会把真实原因(如 ECONNRESET/TLS reset)塞在 error.cause,
+      // .message 只有 "fetch failed";捞出 cause 让错误不再黑箱,也便于判断是否值得重试。
+      const cause = (error as { cause?: unknown })?.cause
+      const causeMsg = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : ''
+      lastError = causeMsg ? (msg + ' (' + causeMsg + ')') : msg
+
+      const isAbort = error instanceof Error && error.name === 'AbortError'
+      const isAuth = msg.includes('401') || msg.includes('403')
+      const isNotFound = msg.includes('404')
+
+      if (isAbort) {
+        // agnes 端慢导致单次超时;新连接或可更快,故超时也重试,
+        // 超过 MAX_TIMEOUT_RETRIES 则不再叠加 50s 空等(避免过长的总等待)。
+        timeoutRetries++
+        lastError = 'AI 处理超时(单次 ' + Math.round(REQUEST_TIMEOUT_MS / 1000) + 's)'
+        if (timeoutRetries > MAX_TIMEOUT_RETRIES) break
+      } else if (isAuth || isNotFound) {
+        break // 鉴权/模型不存在:重试无意义
       }
-      if (lastError.includes('401') || lastError.includes('404')) break
-      // 其他错误（含 "fetch failed" 网络抖动）短暂退避后重试
-      if (attempt < MAX_RETRIES) await new Promise((r) => setTimeout(r, 500 * (attempt + 1)))
+      // fetch failed / content 空 / 5xx:指数退避后重试(网络抖动恢复需 1-2s)
+      if (attempt < MAX_ATTEMPTS - 1) {
+        await new Promise((r) => setTimeout(r, 1200 * Math.pow(2, attempt)))
+      }
     }
   }
   console.error('[agnes] analyzeImage 重试耗尽:', lastError)
