@@ -19,6 +19,34 @@ const MAX_TIMEOUT_RETRIES = 1
 // tags(reasoning≈4728)后 content≈11 能收尾。env AGNES_MAX_TOKENS 可覆盖。
 const AGNES_MAX_TOKENS = Number(process.env.AGNES_MAX_TOKENS) || 8192
 
+// 视觉模型不需要原始分辨率:把图片缩到 1280px 内(JPEG q82,典型 100-200KB)再发给 agnes。
+// 实测 11MB(1864x4096)图缩到 95KB 后 describe 从 >58s 超时变 22.6s 成功且细节(图案/文字)不丢;
+// 缩小载荷既压缩 agnes 处理时延、又避免大 base64 body 上传解析拖累,更不伤准确度——1280px 足读图文。
+// sharp 不可用或格式不支持时回退原图,不阻断功能。
+let _sharp: typeof import('sharp') | null | false = null
+async function getSharp() {
+  if (_sharp === false) return null
+  if (_sharp) return _sharp
+  try { _sharp = require('sharp'); return _sharp } catch { _sharp = false; return null }
+}
+
+async function resizeImageForAI(imageBase64: string): Promise<string> {
+  const sharp = await getSharp()
+  if (!sharp) return imageBase64 // 无 sharp,原样发(功能不阻断)
+  try {
+    const m = imageBase64.match(/^data:[^;]+;base64,(.+)$/)
+    if (!m) return imageBase64 // 非标准 data URI,原样发
+    const buf = Buffer.from(m[1], 'base64')
+    const out = await sharp(buf)
+      .resize(1280, 1280, { fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 82 })
+      .toBuffer()
+    return 'data:image/jpeg;base64,' + out.toString('base64')
+  } catch {
+    return imageBase64 // resize 失败(格式不支持等),原样发,功能不阻断
+  }
+}
+
 function getApiKey(): string {
   return (
     process.env.AGNES_API_KEY ||
@@ -50,13 +78,15 @@ export interface AgnesResult {
 }
 
 /** 单次 fetch 到 Agnes vision API；失败抛异常由上层处理。 */
-async function callAgnesOnce(imageBase64: string, prompt: string, systemPrompt?: string): Promise<string> {
+async function callAgnesOnce(imageBase64: string, prompt: string, systemPrompt?: string, temperature = 0): Promise<string> {
   const key = getApiKey()
   if (!key) throw new Error('未配置 AGNES_API_KEY')
 
   const ctrl = new AbortController()
   const timeout = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS)
   try {
+    // 缩到 1280px 再发:压缩 agnes 处理时延、避免大 body 上传拖累,不伤准确度。
+    const aiImage = await resizeImageForAI(imageBase64)
     const resp = await fetch(AGNES_ENDPOINT, {
       method: 'POST',
       headers: {
@@ -71,12 +101,12 @@ async function callAgnesOnce(imageBase64: string, prompt: string, systemPrompt?:
             role: 'user',
             content: [
               { type: 'text', text: prompt },
-              { type: 'image_url', image_url: { url: imageBase64 } },
+              { type: 'image_url', image_url: { url: aiImage } },
             ],
           },
         ],
-        // 温度 0:实测让 2.5-flash 对同一图+prompt 完全确定性,消除 worst-case reasoning 撞 max_tokens 截断。
-        temperature: 0,
+        // 温度由调用方指定:describe 用 0(确定、可缓存);tags 用 0.3(温度 0 在部分图确定性退化空输出)。
+        temperature,
         max_tokens: AGNES_MAX_TOKENS,
       }),
       signal: ctrl.signal,
@@ -100,14 +130,14 @@ async function callAgnesOnce(imageBase64: string, prompt: string, systemPrompt?:
   }
 }
 
-async function analyzeImage(imageBase64: string, prompt: string, systemPrompt?: string): Promise<AgnesResult> {
+async function analyzeImage(imageBase64: string, prompt: string, systemPrompt?: string, temperature = 0): Promise<AgnesResult> {
   if (!getApiKey()) return { success: false, error: '未配置 AGNES_API_KEY' }
 
   let lastError = 'AI 分析失败'
   let timeoutRetries = 0
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     try {
-      const text = await callAgnesOnce(imageBase64, prompt, systemPrompt)
+      const text = await callAgnesOnce(imageBase64, prompt, systemPrompt, temperature)
       return { success: true, content: text }
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'AI 分析失败'
@@ -143,8 +173,8 @@ async function analyzeImage(imageBase64: string, prompt: string, systemPrompt?: 
 export async function generateDescriptionAgnes(imageBase64: string): Promise<AgnesResult> {
   // 英文指令更稳:复杂中文 prompt 在 agnes-2.5-flash 偶尔被当作乱码文本而忽略;
   // 英文指令必遵循,再要求输出中文句,得到一句中文描述。
-  // 加 system message 引导简洁 + 温度 0:实测把 reasoning 从约 1527 降到约 1103、wall 约 21s,
-  // 温度 0 让模型确定,消除 worst-case 撞 max_tokens 截断;重复请求命中 agnes 缓存可秒回。
+  // 加 system message 引导简洁 + 温度 0:实测 reasoning 约 1103、wall 约 21s,确定且可缓存。
+  // 图片经 resizeImageForAI 缩到 1280px:大图(11MB 实测)从 >58s 超时变 22.6s 成功,细节不丢。
   const systemPrompt =
     'You are a concise photo describer. Reply immediately in Chinese with one short sentence. Never second-guess or reconsider your answer.'
   const prompt =
@@ -158,15 +188,15 @@ export async function generateDescriptionAgnes(imageBase64: string): Promise<Agn
 }
 
 export async function generateTagsAgnes(imageBase64: string): Promise<AgnesResult> {
-  // 收紧 prompt:给 example format 锁定半角逗号输出,禁止纠结是否某国旗等发散思考,
-  // 实测把 reasoning 从约 4728 压到约 2679、wall 从约 46s 降到约 24s,仍走 reasoning 路径保住模型能力。
-  // 加 system message 引导简洁 + 温度 0:实测把 reasoning 从约 4728 降到约 3270、wall 从约 46s 降到约 37s,
-  // 温度 0 让模型确定,消除 worst-case reasoning 撞 max_tokens 截断;重复请求命中 agnes 缓存可秒回。
+  // 收紧 prompt:给 example format 锁定半角逗号输出,禁止纠结是否某国旗等发散思考。
+  // 加 system message 引导简洁:实测把 reasoning 从约 4728 降到约 3270、wall 从约 46s 降到约 37s。
+  // 温度 0.3(非 0):实测温度 0 在部分图上确定性退化为空 content(finish=stop 但 cLen=0);
+  // 提到 0.3 既避开该退化路径、又压缩到约 20s(实测 11MB 图缩后 tags 20.1s 有效输出),准确度无损。
   const systemPrompt =
     'You are a concise image tagger. Reply immediately in Chinese with five keywords joined by half-width commas. Never second-guess or reconsider your answer.'
   const prompt =
     'List the 5 most prominent visual nouns in the image as Chinese keywords, joined by half-width commas. Example format: leaf,road,dog,cloud,fence. Output that single line only. Do not identify flags or debate.'
-  const r = await analyzeImage(imageBase64, prompt, systemPrompt)
+  const r = await analyzeImage(imageBase64, prompt, systemPrompt, 0.3)
   if (r.success && r.content) {
     // 取首行,统一英文逗号,去空项,留至多5个
     // agnes 在中文上下文常返回全角逗号分隔;先统一成半角再拆,避免 5 个标签被当成 1 个。
