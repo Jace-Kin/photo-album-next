@@ -393,9 +393,19 @@ export default function PhotoGrid({
       const oldIndex = localPhotos.findIndex((p) => p.id === active.id)
       const newIndex = localPhotos.findIndex((p) => p.id === over.id)
 
-      const newPhotos = arrayMove(localPhotos, oldIndex, newIndex)
-      setLocalPhotos(newPhotos)
-      onReorder?.(newPhotos)
+      // 跨日期拖动锁死:仅允许在同一日(按 exifDate||date 取天精度)组内换序。
+      // 不同日期不调用 setLocalPhotos,dnd-kit 自动回弹到原位,提示用户此操作不被允许。
+      const dayKey = (p: Photo) => {
+        const d = new Date(p.exifDate || p.date)
+        return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate()
+      }
+      const activePhoto = localPhotos[oldIndex]
+      const overPhoto = localPhotos[newIndex]
+      if (activePhoto && overPhoto && dayKey(activePhoto) === dayKey(overPhoto)) {
+        const newPhotos = arrayMove(localPhotos, oldIndex, newIndex)
+        setLocalPhotos(newPhotos)
+        onReorder?.(newPhotos)
+      }
     }
   }, [localPhotos, onReorder])
 

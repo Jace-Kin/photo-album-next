@@ -68,7 +68,11 @@ export function useGalleryEdit(): UseGalleryEditReturn {
   }, [markAsChanged])
 
   const reorderPhotos = useCallback((newOrder: Photo[]) => {
-    setLocalPhotos(newOrder)
+    // 重新分配 order 字段:数组顺序即用户自定义顺序,数值用数组索引。
+    // 浏览页 sort=date desc + 同日 order asc 时,同日组内按这个相对顺序展开;
+    // 跨日期组的 order 改变不影响排序结果(主键仍是 date),所以全量重算安全。
+    const withOrder = newOrder.map((p, i) => ({ ...p, order: i }))
+    setLocalPhotos(withOrder)
     markAsChanged()
   }, [markAsChanged])
 
