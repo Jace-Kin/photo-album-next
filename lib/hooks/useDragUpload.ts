@@ -17,7 +17,9 @@ export function useDragUpload(isEditMode: boolean): UseDragUploadReturn {
   const handleDragEnter = useCallback((e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    if (isEditMode) {
+    // 仅响应真正的文件拖入;dnd-kit 的照片排序拖动不会带 'Files' 类型,
+    // 否则编辑模式下拖照片排序会被误判为文件拖入,弹出'释放文件以上传'覆盖层挡住排序。
+    if (isEditMode && e.dataTransfer.types.includes('Files')) {
       setIsPageDragging(true)
     }
   }, [isEditMode])
@@ -41,6 +43,7 @@ export function useDragUpload(isEditMode: boolean): UseDragUploadReturn {
     setIsPageDragging(false)
 
     if (!isEditMode) return
+    if (!e.dataTransfer.types.includes('Files')) return
 
     const files = e.dataTransfer.files
     if (files.length === 0) return
