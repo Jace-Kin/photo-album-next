@@ -125,6 +125,16 @@ export default function MoreMenu({
               升序排列
             </button>
 
+            <button
+              onClick={() => handleItemClick(() => onSortChange('desc'))}
+              className={`w-full px-4 py-2.5 text-sm text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-3 ${
+                sortType === 'desc' ? 'text-primary bg-primary/5 dark:bg-primary/10' : 'text-gray-700 dark:text-gray-200'
+              }`}
+            >
+              <ArrowDownZa size={18} />
+              降序排列
+            </button>
+
             <div className="border-t border-gray-100 dark:border-gray-700 my-1" />
 
             <button
