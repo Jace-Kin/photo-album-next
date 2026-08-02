@@ -60,6 +60,6 @@ export interface PhotoFormData {
   tags?: string[]
 }
 
-export type SortType = 'asc' | 'desc'
+export type SortType = 'asc' | 'desc' | 'custom'
 
 export type ExpiryOption = 1 | 3 | 7 | 30 | 0

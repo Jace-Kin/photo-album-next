@@ -3,7 +3,7 @@
 import { useSearchParams, useRouter, usePathname } from 'next/navigation'
 import { useCallback, useMemo, useEffect, useState } from 'react'
 
-export type SortType = 'asc' | 'desc'
+export type SortType = 'asc' | 'desc' | 'custom'
 
 interface FilterState {
   tags: string[]
@@ -31,7 +31,7 @@ export function useUrlFilterState(): UseUrlFilterStateReturn {
   
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('')
   
-  const sortType = (searchParams.get('sort') as SortType) || 'desc'
+  const sortType = (searchParams.get('sort') as SortType) || 'custom'
   const searchQuery = searchParams.get('search') || ''
   const tagsParam = searchParams.get('tags')
   const tags = tagsParam ? tagsParam.split(',').filter(Boolean) : []
@@ -124,7 +124,7 @@ export function buildFilterUrl(
 ): string {
   const params = new URLSearchParams()
   
-  if (options.sort && options.sort !== 'desc') {
+  if (options.sort && options.sort !== 'custom') {
     params.set('sort', options.sort)
   }
   if (options.search) {

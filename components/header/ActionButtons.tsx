@@ -6,6 +6,7 @@ import {
   Pause,
   Music,
   ArrowUpAz,
+  ArrowLeftRight,
   ArrowDownZa,
   Download,
   Edit3,
@@ -386,8 +387,10 @@ export default function ActionButtons({
         >
           {sortType === 'asc' ? (
             <ArrowUpAz size={18} className="sm:w-5 sm:h-5" />
-          ) : (
+          ) : sortType === 'desc' ? (
             <ArrowDownZa size={18} className="sm:w-5 sm:h-5" />
+          ) : (
+            <ArrowLeftRight size={18} className="sm:w-5 sm:h-5" />
           )}
         </button>
 
@@ -418,6 +421,18 @@ export default function ActionButtons({
               >
                 <ArrowDownZa size={16} />
                 降序
+              </button>
+              <button
+                onClick={() => {
+                  onSortChange('custom')
+                  setShowSortMenu(false)
+                }}
+                className={`w-full px-4 py-2 text-sm text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2 ${
+                  sortType === 'custom' ? 'text-primary bg-primary/5' : 'text-gray-700 dark:text-gray-200'
+                }`}
+              >
+                <ArrowLeftRight size={16} />
+                自定义排序
               </button>
             </div>
           </>

@@ -128,6 +128,7 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
     return result.sort((a, b) => {
       const dateA = new Date(a.exifDate || a.date)
       const dateB = new Date(b.exifDate || b.date)
+      if (sortType === 'custom') return a.order - b.order
       return sortType === 'asc' ? dateA.getTime() - dateB.getTime() : dateB.getTime() - dateA.getTime()
     })
   }, [isEditMode, editState.localPhotos, photos, searchQuery, sortType, filter])
@@ -315,6 +316,9 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
       }))
 
       await saveAllPhotos({ photos: photosToSave })
+
+      // 保存了用户手动调整的顺序后,切到"自定义排序"让自定义 order 立刻可见
+      setSortType('custom')
       
       clearEditState()
       setIsEditMode(false)
@@ -322,7 +326,7 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
     } catch (error) {
       console.error('Failed to save changes:', error)
     }
-  }, [editState, clearEditState, setIsEditMode])
+  }, [editState, clearEditState, setIsEditMode, setSortType])
 
   const handleExitEditMode = useCallback(() => {
     setShowExitConfirm(false)
