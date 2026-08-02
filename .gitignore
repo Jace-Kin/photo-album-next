@@ -106,3 +106,5 @@ proxy.ts
 *.raw
 *.original
 *.bak2
+# 启动器运行日志
+.dev-logs/
