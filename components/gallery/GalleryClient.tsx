@@ -125,12 +125,15 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
       result = result.filter((p) => new Date(p.exifDate || p.date) <= end)
     }
 
-    return result.sort((a, b) => {
-      const dateA = new Date(a.exifDate || a.date)
-      const dateB = new Date(b.exifDate || b.date)
-      if (sortType === 'custom') return a.order - b.order
-      return sortType === 'asc' ? dateA.getTime() - dateB.getTime() : dateB.getTime() - dateA.getTime()
+    // 主排序:拍摄日期降序(默认);同日期内按用户手动调整的 order 自定义顺序。
+    // 升序 = 在此综合结果上整体倒转(日期方向 + 组内顺序一并反转)。
+    const sorted = [...result].sort((a, b) => {
+      const dateA = new Date(a.exifDate || a.date).getTime()
+      const dateB = new Date(b.exifDate || b.date).getTime()
+      if (dateB !== dateA) return dateB - dateA
+      return a.order - b.order
     })
+    return sortType === 'asc' ? sorted.reverse() : sorted
   }, [isEditMode, editState.localPhotos, photos, searchQuery, sortType, filter])
 
   const { isAutoPlaying, toggleAutoPlay, stopAutoPlay } = useAutoPlay(filteredPhotos.length)
@@ -317,8 +320,6 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
 
       await saveAllPhotos({ photos: photosToSave })
 
-      // 保存了用户手动调整的顺序后,切到"自定义排序"让自定义 order 立刻可见
-      setSortType('custom')
       
       clearEditState()
       setIsEditMode(false)
@@ -326,7 +327,7 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
     } catch (error) {
       console.error('Failed to save changes:', error)
     }
-  }, [editState, clearEditState, setIsEditMode, setSortType])
+  }, [editState, clearEditState, setIsEditMode])
 
   const handleExitEditMode = useCallback(() => {
     setShowExitConfirm(false)
