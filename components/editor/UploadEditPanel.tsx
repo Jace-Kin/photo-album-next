@@ -5,6 +5,7 @@ import { X, Video, Image, File, Upload, Sparkles, Loader2, Download, AlertCircle
 import DropZone, { isSupportedFileType } from './DropZone'
 import { generateVideoThumbnail, isVideoFile } from '@/lib/utils/thumbnail'
 import { uploadPhoto } from '@/lib/actions/upload'
+import { friendlyAIError } from '@/lib/ai/friendly-error'
 
 interface UploadEditPanelProps {
   file: File | null
@@ -33,6 +34,7 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
   const [isGeneratingThumbnail, setIsGeneratingThumbnail] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [currentFile, setCurrentFile] = useState<File | null>(file)
+  const [aiError, setAiError] = useState<{ type: 'description' | 'tags'; msg: string } | null>(null)
 
   const getTodayDate = () => {
     const today = new Date()
@@ -216,6 +218,7 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
   const handleAIGenerateDescription = async () => {
     if (!previewUrl || isGeneratingDescription) return
     setIsGeneratingDescription(true)
+    setAiError(null)
     try {
       const response = await fetch(previewUrl!)
       const blob = await response.blob()
@@ -234,10 +237,12 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
       if (data.success && data.content) {
         setDescription(data.content)
       } else {
-        console.error('AI 生成描述失败:', data.error)
+        setAiError({ type: 'description', msg: friendlyAIError(data.error) })
+        setTimeout(() => setAiError(null), 5000)
       }
     } catch (error) {
-      console.error('AI 生成描述失败:', error)
+      setAiError({ type: 'description', msg: friendlyAIError(error instanceof Error ? error.message : String(error)) })
+      setTimeout(() => setAiError(null), 5000)
     } finally {
       setIsGeneratingDescription(false)
     }
@@ -246,6 +251,7 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
   const handleAIGenerateTags = async () => {
     if (!previewUrl || isGeneratingTags) return
     setIsGeneratingTags(true)
+    setAiError(null)
     try {
       const response = await fetch(previewUrl!)
       const blob = await response.blob()
@@ -266,10 +272,12 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
         const uniqueTags = [...new Set([...tags, ...newTags])]
         setTags(uniqueTags)
       } else {
-        console.error('AI 生成标签失败:', data.error)
+        setAiError({ type: 'tags', msg: friendlyAIError(data.error) })
+        setTimeout(() => setAiError(null), 5000)
       }
     } catch (error) {
-      console.error('AI 生成标签失败:', error)
+      setAiError({ type: 'tags', msg: friendlyAIError(error instanceof Error ? error.message : String(error)) })
+      setTimeout(() => setAiError(null), 5000)
     } finally {
       setIsGeneratingTags(false)
     }
@@ -474,6 +482,12 @@ const getFileTypeName = () => {
                   </label>
                   {canShowAI && getAIButton('description', handleAIGenerateDescription, isGeneratingDescription)}
                 </div>
+                {aiError?.type === 'description' && (
+                  <p className="text-xs text-red-500 dark:text-red-400 mt-1 flex items-center gap-1">
+                    <AlertCircle size={12} />
+                    {aiError.msg}
+                  </p>
+                )}
                 <textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
@@ -490,6 +504,12 @@ const getFileTypeName = () => {
                   </label>
                   {canShowAI && getAIButton('tags', handleAIGenerateTags, isGeneratingTags)}
                 </div>
+                {aiError?.type === 'tags' && (
+                  <p className="text-xs text-red-500 dark:text-red-400 mt-1 flex items-center gap-1">
+                    <AlertCircle size={12} />
+                    {aiError.msg}
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-1 mb-2">
                   {tags.map((tag) => (
                     <span

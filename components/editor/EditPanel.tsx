@@ -1,9 +1,10 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { X, Lock, Unlock, Sparkles, Loader2, Download } from 'lucide-react'
+import { X, Lock, Unlock, Sparkles, Loader2, Download, AlertCircle } from 'lucide-react'
 import type { Photo } from '@/types'
 import { formatDate } from '@/lib/utils'
+import { friendlyAIError } from '@/lib/ai/friendly-error'
 
 interface EditPanelProps {
   photo: Photo | undefined
@@ -26,6 +27,7 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
   const [aiStatus, setAiStatus] = useState<AIStatus>({ available: false, loading: true, progress: 0 })
   const [isGeneratingDescription, setIsGeneratingDescription] = useState(false)
   const [isGeneratingTags, setIsGeneratingTags] = useState(false)
+  const [aiError, setAiError] = useState<{ type: 'description' | 'tags'; msg: string } | null>(null)
 
   useEffect(() => {
     fetch('/api/ai/status')
@@ -71,6 +73,7 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
   const handleAIGenerateDescription = async () => {
     if (!photo || isGeneratingDescription) return
     setIsGeneratingDescription(true)
+    setAiError(null)
     try {
       const response = await fetch(photo.path)
       const blob = await response.blob()
@@ -89,10 +92,12 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
       if (data.success && data.content) {
         setDescription(data.content)
       } else {
-        console.error('AI 生成描述失败:', data.error)
+        setAiError({ type: 'description', msg: friendlyAIError(data.error) })
+        setTimeout(() => setAiError(null), 5000)
       }
     } catch (error) {
-      console.error('AI 生成描述失败:', error)
+      setAiError({ type: 'description', msg: friendlyAIError(error instanceof Error ? error.message : String(error)) })
+      setTimeout(() => setAiError(null), 5000)
     } finally {
       setIsGeneratingDescription(false)
     }
@@ -101,6 +106,7 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
   const handleAIGenerateTags = async () => {
     if (!photo || isGeneratingTags) return
     setIsGeneratingTags(true)
+    setAiError(null)
     try {
       const response = await fetch(photo.path)
       const blob = await response.blob()
@@ -121,10 +127,12 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
         const uniqueTags = [...new Set([...tags, ...newTags])]
         setTags(uniqueTags)
       } else {
-        console.error('AI 生成标签失败:', data.error)
+        setAiError({ type: 'tags', msg: friendlyAIError(data.error) })
+        setTimeout(() => setAiError(null), 5000)
       }
     } catch (error) {
-      console.error('AI 生成标签失败:', error)
+      setAiError({ type: 'tags', msg: friendlyAIError(error instanceof Error ? error.message : String(error)) })
+      setTimeout(() => setAiError(null), 5000)
     } finally {
       setIsGeneratingTags(false)
     }
@@ -238,6 +246,12 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
               </label>
               {getAIButton('description', handleAIGenerateDescription, isGeneratingDescription)}
             </div>
+            {aiError?.type === 'description' && (
+              <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <AlertCircle size={12} />
+                {aiError.msg}
+              </p>
+            )}
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -254,6 +268,12 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
               </label>
               {getAIButton('tags', handleAIGenerateTags, isGeneratingTags)}
             </div>
+            {aiError?.type === 'tags' && (
+              <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+                <AlertCircle size={12} />
+                {aiError.msg}
+              </p>
+            )}
             <div className="border border-gray-300 rounded-lg p-2 bg-gray-50">
               <div className="flex flex-wrap gap-2 mb-2">
                 {tags.map((tag) => (
