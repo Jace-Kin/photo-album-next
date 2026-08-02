@@ -1,6 +1,6 @@
 'use server'
 
-import { prisma } from '@/lib/db'
+import { prisma, checkpointDb } from '@/lib/db'
 import { unlink } from 'fs/promises'
 import { existsSync } from 'fs'
 import { join } from 'path'
@@ -55,6 +55,7 @@ export async function updatePhoto(input: UpdatePhotoInput): Promise<PhotoActionR
     })
 
     await revalidateGallery()
+    await checkpointDb()
 
     return {
       success: true,
@@ -79,6 +80,7 @@ export async function deletePhoto(input: DeletePhotoInput): Promise<ActionResult
     }
     
     await revalidateGallery()
+    await checkpointDb()
     return { success: true }
   } catch (error) {
     console.error('Error deleting photo:', error)
@@ -96,6 +98,7 @@ export async function reorderPhotos(input: ReorderPhotosInput): Promise<ActionRe
       )
     )
     await revalidateGallery()
+    await checkpointDb()
     return { success: true }
   } catch (error) {
     console.error('Error reordering photos:', error)
@@ -149,6 +152,7 @@ export async function saveAllPhotos(input: SaveAllPhotosInput): Promise<ActionRe
     )
     await prisma.$transaction(ops)
     await revalidateGallery()
+    await checkpointDb()
     return { success: true }
   } catch (error) {
     console.error('Error saving photos:', error)

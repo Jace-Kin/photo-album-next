@@ -197,6 +197,17 @@ if ($resolvedMode -eq 'prod') {
   }
 }
 
+# ---------------- 5.5 数据库 WAL 合并 ----------------
+# SQLite WAL 模式下写入先进 dev.db-wal,主 db mtime 不更新,新进程可能读不到 WAL 里的编辑。
+# 启动新服务器前先把 WAL 合并回主 dev.db 并 truncate WAL,保证任何打开方式起步时看到完整最新数据。
+$ckptScript = Join-Path $root 'scripts\db-checkpoint.cjs'
+if (Test-Path $ckptScript) {
+  try {
+    $out = & cmd /c ('node "' + $ckptScript + '" 2>&1')
+    W-Info ('  ' + ($out -join ' '))
+  } catch { W-Warn ('  checkpoint 跳过: ' + $_.Exception.Message) }
+} else { W-Warn '  scripts\db-checkpoint.cjs 不存在,跳过 WAL 合并' }
+
 # ---------------- 6. 启动服务器 ----------------
 $logDir = Join-Path $root '.dev-logs'
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
