@@ -5,8 +5,8 @@ import {
   MoreVertical,
   Play,
   Pause,
-  ArrowUpAz,
-  ArrowDownZa,
+  ArrowUpWideNarrow,
+  ArrowDownNarrowWide,
   Share2,
   Download,
   Edit3,
@@ -121,7 +121,7 @@ export default function MoreMenu({
                 sortType === 'asc' ? 'text-primary bg-primary/5 dark:bg-primary/10' : 'text-gray-700 dark:text-gray-200'
               }`}
             >
-              <ArrowUpAz size={18} />
+              <ArrowUpWideNarrow size={18} />
               升序排列
             </button>
 
@@ -131,7 +131,7 @@ export default function MoreMenu({
                 sortType === 'desc' ? 'text-primary bg-primary/5 dark:bg-primary/10' : 'text-gray-700 dark:text-gray-200'
               }`}
             >
-              <ArrowDownZa size={18} />
+              <ArrowDownNarrowWide size={18} />
               降序排列
             </button>
 
