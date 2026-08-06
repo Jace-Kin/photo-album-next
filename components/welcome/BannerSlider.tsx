@@ -206,7 +206,7 @@ const BannerSlider = forwardRef<BannerSliderRef, BannerSliderProps>(
         {mediaItems.map((media, index) => (
           <div
             key={media.src}
-            className={`absolute inset-0 transition-opacity duration-1000 ${
+            className={`absolute inset-0 transition-opacity duration-300 ${
               index === currentIndex ? 'opacity-100' : 'opacity-0'
             }`}
           >
