@@ -141,7 +141,7 @@ if (-not (Test-Path $envFile) -and (Test-Path (Join-Path $root '.env.example')))
 $existing = Find-RunningInstance
 if ($existing -gt 0) {
   W-Ok ('检测到本应用已在运行(端口 ' + $existing + '),直接打开浏览器,不再重复启动。')
-  if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $existing + '/gallery') } catch {} }
+  if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $existing + '/home') } catch {} }
   Start-Sleep -Seconds 1
   exit 0
 }
@@ -234,7 +234,7 @@ $probe = [Diagnostics.Stopwatch]::StartNew()
 while ((Get-Date) -lt $deadline) {
   if ($server.HasExited) { W-Err '服务器进程意外退出'; break }
   try {
-    $r = Invoke-WebRequest ('http://127.0.0.1:' + $port + '/') -UseBasicParsing -TimeoutSec 2
+    $r = Invoke-WebRequest ('http://127.0.0.1:' + $port + '/home') -UseBasicParsing -TimeoutSec 2
     if ($r) { $ready = $true; break }
   } catch { Start-Sleep -Milliseconds 700 }
   # 进度提示：每 15s 告知用户仍在等待编译(dev 首次较慢,网络盘更慢),避免被误以为卡死。
@@ -253,15 +253,15 @@ if (-not $ready) {
 W-Ok '服务已就绪'
 $lan = Get-LanIp
 W-Info '============================================================'
-W-Ok   ('本机访问:   http://localhost:' + $port + '/gallery')
+W-Ok   ('本机访问:   http://localhost:' + $port + '/home')
 if ($HostName -eq '0.0.0.0' -and $lan) {
-  W-Ok ('手机/局域网: http://' + $lan + ':' + $port + '/gallery')
+  W-Ok ('手机/局域网: http://' + $lan + ':' + $port + '/home')
 }
 W-Info ($resolvedMode + ' 模式  |  端口 ' + $port + '  |  磁盘 ' + $mbps + ' MB/s')
 if ($isSlow) { W-Info '提示: 当前为慢盘,首次生产构建可能花费数分钟,之后启动会很快' }
 W-Info '按 Ctrl+C 停止服务器并退出'
 W-Info '============================================================'
-if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $port + '/gallery') } catch {} }
+if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $port + '/home') } catch {} }
 
 # ---------------- 8. 实时转发日志且监控进程 ----------------
 $reader = $null; $stream = $null

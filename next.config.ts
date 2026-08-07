@@ -71,7 +71,7 @@ const nextConfig: NextConfig = {
       ],
     },
     {
-      source: '/',
+      source: '/home',
       headers: [
         {
           key: 'Cache-Control',
@@ -94,8 +94,8 @@ const nextConfig: NextConfig = {
   
   redirects: async () => [
     {
-      source: '/home',
-      destination: '/',
+      source: '/',
+      destination: '/home',
       permanent: true,
     },
   ]

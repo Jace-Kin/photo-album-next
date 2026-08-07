@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect, useRef } from 'react'
 import Image from 'next/image'
-import { X, Plus, Trash2, GripVertical, Check, Search } from 'lucide-react'
+import { X, Plus, Trash2, GripVertical, Check, Search, Film } from 'lucide-react'
 import type { Photo } from '@/types'
 import type { CarouselItem } from '@/lib/services/carousel'
 
@@ -101,6 +101,11 @@ export default function CarouselEditor({
     }
   }
 
+  // 视频项用已经生成好的封面缩略图展示；图片保持原 path 经 next/image 优化。
+  // 注意：视频封面是已预生成的 jpg，直接走原生 <img> 加载，避开 next/image 优化器
+  // 在慢盘上为大图选 w=3840 档导致实时 sharp 缩放超时的画不出问题。
+  const thumbSrc = (p: Photo) => p.type === 'video' && p.thumbnailPath ? p.thumbnailPath : p.path
+
   if (!isOpen) return null
 
   return (
@@ -137,14 +142,30 @@ export default function CarouselEditor({
                 className="group relative rounded-xl overflow-hidden border-2 border-transparent hover:border-primary/50 dark:hover:border-primary-70 transition-all cursor-grab active:cursor-grabbing bg-gray-100 dark:bg-gray-800"
                 style={{ aspectRatio: '1' }}
               >
-                <Image
-                  src={photo.path}
-                  alt={photo.filename}
-                  fill
-                  sizes="120px"
-                  className="object-cover"
-                  draggable={false}
-                />
+                {photo.type === 'video' ? (
+                  <img
+                    src={thumbSrc(photo)}
+                    alt={photo.filename}
+                    className="absolute inset-0 w-full h-full object-cover"
+                    loading="lazy"
+                    draggable={false}
+                  />
+                ) : (
+                  <Image
+                    src={photo.path}
+                    alt={photo.filename}
+                    fill
+                    sizes="120px"
+                    className="object-cover"
+                    draggable={false}
+                  />
+                )}
+                {photo.type === 'video' && (
+                  <span className="absolute bottom-1 left-1 bg-black/55 text-white text-[10px] font-medium rounded px-1.5 py-0.5 flex items-center gap-0.5 pointer-events-none">
+                    <Film className="w-2.5 h-2.5" />
+                    视频
+                  </span>
+                )}
                 <div className="absolute top-1 left-1 bg-black/50 text-white text-xs rounded px-1.5 py-0.5 flex items-center gap-0.5">
                   <GripVertical className="w-3 h-3" />
                   {index + 1}
@@ -205,14 +226,30 @@ export default function CarouselEditor({
                     className="group relative rounded-xl overflow-hidden border-2 border-transparent hover:border-primary dark:hover:border-primary transition-all bg-gray-100 dark:bg-gray-800"
                     style={{ aspectRatio: '1' }}
                   >
-                    <Image
-                      src={photo.path}
-                      alt={photo.filename}
-                      fill
-                      sizes="100px"
-                      className="object-cover"
-                      draggable={false}
-                    />
+                    {photo.type === 'video' ? (
+                      <img
+                        src={thumbSrc(photo)}
+                        alt={photo.filename}
+                        className="absolute inset-0 w-full h-full object-cover"
+                        loading="lazy"
+                        draggable={false}
+                      />
+                    ) : (
+                      <Image
+                        src={photo.path}
+                        alt={photo.filename}
+                        fill
+                        sizes="100px"
+                        className="object-cover"
+                        draggable={false}
+                      />
+                    )}
+                    {photo.type === 'video' && (
+                      <span className="absolute bottom-1 left-1 bg-black/55 text-white text-[10px] font-medium rounded px-1.5 py-0.5 flex items-center gap-0.5 pointer-events-none">
+                        <Film className="w-2.5 h-2.5" />
+                        视频
+                      </span>
+                    )}
                     <div className="absolute inset-0 bg-primary/0 group-hover:bg-primary/10 transition-colors flex items-center justify-center">
                       <Plus className="w-6 h-6 text-white opacity-0 group-hover:opacity-90 drop-shadow-lg transition-opacity" />
                     </div>

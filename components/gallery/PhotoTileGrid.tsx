@@ -173,7 +173,21 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
       onPointerCancel={endPress}
       onContextMenu={(e) => { if (hasLivePhoto) e.preventDefault() }}
     >
-      {!pendingCover && (
+      {!pendingCover && photo.type === 'video' ? (
+        <img
+          src={thumbSrc}
+          alt={photo.description || photo.filename}
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
+            !hasError ? 'opacity-100' : 'opacity-0'
+          }`}
+          loading={index < 12 ? 'eager' : 'lazy'}
+          draggable={false}
+          onError={() => {
+            console.error(`Failed to load video thumb: ${photo.path}`)
+            setHasError(true)
+          }}
+        />
+      ) : !pendingCover && (
       <Image
         src={thumbSrc}
         alt={photo.description || photo.filename}

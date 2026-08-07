@@ -17,6 +17,7 @@ import TypingAnimation from '@/components/welcome/TypingAnimation'
 import type { TypingAnimationRef } from '@/components/welcome/TypingAnimation'
 import GalleryWelcomeBackground from '@/components/gallery/GalleryWelcomeBackground'
 import CarouselEditor from '@/components/gallery/CarouselEditor'
+import WelcomeTextEditor from '@/components/gallery/WelcomeTextEditor'
 import type { CarouselItem } from '@/lib/services/carousel'
 import { WELCOME_MESSAGE, AUTO_PLAY_INTERVAL } from '@/lib/constants'
 import { isReadOnlyMode } from '@/lib/share-mode'
@@ -28,7 +29,8 @@ import {
 } from '@/lib/actions/photos'
 import { uploadPhoto } from '@/lib/actions/upload'
 import { setCarouselPhotoIds } from '@/lib/actions/carousel'
-import { Upload, Images } from 'lucide-react'
+import { saveWelcomeMessage } from '@/lib/actions/welcome'
+import { Upload, Images, Pencil } from 'lucide-react'
 import type { Photo } from '@/types'
 
 interface GalleryClientProps {
@@ -101,6 +103,7 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
   const [showExitConfirm, setShowExitConfirm] = useState(false)
   const [carouselItems, setCarouselItems] = useState<CarouselItem[]>(initialCarouselItems)
   const [isCarouselEditorOpen, setIsCarouselEditorOpen] = useState(false)
+  const [isWelcomeEditorOpen, setIsWelcomeEditorOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const filteredPhotos = useMemo(() => {
@@ -264,7 +267,7 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
   }, [photos, isModalOpen, filteredPhotos, currentPhotoIndex, closeModal])
 
   const handleReturnToWelcome = useCallback(() => {
-    router.push('/')
+    router.push('/home')
   }, [router])
 
   const handleEditToggle = useCallback(() => {
@@ -410,6 +413,16 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
     }
   }, [])
 
+  // 保存欢迎语:调用 server action 更新 settings.welcomeMessage 并刷新本地 TypingAnimation
+  const handleSaveWelcome = useCallback(async (message: string) => {
+    const result = await saveWelcomeMessage(message)
+    if (result.success && result.welcomeMessage !== undefined) {
+      setCustomWelcomeMessage(result.welcomeMessage)
+    } else {
+      console.error('Failed to save welcome message:', result.error)
+    }
+  }, [])
+
   useKeyboard({
     onEscape: () => {
       if (showExportPanel) setShowExportPanel(false)
@@ -488,14 +501,24 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
             >
               <GalleryWelcomeBackground items={carouselItems} />
               {isEditMode && (
-                <button
-                  onClick={() => setIsCarouselEditorOpen(true)}
-                  className="absolute top-2 right-2 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/75 text-white text-xs font-medium backdrop-blur-sm transition-colors opacity-0 group-hover/carousel:opacity-100"
-                  title="管理轮播照片"
-                >
-                  <Images className="w-3.5 h-3.5" />
-                  管理轮播
-                </button>
+                <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 opacity-0 group-hover/carousel:opacity-100 transition-opacity">
+                  <button
+                    onClick={() => setIsWelcomeEditorOpen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/75 text-white text-xs font-medium backdrop-blur-sm transition-colors"
+                    title="编辑欢迎语"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    编辑欢迎语
+                  </button>
+                  <button
+                    onClick={() => setIsCarouselEditorOpen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/75 text-white text-xs font-medium backdrop-blur-sm transition-colors"
+                    title="管理轮播照片"
+                  >
+                    <Images className="w-3.5 h-3.5" />
+                    管理轮播
+                  </button>
+                </div>
               )}
               <div className="relative z-10 py-3">
                 <TypingAnimation ref={typingAnimationRef} text={customWelcomeMessage || WELCOME_MESSAGE} />
@@ -585,6 +608,14 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
         carouselItems={carouselItems}
         allPhotos={photos}
         onSave={handleSaveCarousel}
+      />
+
+      <WelcomeTextEditor
+        isOpen={isWelcomeEditorOpen}
+        onClose={() => setIsWelcomeEditorOpen(false)}
+        currentMessage={customWelcomeMessage}
+        defaultMessage={WELCOME_MESSAGE}
+        onSave={handleSaveWelcome}
       />
 
       <ConfirmDialog
