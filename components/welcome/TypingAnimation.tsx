@@ -90,7 +90,7 @@ const TypingAnimation = forwardRef<TypingAnimationRef, TypingAnimationProps>(
         {sparks.map((s) => (
           <span
             key={s.id}
-            className="absolute rounded-full"
+            className="absolute rounded-full ws-star-spike"
             style={{
               left: s.x,
               top: s.y,
@@ -99,7 +99,9 @@ const TypingAnimation = forwardRef<TypingAnimationRef, TypingAnimationProps>(
               marginLeft: -s.size / 2,
               marginTop: -s.size / 2,
               backgroundColor: `rgba(${s.color}, 1)`,
-              boxShadow: `0 0 ${s.size * 2.8}px rgba(${s.color}, 0.9)`,
+            boxShadow: `0 0 ${s.size * 2.8}px rgba(${s.color}, 0.9)`,
+            '--star-color': `rgba(${s.color}, 0.95)`,
+            '--star-size': `${s.size}px`,
               '--spark-dx': `${s.dx}px`,
               '--spark-dy': `${s.dy}px`,
               animation: `cursor-spark ${s.life}ms ease-out forwards`,

@@ -84,7 +84,7 @@ export default function CursorLightFollow() {
       {sparks.map((s) => (
         <span
           key={s.id}
-          className="absolute rounded-full"
+          className="absolute rounded-full ws-star-spike"
           style={{
             left: s.x,
             top: s.y,
@@ -94,6 +94,8 @@ export default function CursorLightFollow() {
             marginTop: -s.size / 2,
             backgroundColor: `rgba(${s.color}, 1)`,
             boxShadow: `0 0 ${s.size * 3}px rgba(${s.color}, 0.95)`,
+            '--star-color': `rgba(${s.color}, 0.95)`,
+            '--star-size': `${s.size}px`,
             '--spark-dx': `${s.dx}px`,
             '--spark-dy': `${s.dy}px`,
             animation: `spark-fly ${s.life}ms ease-out forwards`,

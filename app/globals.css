@@ -827,3 +827,67 @@
       font-size: 16px !important;
     }
   }
+
+/* === 星花光标 + star spike ===
+ * 全站光标统一为星花风格:default/pointer/text/grab/grabbing/not-allowed 6 种星花变体。
+ * 用 base64 编码 SVG, 规避 url-encode 双重编码导致的颜色塌缩(曾出现小黑点)。
+ * .ws-star-spike 给星点/spark 用伪元素加十字尖刺形成星花造型。
+ */
+
+/* 默认态:细描边星花 + 中心点 */
+html, body, * {
+  cursor: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSczMicgaGVpZ2h0PSczMicgdmlld0JveD0nMCAwIDMyIDMyJz48cGF0aCBkPSdNMTYgMyBMMTggMTQgTDI5IDE2IEwxOCAxOCBMMTYgMjkgTDE0IDE4IEwzIDE2IEwxNCAxNCBaJyBmaWxsPSdub25lJyBzdHJva2U9JyNkNTdhNzknIHN0cm9rZS13aWR0aD0nMS44JyBzdHJva2UtbGluZWpvaW49J3JvdW5kJyBzdHJva2UtbGluZWNhcD0ncm91bmQnLz48Y2lyY2xlIGN4PScxNicgY3k9JzE2JyByPScxLjUnIGZpbGw9JyNkNTdhNzknLz48L3N2Zz4=") 16 16, auto;
+}
+
+/* 指针/可点击态:淡粉填充星花 + 加大中心点 */
+a, button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"],
+[tabindex]:not([tabindex="-1"]), label[for], summary, [data-clickable], .cursor-pointer {
+  cursor: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSczMicgaGVpZ2h0PSczMicgdmlld0JveD0nMCAwIDMyIDMyJz48cGF0aCBkPSdNMTYgMiBMMTguNCAxMy42IEwzMCAxNiBMMTguNCAxOC40IEwxNiAzMCBMMTMuNiAxOC40IEwyIDE2IEwxMy42IDEzLjYgWicgZmlsbD0nI2Y1YjhiNycgZmlsbC1vcGFjaXR5PScwLjUnIHN0cm9rZT0nI2Q1N2E3OScgc3Ryb2tlLXdpZHRoPScxLjgnIHN0cm9rZS1saW5lam9pbj0ncm91bmQnIHN0cm9rZS1saW5lY2FwPSdyb3VuZCcvPjxjaXJjbGUgY3g9JzE2JyBjeT0nMTYnIHI9JzInIGZpbGw9JyNjMjViNWEnLz48L3N2Zz4=") 16 16, pointer;
+}
+
+/* 文本输入态:I-beam 星花(顶/底小星花装饰) */
+input[type="text"], input[type="search"], input[type="url"], input[type="email"],
+input[type="password"], input[type="tel"], input[type="number"], input[type="date"],
+input[type="datetime-local"], input[type="month"], input[type="week"], input[type="time"],
+textarea, [contenteditable="true"], [contenteditable=""] {
+  cursor: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSczMicgaGVpZ2h0PSczMicgdmlld0JveD0nMCAwIDMyIDMyJz48bGluZSB4MT0nMTEnIHkxPSc1JyB4Mj0nMjEnIHkyPSc1JyBzdHJva2U9JyNkNTdhNzknIHN0cm9rZS13aWR0aD0nMS44JyBzdHJva2UtbGluZWNhcD0ncm91bmQnLz48bGluZSB4MT0nMTEnIHkxPScyNycgeDI9JzIxJyB5Mj0nMjcnIHN0cm9rZT0nI2Q1N2E3OScgc3Ryb2tlLXdpZHRoPScxLjgnIHN0cm9rZS1saW5lY2FwPSdyb3VuZCcvPjxsaW5lIHgxPScxNicgeTE9JzUnIHgyPScxNicgeTI9JzI3JyBzdHJva2U9JyNkNTdhNzknIHN0cm9rZS13aWR0aD0nMS42JyBzdHJva2UtbGluZWNhcD0ncm91bmQnLz48cGF0aCBkPSdNMTYgMSBMMTcgNCBMMjAgNSBMMTcgNiBMMTYgOSBMMTUgNiBMMTIgNSBMMTUgNCBaJyBmaWxsPScjZjViOGI3JyBzdHJva2U9JyNkNTdhNzknIHN0cm9rZS13aWR0aD0nMC44JyBzdHJva2UtbGluZWpvaW49J3JvdW5kJy8+PHBhdGggZD0nTTE2IDIzIEwxNyAyNiBMMjAgMjcgTDE3IDI4IEwxNiAzMSBMMTUgMjggTDEyIDI3IEwxNSAyNiBaJyBmaWxsPScjZjViOGI3JyBzdHJva2U9JyNkNTdhNzknIHN0cm9rZS13aWR0aD0nMC44JyBzdHJva2UtbGluZWpvaW49J3JvdW5kJy8+PC9zdmc+") 16 16, text;
+}
+
+/* 抓握态:星花 + 虚线外环 */
+.cursor-grab, [draggable="true"], .group\/carousel, [class*="group/carousel"] {
+  cursor: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSczMicgaGVpZ2h0PSczMicgdmlld0JveD0nMCAwIDMyIDMyJz48Y2lyY2xlIGN4PScxNicgY3k9JzE2JyByPScxMycgZmlsbD0nbm9uZScgc3Ryb2tlPScjZDU3YTc5JyBzdHJva2Utd2lkdGg9JzEuNScgc3Ryb2tlLWRhc2hhcnJheT0nMyAyLjUnLz48cGF0aCBkPSdNMTYgNiBMMTcuNSAxNC41IEwyNiAxNiBMMTcuNSAxNy41IEwxNiAyNiBMMTQuNSAxNy41IEw2IDE2IEwxNC41IDE0LjUgWicgZmlsbD0nI2Y1YjhiNycgZmlsbC1vcGFjaXR5PScwLjQnIHN0cm9rZT0nI2Q1N2E3OScgc3Ryb2tlLXdpZHRoPScxLjYnIHN0cm9rZS1saW5lam9pbj0ncm91bmQnLz48Y2lyY2xlIGN4PScxNicgY3k9JzE2JyByPScxLjYnIGZpbGw9JyNjMjViNWEnLz48L3N2Zz4=") 16 16, grab;
+}
+[draggable="true"]:active, .group\/carousel:active, .cursor-grabbing {
+  cursor: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSczMicgaGVpZ2h0PSczMicgdmlld0JveD0nMCAwIDMyIDMyJz48cGF0aCBkPSdNMTYgMiBMMTguNCAxMy42IEwzMCAxNiBMMTguNCAxOC40IEwxNiAzMCBMMTMuNiAxOC40IEwyIDE2IEwxMy42IDEzLjYgWicgZmlsbD0nI2Q1N2E3OScgc3Ryb2tlPScjYzI1YjVhJyBzdHJva2Utd2lkdGg9JzEuNScgc3Ryb2tlLWxpbmVqb2luPSdyb3VuZCcvPjxjaXJjbGUgY3g9JzE2JyBjeT0nMTYnIHI9JzIuNScgZmlsbD0nI2Y1YjhiNycvPjwvc3ZnPg==") 16 16, grabbing;
+}
+
+/* 禁用态:星花 + 斜线 */
+[disabled], [aria-disabled="true"], .not-allowed, .cursor-not-allowed {
+  cursor: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSczMicgaGVpZ2h0PSczMicgdmlld0JveD0nMCAwIDMyIDMyJz48cGF0aCBkPSdNMTYgNSBMMTcuNSAxNC41IEwyNyAxNiBMMTcuNSAxNy41IEwxNiAyNyBMMTQuNSAxNy41IEw1IDE2IEwxNC41IDE0LjUgWicgZmlsbD0nbm9uZScgc3Ryb2tlPScjZDU3YTc5JyBzdHJva2Utd2lkdGg9JzEuNicgc3Ryb2tlLWxpbmVqb2luPSdyb3VuZCcvPjxsaW5lIHgxPSc3JyB5MT0nNycgeDI9JzI1JyB5Mj0nMjUnIHN0cm9rZT0nI2MyNWI1YScgc3Ryb2tlLXdpZHRoPScyJyBzdHJva2UtbGluZWNhcD0ncm91bmQnLz48L3N2Zz4=") 16 16, not-allowed;
+}
+
+.ws-star-spike::before, .ws-star-spike::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0.85;
+  pointer-events: none;
+  border-radius: 1px;
+}
+.ws-star-spike::before {
+  width: calc(var(--star-size, 3px) * 2.6);
+  height: 1px;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(to right, transparent 0%, var(--star-color, #ffffff) 50%, transparent 100%);
+}
+.ws-star-spike::after {
+  width: 1px;
+  height: calc(var(--star-size, 3px) * 2.6);
+  transform: translate(-50%, -50%);
+  background: linear-gradient(to bottom, transparent 0%, var(--star-color, #ffffff) 50%, transparent 100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-star-spike::before, .ws-star-spike::after { display: none; }
+}
+/* === /星花光标 + star spike === */
