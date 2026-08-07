@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google'
 import './globals.css'
 import { fontVariables, ziqumiaowu } from '@/lib/fonts'
 import ThemeProvider from '@/components/ThemeProvider'
+import CursorLightFollow from '@/components/CursorLightFollow'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -77,7 +78,10 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: spacingScript }} />
       </head>
       <body className={inter.className}>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+        <CursorLightFollow />
+        {children}
+      </ThemeProvider>
       </body>
     </html>
   )

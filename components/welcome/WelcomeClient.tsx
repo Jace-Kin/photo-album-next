@@ -110,7 +110,7 @@ export default function WelcomeClient({
       
       <div className="absolute inset-0 bg-gradient-welcome" />
       
-      <ParticleOverlay count={20} minSize={2} maxSize={5} minOpacity={0.08} maxOpacity={0.2} />
+      <ParticleOverlay count={38} minSize={1} maxSize={3} minOpacity={0.08} maxOpacity={0.5} />
       
       <div className="welcome-content-wrapper absolute inset-0">
         <div className="welcome-title-section">
