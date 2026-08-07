@@ -358,12 +358,6 @@ export default function ActionButtons({
         buttonClassName={buttonClass}
       />
 
-      {!isReadOnly && (
-        <button onClick={onExportClick} className={buttonClass} title="导出">
-          <Download size={18} className="sm:w-5 sm:h-5" />
-        </button>
-      )}
-
       <div className="w-px h-5 sm:h-6 bg-gray-200 dark:bg-gray-600 mx-0.5 sm:mx-1" />
 
       <button
@@ -423,6 +417,23 @@ export default function ActionButtons({
           </>
         )}
       </div>
+
+      <div className="w-px h-5 sm:h-6 bg-gray-200 dark:bg-gray-600 mx-0.5 sm:mx-1" />
+
+      <MoreMenu
+        isAutoPlaying={isAutoPlaying}
+        isEditMode={isEditMode}
+        sortType={sortType}
+        isDark={isDark}
+        onAutoPlayToggle={onAutoPlayToggle}
+        onShareClick={onShareClick}
+        onSortChange={onSortChange}
+        onEditToggle={onEditToggle}
+        onExportClick={onExportClick}
+        onThemeToggle={handleThemeToggle}
+        isReadOnly={isReadOnly}
+        hideItems={['edit', 'export', 'autoplay', 'sort']}
+      />
     </div>
   )
 }

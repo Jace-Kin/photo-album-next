@@ -78,8 +78,9 @@ export default function GalleryHeader({
           >
             Xixi's Growth Journey
           </h1>
-          <span className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 hidden sm:inline whitespace-nowrap">
-            {`${photosCount}${PHOTOS_LABEL}`}
+          <span className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+            {photosCount}
+            <span className="hidden sm:inline">{PHOTOS_LABEL}</span>
           </span>
         </div>
 
