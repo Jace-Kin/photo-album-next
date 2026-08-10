@@ -235,14 +235,15 @@
   /* 编辑模式按钮主题化兑底:纯 CSS 不依赖 Tailwind dark: 变体编译路径,
      避免工具类特异性/源顺序不稳时出现白底白字。 */
   .edit-mode-btn {
-    background-color: #ffffff !important;
+    background-color: rgba(255, 255, 255, 0.95) !important;
     color: #1f2937 !important;
+    backdrop-filter: blur(6px);
   }
   .edit-mode-btn:hover {
-    background-color: #f3f4f6 !important;
+    background-color: #fff5f5 !important;
   }
   html.dark .edit-mode-btn {
-    background-color: #374151 !important;
+    background-color: rgba(55, 65, 81, 0.9) !important;
     color: #ffffff !important;
   }
   html.dark .edit-mode-btn:hover {

@@ -446,13 +446,13 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
       onDrop={(e) => handleDrop(e, handleFileDrop)}
     >
       {isPageDragging && isEditMode && (
-        <div className="fixed inset-0 bg-primary/10 dark:bg-primary/5 border-4 border-dashed border-primary z-50 flex items-center justify-center pointer-events-none">
-          <div className="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl p-8 shadow-xl">
+        <div className="fixed inset-0 bg-primary/10 dark:bg-primary/5 border-[3px] border-dashed border-primary/70 dark:border-primary/50 animate-pulse z-50 flex items-center justify-center pointer-events-none">
+          <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-md rounded-3xl p-8 shadow-2xl ring-1 ring-black/5 dark:ring-white/10">
             <div className="text-center">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary/20 flex items-center justify-center">
+              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary/15 ring-4 ring-primary/10 flex items-center justify-center">
                 <Upload size={32} className="text-primary" />
               </div>
-              <p className="text-lg font-medium text-gray-900 dark:text-gray-100">释放文件以上传</p>
+              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">释放文件以上传</p>
               <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">支持图片和视频格式</p>
             </div>
           </div>
@@ -501,10 +501,10 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
             >
               <GalleryWelcomeBackground items={carouselItems} />
               {isEditMode && (
-                <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 opacity-0 group-hover/carousel:opacity-100 transition-opacity">
+                <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-300">
                   <button
                     onClick={() => setIsWelcomeEditorOpen(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/75 text-white text-xs font-medium backdrop-blur-sm transition-colors"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 ring-1 ring-white/15 text-white text-xs font-semibold backdrop-blur-md shadow-lg hover:bg-black/65 hover:ring-white/40 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 active:scale-95 transition-all"
                     title="编辑欢迎语"
                   >
                     <Pencil className="w-3.5 h-3.5" />
@@ -512,7 +512,7 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
                   </button>
                   <button
                     onClick={() => setIsCarouselEditorOpen(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/75 text-white text-xs font-medium backdrop-blur-sm transition-colors"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 ring-1 ring-white/15 text-white text-xs font-semibold backdrop-blur-md shadow-lg hover:bg-black/65 hover:ring-white/40 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 active:scale-95 transition-all"
                     title="管理轮播照片"
                   >
                     <Images className="w-3.5 h-3.5" />

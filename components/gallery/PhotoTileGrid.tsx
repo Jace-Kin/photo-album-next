@@ -20,7 +20,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Play, Aperture, Loader2 } from 'lucide-react'
+import { GripVertical, Play, Aperture, Loader2, Pencil, Trash2 } from 'lucide-react'
 import type { Photo } from '@/types'
 import { useMasonryConfig, useImageQuality, useSpacing, useResponsive } from '@/lib/hooks'
 
@@ -255,14 +255,15 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
       </div>
 
       {isEditMode && (
-        <div className="absolute inset-0 bg-black/30 flex items-center justify-center gap-1 sm:gap-2">
+        <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent flex items-end justify-center gap-2.5 pb-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity duration-200">
           <button
             onClick={(e) => {
               e.stopPropagation()
               onEditPhoto(photo.id)
             }}
-            className="edit-mode-btn px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium shadow-sm"
+            className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold text-gray-900 bg-white/90 backdrop-blur-sm shadow-xl shadow-black/40 ring-1 ring-inset ring-black/10 hover:bg-white hover:scale-105 hover:shadow-black/50 hover:-translate-y-1 active:scale-95 active:translate-y-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/40"
           >
+            <Pencil className="w-4 h-4" />
             编辑
           </button>
           <button
@@ -272,8 +273,9 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
                 onDeletePhoto(photo.id)
               }
             }}
-            className="px-2 sm:px-3 py-1 sm:py-1.5 bg-red-500 text-white rounded-lg text-xs sm:text-sm font-medium hover:bg-red-600"
+            className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white bg-rose-500 shadow-xl shadow-rose-500/40 ring-1 ring-inset ring-white/20 hover:bg-rose-600 hover:scale-105 hover:shadow-rose-500/50 hover:-translate-y-1 active:scale-95 active:translate-y-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70"
           >
+            <Trash2 className="w-4 h-4" />
             删除
           </button>
         </div>
@@ -283,10 +285,11 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
         <div
           {...attributes}
           {...listeners}
-          className="absolute top-1 left-1 sm:top-2 sm:left-2 p-1 sm:p-1.5 bg-white/90 dark:bg-gray-700/90 rounded-lg cursor-grab active:cursor-grabbing shadow-md hover:bg-white dark:hover:bg-gray-600 transition-colors"
+          className="absolute top-1 left-1 sm:top-2 sm:left-2 p-1.5 sm:p-2 rounded-xl bg-white/95 dark:bg-gray-700/90 ring-1 ring-black/10 dark:ring-white/10 shadow-lg cursor-grab active:cursor-grabbing hover:ring-primary/40 hover:scale-110 hover:bg-white dark:hover:bg-gray-600 active:scale-95 transition-all touch-none"
+          title="拖动排序"
           onClick={(e) => e.stopPropagation()}
         >
-          <GripVertical className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600 dark:text-gray-300" />
+          <GripVertical className="w-4 h-4 sm:w-5 sm:h-5 text-gray-400 dark:text-gray-200" />
         </div>
       )}
     </div>
