@@ -4,14 +4,36 @@ import { NextRequest } from 'next/server'
 export const runtime = 'edge'
 export const revalidate = 3600
 
+const primaryColor = '#f5b8b7'
+
+function renderAgeAge(totalMonths: number) {
+  if (totalMonths <= 0) return '—'
+  const years = Math.floor(totalMonths / 12)
+  const m = totalMonths % 12
+  const parts = []
+  if (years >= 1) {
+    parts.push(<span key="y" style={{ fontSize: '30px', fontWeight: 'bold', color: primaryColor }}>{years}</span>)
+    parts.push(<span key="ys" style={{ fontSize: '14px', fontWeight: 'normal', color: primaryColor, marginLeft: '2px' }}>岁</span>)
+  }
+  if (m >= 1) {
+    parts.push(<span key="m" style={{ fontSize: '30px', fontWeight: 'bold', color: primaryColor, marginLeft: (years >= 1 ? '6px' : '0') }}>{m}</span>)
+    parts.push(<span key="ms" style={{ fontSize: '14px', fontWeight: 'normal', color: primaryColor, marginLeft: '2px' }}>个月</span>)
+  }
+  return (
+    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'center', whiteSpace: 'nowrap' }}>
+      {parts}
+    </div>
+  )
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
 
   const title = searchParams.get('title') || "XiXi's Growth Journey"
   const subtitle = searchParams.get('subtitle') || '成长影集'
   const count = searchParams.get('count') || '0'
+  const monthsStr = searchParams.get('months') || ''
 
-  const primaryColor = '#f5b8b7'
   const backgroundColor = '#fef7f7'
 
   return new ImageResponse(
@@ -101,8 +123,8 @@ export async function GET(request: NextRequest) {
             </div>
             <div style={{ width: '1px', height: '40px', backgroundColor: '#eee' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <span style={{ fontSize: '36px', fontWeight: 'bold', color: primaryColor }}>月</span>
-              <span style={{ fontSize: '16px', color: '#999' }}>成长月份</span>
+              {renderAgeAge(Number(monthsStr) || 0)}
+              <span style={{ fontSize: '16px', color: '#999' }}>可爱时光</span>
             </div>
           </div>
         </div>
