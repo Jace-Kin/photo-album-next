@@ -77,18 +77,79 @@ function Find-RunningInstance {
 }
 
 # 写 4MB 临时文件测吞吐,据此判本地 SSD 还是慢盘(网络盘/USB 等)
-function Test-DiskSpeed {
-  $file = Join-Path $root ('_fsbench_' + [Guid]::NewGuid().ToString('N') + '.bin')
-  $buf = New-Object byte[] (4 * 1024 * 1024)
-  $sw = [Diagnostics.Stopwatch]::StartNew()
-  [IO.File]::WriteAllBytes($file, $buf)
-  $sw.Stop()
-  Remove-Item $file -Force -ErrorAction SilentlyContinue
-  $sec = $sw.Elapsed.TotalSeconds
-  if ($sec -le 0) { $sec = 0.001 }
-  return @{ MBps = (4.0 / $sec); Ms = $sw.Elapsed.TotalMilliseconds }
+# 持久化写吞吐基准(fsync 测真实落盘速度,仅用 Last-Resort 兜底)
+function Test-PersistThroughput {
+  param([Parameter(Mandatory=$true)][string]$Path, [int]$MB = 16, [int]$Rounds = 3)
+  $file = Join-Path $Path ('_fsbench_' + [Guid]::NewGuid().ToString('N') + '.bin')
+  try {
+    $buf = New-Object byte[] ($MB * 1MB)
+    $rates = @()
+    $fs = [IO.File]::Open($file, 'Create','Write','None')
+    foreach ($r in 1..$Rounds) {
+      $fs.Position = 0
+      $fs.Write($buf, 0, $buf.Length)
+      $sw = [Diagnostics.Stopwatch]::StartNew()
+      $fs.Flush($true)
+      $sw.Stop()
+      $sec = $sw.Elapsed.TotalSeconds
+      if ($sec -le 0) { $sec = 0.001 }
+      $rates += ($MB / $sec)
+    }
+    $fs.Dispose()
+    $rates = $rates | Sort-Object
+    return @{ MBps = $rates[[int]($rates.Count/2)]; Ms = $rates }
+  } catch {
+    return @{ MBps = -1; Ms = @() }
+  } finally {
+    Remove-Item $file -Force -ErrorAction SilentlyContinue
+  }
 }
 
+# 慢盘判定:总线优先(USB/外接物理盘最可靠),WMI 兜底,吞吐兜底。理由:USB 机械盘 UASP 下连续写可达 58MB/s,
+# 仅凭吞吐会误判 SSD;原 4MB 不 fsync 落 OS 缓存时也不稳。
+function Test-IsSlowPath {
+  param([Parameter(Mandatory=$true)][string]$Path)
+  $letter = ($Path -replace '^([A-Za-z]):.*','$1').ToUpper()
+  # ---- A) 总线属性(物理信号最可靠) ----
+  try {
+    $partInfo = Get-Partition -DriveLetter $letter -ErrorAction Stop
+    $dn = $partInfo.DiskNumber
+    $pd = Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object { "$($_.DeviceId)" -eq "$dn" } | Select-Object -First 1
+    if ($pd) {
+      $bt = [string]$pd.BusType
+      $mt = [string]$pd.MediaType
+      if ($bt -in @('USB','1394','IEEE1394','1394B','SD','MMC','Serial')) {
+        return @{ IsSlow = $true; Reason = ('BusType=' + $bt + '(USB/外接)'); Source = 'BusType'; MBps = $null }
+      }
+      if ($mt -in @('Unspecified','Removable') -and $bt -notin @('SATA','NVMe','SCSI','RAID')) {
+        return @{ IsSlow = $true; Reason = ('MediaType=' + $mt + ' + BusType=' + $bt); Source = 'MediaType'; MBps = $null }
+      }
+    }
+  } catch {}
+  # ---- B) WMI 兜底(USB-SCSI 桥接盘 PNP 可能是 SCSI\ 而非 USBSTOR\) ----
+  try {
+    $filter = "DeviceID='" + $letter + ":'"
+    $ld = Get-CimInstance Win32_LogicalDisk -Filter $filter -ErrorAction Stop
+    $partInst = $ld | Get-CimAssociatedInstance -ResultClassName Win32_DiskPartition -ErrorAction SilentlyContinue
+    $disk = $partInst | Get-CimAssociatedInstance -ResultClassName Win32_DiskDrive -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($disk) {
+      $pnp = [string]$disk.PNPDeviceID
+      $it = [string]$disk.InterfaceType
+      $med = [string]$disk.MediaType
+      $pnpRoot = $pnp -replace '\\.*',''
+      if ($pnp -like 'USBSTOR*' -or $pnp -like 'USB*' -or $it -eq 'USB' -or $med -like 'External*' -or $med -like 'Removable*') {
+        return @{ IsSlow = $true; Reason = ('外接盘(PNP根=' + $pnpRoot + ',IF=' + $it + ',Med=' + $med + ')'); Source = 'WMI'; MBps = $null }
+      }
+    }
+  } catch {}
+  # ---- C) 吞吐兜底(总线拿不到,如网络盘/NAS) ----
+  $bench = Test-PersistThroughput -Path $Path
+  $mbps = [Math]::Round($bench.MBps, 1)
+  if ($mbps -lt 15) {
+    return @{ IsSlow = $true; Reason = ('持久吞吐=' + $mbps + ' MB/s < 15(总线未知)'); Source = 'Throughput'; MBps = $mbps }
+  }
+  return @{ IsSlow = $false; Reason = ('本地盘 + 持久吞吐=' + $mbps + ' MB/s'); Source = 'Throughput'; MBps = $mbps }
+}
 function Stop-ProcessTree($proc) {
   if (-not $proc) { return }
   try { & taskkill /T /F /PID $proc.Id 2>$null | Out-Null } catch {}
@@ -146,13 +207,12 @@ if ($existing -gt 0) {
   exit 0
 }
 
-# ---------------- 2. 磁盘速度 ----------------
-$bench = Test-DiskSpeed
-$mbps = [Math]::Round($bench.MBps, 1)
-$ms = [Math]::Round($bench.Ms, 0)
-$isSlow = $bench.MBps -lt 30
-W-Info ('文件系统基准: 4MB 用 ' + $ms + 'ms 约 ' + $mbps + ' MB/s')
-if ($isSlow) { W-Warn '判定为慢文件系统(网络盘/USB 等),将用生产模式' } else { W-Ok '判定为本地快速盘(SSD/NVMe),将用开发模式' }
+# ---------------- 2. 磁盘类型判定（总线优先,吞吐兜底） ----------------
+$diskProbe = Test-IsSlowPath -Path $root
+$isSlow = $diskProbe.IsSlow
+$mbps = if ($null -ne $diskProbe.MBps) { [Math]::Round($diskProbe.MBps, 1) } else { 0 }
+W-Info ('磁盘判定: ' + $(if ($isSlow) { '慢盘(移动/网络盘)' } else { '本地快速盘(SSD/NVMe)' }) + '  | 判据=' + $diskProbe.Source + '  | ' + $diskProbe.Reason)
+if ($isSlow) { W-Warn '判定为慢文件系统(USB/网络盘/外接盘),将用生产模式' } else { W-Ok '判定为本地快速盘(SSD/NVMe),将用开发模式' }
 
 # ---------------- 3. 模式 ----------------
 $resolvedMode = $Mode
