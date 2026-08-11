@@ -18,8 +18,13 @@ export default [
   },
   {
     rules: {
-      // 挂载/订阅期的同步 setState 是 React 文档认可的「同步外部系统」模式（如 ThemeProvider 的 setMounted(true)），
-      // 非 bug。降级为 warn 保留可见度，后续可逐个用「派生 state / 外部 store / useSyncExternalStore」消除。
+      // react-hooks/set-state-in-effect (React 19 新规)对以下合法模式过严,本项目均为有意保留:
+      //   - *Safe hooks(useBreakpoint/useDpr/useLayoutConfig/useResponsive)与 ThemeProvider:SSR 水合 mount 守卫,客户端首渲染后 setMounted(true) 启用客户端专用计算,避免水合不匹配;
+      //   - CursorLightFollow:matchMedia('pointer: fine') 能力检测后 setEnabled(true);
+      //   - useBreakpoint/useResponsive/useDpr:matchMedia/resize mount 初始化布局信息;
+      //   - GalleryClient:进入 gallery 时同步纠正 isWelcomePage 导航标记、fetch 欢迎语后异步 setState。
+      // 真派生 state 反模式(如原 web-vitals 的 violations via effect)已改 useMemo 派生消除。
+      // 规则保留 'warn' 不关,新增的 effect 同步 setState 仍会被抓出由 review 复核;对存量合法模式不再逐行 disable。
       'react-hooks/set-state-in-effect': 'warn',
     },
   },

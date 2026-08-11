@@ -260,6 +260,7 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
       ))
     }
     setEditingPhoto(null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- setPhotos 用 prev updater 有意不依赖 photos,避免每次 photos 变重建回调
   }, [editingPhoto, isEditMode, updateLocalPhoto, updatePhoto, setPhotos])
 
   const handleDeletePhoto = useCallback(async (photoId: string) => {

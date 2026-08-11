@@ -316,6 +316,7 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
     if (!currentFile) return <File size={48} className="text-gray-400" />
     
     if (currentFile.type.startsWith('image/')) {
+      // eslint-disable-next-line jsx-a11y/alt-text -- lucide Image 图标组件(SVG),非 HTML <img>,规则误报
       return <Image size={48} className="text-blue-500" />
     }
     if (isVideoFile(currentFile)) {
@@ -442,6 +443,7 @@ const getFileTypeName = () => {
                       <span className="text-sm text-gray-500 dark:text-gray-400">AI 正在分析图片内容...</span>
                     </div>
                   ) : previewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- 上传前预览(blob/object URL),next/image 对动态 URL 优化无益且需固定尺寸,原生 img 更合适
                     <img
                       src={previewUrl}
                       alt="Preview"

@@ -34,7 +34,7 @@ export function useUrlFilterState(): UseUrlFilterStateReturn {
   const sortType = (searchParams.get('sort') as SortType) || 'desc'
   const searchQuery = searchParams.get('search') || ''
   const tagsParam = searchParams.get('tags')
-  const tags = tagsParam ? tagsParam.split(',').filter(Boolean) : []
+  const tags = useMemo(() => (tagsParam ? tagsParam.split(',').filter(Boolean) : []), [tagsParam])
   const dateStart = searchParams.get('start')
   const dateEnd = searchParams.get('end')
   

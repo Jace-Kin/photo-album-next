@@ -143,6 +143,7 @@ export default function CarouselEditor({
                 style={{ aspectRatio: '1' }}
               >
                 {photo.type === 'video' ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- 预览缩略图(已是由 thumbSrc 计算的 web 路径),next/image 二次优化无益,原生 img 直显
                   <img
                     src={thumbSrc(photo)}
                     alt={photo.filename}
@@ -227,6 +228,7 @@ export default function CarouselEditor({
                     style={{ aspectRatio: '1' }}
                   >
                     {photo.type === 'video' ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- 预览缩略图(已是由 thumbSrc 计算的 web 路径),next/image 二次优化无益,原生 img 直显
                       <img
                         src={thumbSrc(photo)}
                         alt={photo.filename}

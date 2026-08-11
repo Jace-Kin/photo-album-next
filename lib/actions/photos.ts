@@ -3,29 +3,23 @@
 import { prisma, checkpointDb } from '@/lib/db'
 import { unlink } from 'fs/promises'
 import { existsSync } from 'fs'
-import { join } from 'path'
+import { join, resolve, sep } from 'path'
 import { revalidateGallery } from './revalidation'
 import type { Photo } from '@/types'
 import { requireAdminOrThrow } from '@/lib/auth-guard'
+import { sanitizeDescription, sanitizeTagNames } from '@/lib/utils/sanitize'
 import { tagReplaceCreate } from '@/lib/services/photos'
 
-// P1-4: AI 返回入库前纵深防御校验。剥离控制字符并截断到合理长度/数量,
-// 挡住模型跑题或异常输出污染数据(description<=200;tag<=20、<=8 个)。
-const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F\u0080-\u009F]/g
-
-function sanitizeDescription(value: unknown): string | null {
-  if (value == null) return null
-  const t = String(value).replace(CONTROL_CHARS_RE, '').trim()
-  return t.slice(0, 200) || null
+// P2: 安全删除 public 下的元素材文件(web 路径如 /_videothumbs/x.jpg -> public/_videothumbs/x.jpg)。
+// 防路径穿越:必须以 / 开头、不含 ..、resolve 后仍在 public 目录内。删除失败静默,不阻断删除流程。
+async function safeUnlinkPublicWebPath(webPath: string | null | undefined): Promise<void> {
+  if (!webPath || !webPath.startsWith('/') || webPath.includes('..')) return
+  const publicRoot = resolve(process.cwd(), 'public')
+  const abs = resolve(publicRoot, webPath.slice(1))
+  if (abs !== publicRoot && !abs.startsWith(publicRoot + sep)) return
+  try { if (existsSync(abs)) await unlink(abs) } catch { /* ignore: 文件占用/权限,不阻断 */ }
 }
 
-function sanitizeTagNames(tags: { name: string }[] | null | undefined): { name: string }[] {
-  if (!tags) return []
-  return tags
-    .map((t) => ({ name: String((t && t.name) || '').replace(CONTROL_CHARS_RE, '').trim().slice(0, 20) }))
-    .filter((t) => t.name)
-    .slice(0, 8)
-}
 
 export interface ActionResult<T = void> {
   success: boolean
@@ -88,15 +82,23 @@ export async function updatePhoto(input: UpdatePhotoInput): Promise<PhotoActionR
 export async function deletePhoto(input: DeletePhotoInput): Promise<ActionResult> {
   try {
     await requireAdminOrThrow('deletePhoto')
+    // 先查行元数据:删 DB 后再清文件,三类元素材(原图/视频缩略图/motion 剪辑)一并清理,防孤儿。
+    const row = await prisma.photo.findUnique({
+      where: { id: input.id },
+      select: { filename: true, thumbnailPath: true, livePhotoVideoPath: true },
+    })
     await prisma.photo.delete({ where: { id: input.id } })
-    
-    if (input.filename) {
-      const filePath = join(process.cwd(), 'public', 'photos', input.filename)
-      if (existsSync(filePath)) {
-        await unlink(filePath)
-      }
+
+    const filename = row?.filename ?? input.filename
+    if (filename) {
+      const filePath = join(process.cwd(), 'public', 'photos', filename)
+      try { if (existsSync(filePath)) await unlink(filePath) } catch { /* ignore */ }
     }
-    
+    // 视频缩略图(/_videothumbs/...)
+    await safeUnlinkPublicWebPath(row?.thumbnailPath)
+    // 实况动态剪辑(/_motionclips/...)
+    await safeUnlinkPublicWebPath(row?.livePhotoVideoPath)
+
     await revalidateGallery()
     await checkpointDb()
     return { success: true }

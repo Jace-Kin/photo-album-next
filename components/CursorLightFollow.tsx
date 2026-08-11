@@ -24,6 +24,7 @@ export default function CursorLightFollow() {
   const lastSpawnRef = useRef(0)
 
   useEffect(() => {
+    const sparks = sparksRef.current  // 整 effect 生命周期 ref.current 是同一 Map 引用(绝不 reassign),复制局部供 cleanup 用,消 exhaustive-deps 误报
     if (typeof window === 'undefined') return
     if (!window.matchMedia('(pointer: fine)').matches) return
     setEnabled(true)
@@ -91,8 +92,8 @@ export default function CursorLightFollow() {
       window.removeEventListener('mousedown', onDown)
       window.removeEventListener('mouseup', onUp)
       // 清理残留粒子
-      for (const [, s] of sparksRef.current) s.el.remove()
-      sparksRef.current.clear()
+      for (const [, s] of sparks) s.el.remove()
+      sparks.clear()
     }
   }, [])
 
