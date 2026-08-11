@@ -13,6 +13,11 @@ import type { TunnelConfig } from '@/lib/tunnel-service'
 import { isAuthenticated } from '@/lib/auth'
 
 export async function GET(request: NextRequest) {
+  // P0-2 修复:tunnel 状态/配置含 ngrok authtoken,GET 整段要求管理员登录。
+  // 修复前 action=config 无鉴权,公开隧道 URL 任意人访问即拿 authtoken 接管所有隧道。
+  if (!isAuthenticated(request)) {
+    return NextResponse.json({ success: false, error: '需要管理员登录' }, { status: 401 })
+  }
   const { searchParams } = new URL(request.url)
   const action = searchParams.get('action')
   

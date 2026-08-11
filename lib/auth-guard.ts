@@ -1,5 +1,5 @@
 import { headers } from 'next/headers'
-import { isLocalHostname } from '@/lib/auth'
+import { isLocalHeaders } from '@/lib/auth'
 import { hasValidSession } from '@/lib/session'
 
 // server action 鉴权:只在 server-side code path 调用。
@@ -10,7 +10,7 @@ import { hasValidSession } from '@/lib/session'
 // share 模式下不暴露任何写入口,因此不必为 share 留例外。
 export async function requireAdminOrThrow(actionName: string): Promise<void> {
   const h = await headers()
-  if (isLocalHostname(h.get('host') || '')) return
+  if (isLocalHeaders(h.get('host') || '', h.get('x-forwarded-for'))) return
   const cookieHeader = h.get('cookie') || ''
   if (!hasValidSession(cookieHeader)) {
     const msg = `[${actionName}] 需要管理员登录。请先登录。`

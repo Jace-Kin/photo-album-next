@@ -2,15 +2,6 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Photo } from '@/types'
 
-interface CollagePhoto {
-  path: string
-  filename: string
-  lastModified: number
-  width: number
-  height: number
-  orientation: 'landscape' | 'portrait' | 'square'
-}
-
 interface GridCellIndex {
   photoIndex: number
   colSpan: number
@@ -28,8 +19,6 @@ interface PhotoStore {
   // Navigation
   isWelcomePage: boolean
   setIsWelcomePage: (value: boolean) => void
-  isGalleryVisible: boolean
-  setIsGalleryVisible: (value: boolean) => void
 
   // Auto play
   isAutoPlaying: boolean
@@ -41,17 +30,8 @@ interface PhotoStore {
   setIsEditMode: (value: boolean) => void
   toggleEditMode: () => void
 
-  // Current photo
-  currentPhotoIndex: number
-  setCurrentPhotoIndex: (index: number) => void
-
-  // Selection
-  selectedPhotos: string[]
-  setSelectedPhotos: (ids: string[]) => void
 
   // Panels
-  showFilterPanel: boolean
-  setShowFilterPanel: (show: boolean) => void
   showExportPanel: boolean
   setShowExportPanel: (show: boolean) => void
 
@@ -62,18 +42,6 @@ interface PhotoStore {
   markAsChanged: () => void
   clearChanges: () => void
 
-  // Photos
-  photos: Photo[]
-  photosLoading: boolean
-  photosLoaded: boolean
-  setPhotos: (photos: Photo[]) => void
-  setPhotosLoading: (loading: boolean) => void
-  clearPhotosCache: () => void
-
-  // Collage
-  collagePhotos: CollagePhoto[]
-  collagePhotosLoaded: boolean
-  setCollagePhotos: (photos: CollagePhoto[]) => void
 
   // Grid
   gridPhotoIndices: GridCellIndex[]
@@ -86,8 +54,6 @@ interface PhotoStore {
 
   // Actions
   enterGallery: () => void
-  exitGallery: () => void
-  toggleGallery: () => void
 }
 
 export const usePhotoStore = create<PhotoStore>()(
@@ -106,8 +72,6 @@ export const usePhotoStore = create<PhotoStore>()(
       // Navigation
       isWelcomePage: true,
       setIsWelcomePage: (value) => set({ isWelcomePage: value }),
-      isGalleryVisible: false,
-      setIsGalleryVisible: (value) => set({ isGalleryVisible: value }),
 
       // Auto play
       isAutoPlaying: false,
@@ -125,17 +89,8 @@ export const usePhotoStore = create<PhotoStore>()(
         set({ isEditMode: !isEditMode })
       },
 
-      // Current photo
-      currentPhotoIndex: 0,
-      setCurrentPhotoIndex: (index) => set({ currentPhotoIndex: index }),
-
-      // Selection
-      selectedPhotos: [],
-      setSelectedPhotos: (ids) => set({ selectedPhotos: ids }),
 
       // Panels
-      showFilterPanel: false,
-      setShowFilterPanel: (show) => set({ showFilterPanel: show }),
       showExportPanel: false,
       setShowExportPanel: (show) => set({ showExportPanel: show }),
 
@@ -146,18 +101,6 @@ export const usePhotoStore = create<PhotoStore>()(
       markAsChanged: () => set({ hasUnsavedChanges: true }),
       clearChanges: () => set({ hasUnsavedChanges: false, originalPhotos: null }),
 
-      // Photos
-      photos: [],
-      photosLoading: false,
-      photosLoaded: false,
-      setPhotos: (photos) => set({ photos, photosLoading: false, photosLoaded: true }),
-      setPhotosLoading: (loading) => set({ photosLoading: loading }),
-      clearPhotosCache: () => set({ photos: [], photosLoaded: false, photosLoading: false }),
-
-      // Collage
-      collagePhotos: [],
-      collagePhotosLoaded: false,
-      setCollagePhotos: (photos) => set({ collagePhotos: photos, collagePhotosLoaded: true }),
 
       // Grid
       gridPhotoIndices: [],
@@ -169,12 +112,7 @@ export const usePhotoStore = create<PhotoStore>()(
       setWelcomePageReady: (ready) => set({ welcomePageReady: ready }),
 
       // Actions
-      enterGallery: () => set({ isWelcomePage: false, isGalleryVisible: true }),
-      exitGallery: () => set({ isWelcomePage: true, isGalleryVisible: false }),
-      toggleGallery: () => {
-        const { isWelcomePage } = get()
-        set({ isWelcomePage: !isWelcomePage })
-      },
+      enterGallery: () => set({ isWelcomePage: false }),
     }),
     {
       name: 'photo-album-store',

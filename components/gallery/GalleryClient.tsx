@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { usePhotoStore } from '@/lib/store'
+import { useShallow } from 'zustand/react/shallow'
 import { useUrlFilterState } from '@/lib/hooks/useUrlFilterState'
 import { useAutoPlay, useKeyboard, useWelcomeTextHeight, useGalleryEdit, usePhotoModal, useDragUpload } from '@/lib/hooks'
 import GalleryHeader from '@/components/header/GalleryHeader'
@@ -13,6 +14,7 @@ import UploadEditPanel from '@/components/editor/UploadEditPanel'
 import ShareModal from '@/components/share/ShareModal'
 import MusicPlayer from '@/components/music/MusicPlayer'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import ExportPanel from '@/components/export/ExportPanel'
 import TypingAnimation from '@/components/welcome/TypingAnimation'
 import type { TypingAnimationRef } from '@/components/welcome/TypingAnimation'
 import GalleryWelcomeBackground from '@/components/gallery/GalleryWelcomeBackground'
@@ -24,7 +26,6 @@ import { isReadOnlyMode } from '@/lib/share-mode'
 import { 
   updatePhoto, 
   deletePhoto,
-  reorderPhotos,
   saveAllPhotos
 } from '@/lib/actions/photos'
 import { uploadPhoto } from '@/lib/actions/upload'
@@ -44,12 +45,19 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
     isWelcomePage,
     isEditMode,
     setIsWelcomePage,
-    setIsGalleryVisible,
     toggleEditMode,
     setIsEditMode,
     showExportPanel,
     setShowExportPanel,
-  } = usePhotoStore()
+  } = usePhotoStore(useShallow((s) => ({
+    isWelcomePage: s.isWelcomePage,
+    isEditMode: s.isEditMode,
+    setIsWelcomePage: s.setIsWelcomePage,
+    toggleEditMode: s.toggleEditMode,
+    setIsEditMode: s.setIsEditMode,
+    showExportPanel: s.showExportPanel,
+    setShowExportPanel: s.setShowExportPanel,
+  })))
   
   const {
     sortType,
@@ -151,9 +159,8 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
   useEffect(() => {
     if (isWelcomePage) {
       setIsWelcomePage(false)
-      setIsGalleryVisible(true)
     }
-  }, [isWelcomePage, setIsWelcomePage, setIsGalleryVisible])
+  }, [isWelcomePage, setIsWelcomePage, ])
 
   useEffect(() => {
     setIsReadOnly(isReadOnlyMode())
@@ -474,6 +481,7 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
         onSave={handleSaveChanges}
         onUndo={undoChanges}
         onUpload={handleUploadClick}
+        onExportClick={() => setShowExportPanel(true)}
         isReadOnly={isReadOnly}
         sortType={sortType}
         onSortChange={setSortType}
@@ -572,18 +580,7 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
       )}
 
       {showExportPanel && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
-          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full mx-4">
-            <h3 className="text-lg font-semibold mb-4">导出影集</h3>
-            <p className="text-gray-600 dark:text-gray-400 mb-4">导出功能正在开发中...</p>
-            <button
-              onClick={() => setShowExportPanel(false)}
-              className="px-4 py-2 bg-primary text-white rounded-lg"
-            >
-              关闭
-            </button>
-          </div>
-        </div>
+        <ExportPanel photos={filteredPhotos} onClose={() => setShowExportPanel(false)} />
       )}
 
       {showUploadPanel && (

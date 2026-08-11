@@ -9,6 +9,24 @@ import type { Photo } from '@/types'
 import { requireAdminOrThrow } from '@/lib/auth-guard'
 import { tagReplaceCreate } from '@/lib/services/photos'
 
+// P1-4: AI 返回入库前纵深防御校验。剥离控制字符并截断到合理长度/数量,
+// 挡住模型跑题或异常输出污染数据(description<=200;tag<=20、<=8 个)。
+const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F\u0080-\u009F]/g
+
+function sanitizeDescription(value: unknown): string | null {
+  if (value == null) return null
+  const t = String(value).replace(CONTROL_CHARS_RE, '').trim()
+  return t.slice(0, 200) || null
+}
+
+function sanitizeTagNames(tags: { name: string }[] | null | undefined): { name: string }[] {
+  if (!tags) return []
+  return tags
+    .map((t) => ({ name: String((t && t.name) || '').replace(CONTROL_CHARS_RE, '').trim().slice(0, 20) }))
+    .filter((t) => t.name)
+    .slice(0, 8)
+}
+
 export interface ActionResult<T = void> {
   success: boolean
   data?: T
@@ -44,11 +62,11 @@ export async function updatePhoto(input: UpdatePhotoInput): Promise<PhotoActionR
     const row = await prisma.photo.update({
       where: { id },
       data: {
-        ...(data.description !== undefined && { description: data.description }),
+        ...(data.description !== undefined && { description: sanitizeDescription(data.description) }),
         ...(data.date && { date: new Date(data.date) }),
         // 空数组即清空标签;tagReplaceCreate 无条件 deleteMany + connectOrCreate。
         ...(data.tags !== undefined && {
-          tags: tagReplaceCreate(data.tags),
+          tags: tagReplaceCreate(sanitizeTagNames(data.tags)),
         }),
       },
       include: { tags: { include: { tag: true } } },
@@ -132,11 +150,11 @@ export async function saveAllPhotos(input: SaveAllPhotosInput): Promise<ActionRe
           path: p.path,
           date: new Date(typeof p.date === 'string' ? p.date : p.date.toISOString()),
           exifDate: p.exifDate ? new Date(p.exifDate) : null,
-          description: p.description,
+          description: sanitizeDescription(p.description),
           order: p.order,
           type: p.type || 'image',
           ...(p.tags && {
-            tags: tagReplaceCreate(p.tags.map((t: { id: string; name: string }) => ({ name: t.name }))),
+            tags: tagReplaceCreate(sanitizeTagNames(p.tags)),
           }),
         },
         create: {
@@ -144,7 +162,7 @@ export async function saveAllPhotos(input: SaveAllPhotosInput): Promise<ActionRe
           filename: p.filename,
           path: p.path,
           date: new Date(typeof p.date === 'string' ? p.date : p.date.toISOString()),
-          description: p.description,
+          description: sanitizeDescription(p.description),
           order: p.order,
           type: p.type || 'image',
         },

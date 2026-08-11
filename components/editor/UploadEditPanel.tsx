@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { X, Video, Image, File, Upload, Sparkles, Loader2, Download, AlertCircle, Calendar } from 'lucide-react'
+import { X, Video, Image, File, Upload, Sparkles, Loader2, Download, AlertCircle, Calendar, Lock } from 'lucide-react'
 import DropZone, { isSupportedFileType } from './DropZone'
 import { generateVideoThumbnail, isVideoFile } from '@/lib/utils/thumbnail'
 import { uploadPhoto } from '@/lib/actions/upload'
@@ -18,6 +18,8 @@ interface AIStatus {
   available: boolean
   loading: boolean
   progress: number
+  enableCloudAI: boolean
+  error?: string
 }
 
 export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplete }: UploadEditPanelProps) {
@@ -28,7 +30,7 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
   const [hasExifDate, setHasExifDate] = useState(false)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
-  const [aiStatus, setAiStatus] = useState<AIStatus>({ available: false, loading: true, progress: 0 })
+  const [aiStatus, setAiStatus] = useState<AIStatus>({ available: false, loading: true, progress: 0, enableCloudAI: false })
   const [isGeneratingDescription, setIsGeneratingDescription] = useState(false)
   const [isGeneratingTags, setIsGeneratingTags] = useState(false)
   const [isGeneratingThumbnail, setIsGeneratingThumbnail] = useState(false)
@@ -110,11 +112,11 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
         if (data.success) {
           setAiStatus(data.status)
         } else {
-          setAiStatus({ available: false, loading: false, progress: 0 })
+          setAiStatus({ available: false, loading: false, progress: 0, enableCloudAI: false })
         }
       })
       .catch(() => {
-        setAiStatus({ available: false, loading: false, progress: 0 })
+        setAiStatus({ available: false, loading: false, progress: 0, enableCloudAI: false })
       })
   }, [])
 
@@ -338,6 +340,29 @@ const getFileTypeName = () => {
     return '图片'
   }
 
+  const handleEnableCloudAI = async () => {
+    // 隐私边界首次确认:开启后照片将上传智行云 Agnes 做视觉理解,数据按第三方政策处理。
+    const ok = window.confirm('开启后,照片将上传至智行云 Agnes 服务(agnes-2.5-flash)做视觉理解,数据按第三方隐私政策处理。是否继续?')
+    if (!ok) return
+    try {
+      const res = await fetch('/api/settings/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: true }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        setAiStatus(prev => ({ ...prev, enableCloudAI: true, available: !prev.error ? true : prev.available }))
+      } else {
+        setAiError({ type: 'description', msg: friendlyAIError(data.error) })
+        setTimeout(() => setAiError(null), 5000)
+      }
+    } catch {
+      setAiError({ type: 'description', msg: '开启失败,请重试' })
+      setTimeout(() => setAiError(null), 5000)
+    }
+  }
+
   const getAIButton = (type: 'description' | 'tags', onClick: () => void, isLoading: boolean) => {
     if (aiStatus.loading) {
       return (
@@ -353,24 +378,29 @@ const getFileTypeName = () => {
     }
     
     if (!aiStatus.available) {
+      // 云端 AI 隐私开关默认关:未开启时给"启用"按钮让用户首次确认"照片上传智行云"。
+      if (aiStatus.enableCloudAI === false && !aiStatus.error) {
+        return (
+          <button
+            type="button"
+            onClick={handleEnableCloudAI}
+            className="flex items-center gap-1 px-2 py-1 text-xs text-amber-600 hover:bg-amber-50 rounded-md transition-colors"
+            title="点击开启云端 AI(照片将上传智行云做视觉理解)"
+          >
+            <Lock size={12} />
+            启用云端 AI
+          </button>
+        )
+      }
       return (
         <button
           type="button"
-          disabled={isLoading}
-          title="AI 功能未启用"
-          className="flex items-center gap-1 px-2 py-1 text-xs text-primary hover:bg-primary/10 rounded-md transition-colors disabled:opacity-50"
+          disabled
+          className="flex items-center gap-1 px-2 py-1 text-xs text-gray-400 rounded-md"
+          title={aiStatus.error || 'AI 功能未启用'}
         >
-          {isLoading ? (
-            <>
-              <Loader2 size={12} className="animate-spin" />
-              {'AI 生成中...'}
-            </>
-          ) : (
-            <>
-              <Sparkles size={12} />
-              AI {type === 'description' ? '生成描述' : '生成标签'}
-            </>
-          )}
+          <Download size={12} />
+          AI 未配置
         </button>
       )
     }

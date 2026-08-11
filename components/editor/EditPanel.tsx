@@ -16,6 +16,8 @@ interface AIStatus {
   available: boolean
   loading: boolean
   progress: number
+  enableCloudAI: boolean
+  error?: string
 }
 
 export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
@@ -24,7 +26,7 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
   const [tags, setTags] = useState<string[]>([])
   const [newTag, setNewTag] = useState('')
   const [isDateLocked, setIsDateLocked] = useState(false)
-  const [aiStatus, setAiStatus] = useState<AIStatus>({ available: false, loading: true, progress: 0 })
+  const [aiStatus, setAiStatus] = useState<AIStatus>({ available: false, loading: true, progress: 0, enableCloudAI: false })
   const [isGeneratingDescription, setIsGeneratingDescription] = useState(false)
   const [isGeneratingTags, setIsGeneratingTags] = useState(false)
   const [aiError, setAiError] = useState<{ type: 'description' | 'tags'; msg: string } | null>(null)
@@ -36,11 +38,11 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
         if (data.success) {
           setAiStatus(data.status)
         } else {
-          setAiStatus({ available: false, loading: false, progress: 0 })
+          setAiStatus({ available: false, loading: false, progress: 0, enableCloudAI: false })
         }
       })
       .catch(() => {
-        setAiStatus({ available: false, loading: false, progress: 0 })
+        setAiStatus({ available: false, loading: false, progress: 0, enableCloudAI: false })
       })
   }, [])
 
@@ -138,6 +140,29 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
     }
   }
 
+
+  const handleEnableCloudAI = async () => {
+    // 隐私边界首次确认:开启后照片将上传智行云 Agnes 做视觉理解,数据按第三方政策处理。
+    const ok = window.confirm('开启后,照片将上传至智行云 Agnes 服务(agnes-2.5-flash)做视觉理解,数据按第三方隐私政策处理。是否继续?')
+    if (!ok) return
+    try {
+      const res = await fetch('/api/settings/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: true }),
+      })
+      const data = await res.json()
+      if (data.success) {
+        setAiStatus(prev => ({ ...prev, enableCloudAI: true, available: !prev.error ? true : prev.available }))
+      } else {
+        setAiError({ type: 'description', msg: friendlyAIError(data.error) })
+        setTimeout(() => setAiError(null), 5000)
+      }
+    } catch {
+      setAiError({ type: 'description', msg: '开启失败,请重试' })
+      setTimeout(() => setAiError(null), 5000)
+    }
+  }
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     onSave({ date, description, tags })
@@ -158,15 +183,29 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
     }
     
     if (!aiStatus.available) {
+      // 云端 AI 隐私开关默认关:未开启时给"启用"按钮让用户首次确认"照片上传智行云"。
+      if (aiStatus.enableCloudAI === false && !aiStatus.error) {
+        return (
+          <button
+            type="button"
+            onClick={handleEnableCloudAI}
+            className="flex items-center gap-1 px-2 py-1 text-xs text-amber-600 hover:bg-amber-50 rounded-md transition-colors"
+            title="点击开启云端 AI(照片将上传智行云做视觉理解)"
+          >
+            <Lock size={12} />
+            启用云端 AI
+          </button>
+        )
+      }
       return (
         <button
           type="button"
           disabled
           className="flex items-center gap-1 px-2 py-1 text-xs text-gray-400 rounded-md"
-          title="AI 模型正在后台加载，请稍后再试"
+          title={aiStatus.error || 'AI 模型正在后台加载，请稍后再试'}
         >
           <Download size={12} />
-          AI 加载中..
+          AI 未配置
         </button>
       )
     }

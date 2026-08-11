@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useMemo } from 'react'
 import { usePhotoStore } from '@/lib/store'
+import { useShallow } from 'zustand/react/shallow'
 import type { Photo } from '@/types'
 
 interface EditState {
@@ -26,13 +27,19 @@ interface UseGalleryEditReturn {
 }
 
 export function useGalleryEdit(): UseGalleryEditReturn {
-  const { 
-    setOriginalPhotos, 
-    markAsChanged, 
+  const {
+    setOriginalPhotos,
+    markAsChanged,
     clearChanges,
     originalPhotos,
-    hasUnsavedChanges 
-  } = usePhotoStore()
+    hasUnsavedChanges,
+  } = usePhotoStore(useShallow((s) => ({
+    setOriginalPhotos: s.setOriginalPhotos,
+    markAsChanged: s.markAsChanged,
+    clearChanges: s.clearChanges,
+    originalPhotos: s.originalPhotos,
+    hasUnsavedChanges: s.hasUnsavedChanges,
+  })))
   
   const [localPhotos, setLocalPhotos] = useState<Photo[]>([])
   const [pendingUploads, setPendingUploads] = useState<Map<string, File>>(new Map())

@@ -32,7 +32,6 @@ export interface ShareLink {
 export interface Settings {
   id: string
   shareBaseUrl?: string | null
-  autoPlayInterval: number
   updatedAt: Date
 }
 

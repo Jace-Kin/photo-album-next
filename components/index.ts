@@ -1,8 +1,4 @@
 export { default as GalleryClient } from './gallery/GalleryClient'
-export { default as PhotoGrid } from './gallery/PhotoGrid'
-export { default as PhotoGridServer } from './gallery/PhotoGridServer'
-export { default as PhotoCardServer } from './gallery/PhotoCardServer'
-export { default as StreamingPhotoGrid } from './gallery/StreamingPhotoGrid'
 export { default as PhotoModal } from './gallery/PhotoModal'
 export { default as GalleryWelcomeBackground } from './gallery/GalleryWelcomeBackground'
 
@@ -28,8 +24,6 @@ export { default as MusicPlayer } from './music/MusicPlayer'
 
 export { default as ThemeProvider } from './ThemeProvider'
 
-export { default as OptimizedImage } from './ui/OptimizedImage'
-export { default as LoadingState } from './ui/LoadingState'
 export { default as ConfirmDialog } from './ui/ConfirmDialog'
 
 export { default as ExportPanel } from './export/ExportPanel'

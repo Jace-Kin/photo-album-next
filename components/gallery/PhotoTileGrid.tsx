@@ -181,6 +181,7 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
             !hasError ? 'opacity-100' : 'opacity-0'
           }`}
           loading={index < 12 ? 'eager' : 'lazy'}
+
           draggable={false}
           onError={() => {
             console.error(`Failed to load video thumb: ${photo.path}`)
@@ -198,6 +199,7 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
           !hasError ? 'opacity-100' : 'opacity-0'
         }`}
         loading={index < 12 ? 'eager' : 'lazy'}
+            priority={index < 12}
         onError={() => {
           console.error(`Failed to load image: ${photo.path}`)
           setHasError(true)

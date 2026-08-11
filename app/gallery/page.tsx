@@ -1,6 +1,7 @@
 import { getAllPhotos } from '@/lib/services/photos'
 import { getCarouselItems, type CarouselItem } from '@/lib/services/carousel'
 import { syncPhotosFromDisk } from '@/lib/services/sync'
+import { Suspense } from 'react'
 import type { Photo } from '@/types'
 import GalleryClient from '@/components/gallery/GalleryClient'
 
@@ -27,5 +28,9 @@ export default async function GalleryPage() {
     console.warn('Failed to load carousel items from database')
   }
 
-  return <GalleryClient initialPhotos={photos} initialCarouselItems={carouselItems} />
+  return (
+    <Suspense>
+      <GalleryClient initialPhotos={photos} initialCarouselItems={carouselItems} />
+    </Suspense>
+  )
 }

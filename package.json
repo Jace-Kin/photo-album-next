@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "dev:direct": "next dev --turbopack",
-    "dev:low-memory": "node --max-old-space-size=512 scripts/start-dev.js",
+    "dev:low-memory": "node --max-old-space-size=512 node_modules/next/dist/bin/dev --turbopack",
     "build": "next build",
     "build:low-memory": "node --max-old-space-size=1024 node_modules/next/dist/bin/build",
     "start": "next start",

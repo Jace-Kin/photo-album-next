@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { usePhotoStore } from '@/lib/store'
+import { useShallow } from 'zustand/react/shallow'
 import { useKeyboard } from '@/lib/hooks'
 import { generateGridPhotoIndices } from '@/lib/utils/gridPhotos'
 import BannerSlider from '@/components/welcome/BannerSlider'
@@ -30,14 +31,21 @@ export default function WelcomeClient({
   initialCarouselItems 
 }: WelcomeClientProps) {
   const router = useRouter()
-  const { 
-    enterGallery, 
-    isWelcomePage, 
-    setGridPhotoIndices, 
-    gridPhotoIndicesLoaded, 
-    setWelcomePageReady, 
-    welcomePageReady 
-  } = usePhotoStore()
+  const {
+    enterGallery,
+    isWelcomePage,
+    setGridPhotoIndices,
+    gridPhotoIndicesLoaded,
+    setWelcomePageReady,
+    welcomePageReady
+  } = usePhotoStore(useShallow((s) => ({
+    enterGallery: s.enterGallery,
+    isWelcomePage: s.isWelcomePage,
+    setGridPhotoIndices: s.setGridPhotoIndices,
+    gridPhotoIndicesLoaded: s.gridPhotoIndicesLoaded,
+    setWelcomePageReady: s.setWelcomePageReady,
+    welcomePageReady: s.welcomePageReady,
+  })))
   
   const [photosCount] = useState(initialStats.count)
   const [growthMonths] = useState(initialStats.growthMonths)

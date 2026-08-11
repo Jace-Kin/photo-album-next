@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { generateTagsAgnes } from '@/lib/ai/agnes'
+import { generateTagsAgnes, isCloudAIEnabled } from '@/lib/ai/agnes'
 import { isAuthenticated } from '@/lib/auth'
 
 export async function POST(request: NextRequest) {
   if (!isAuthenticated(request)) {
     return NextResponse.json({ success: false, error: '需要管理员登录' }, { status: 401 })
+  }
+  // 云端 AI 隐私开关:关闭时前置拒绝上传。
+  if (!(await isCloudAIEnabled())) {
+    return NextResponse.json({ success: false, error: '云端 AI 未开启,请在编辑面板首次确认后开启' }, { status: 403 })
   }
   try {
     const body = await request.json()

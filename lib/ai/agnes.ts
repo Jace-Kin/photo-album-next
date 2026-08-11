@@ -3,6 +3,8 @@
 // 不下本地模型、不依赖 @xenova/transformers(其实 Next/Turbopack bundle 它时跑不起来)。
 // 凭证取自环境变量 AGNES_API_KEY(本地 .env,不入库)。
 
+import { prisma } from '@/lib/db'
+
 const AGNES_ENDPOINT = process.env.AGNES_ENDPOINT || 'https://apihub.agnes-ai.com/v1/chat/completions'
 const AGNES_MODEL = process.env.AGNES_MODEL || 'agnes-2.5-flash'
 // 成功路径实测:describe wall≈21-35s,tags wall≈37-48s(prompt 压 reasoning 后)。
@@ -61,14 +63,34 @@ export interface AIStatus {
   loading: boolean
   progress: number
   error?: string
+  enableCloudAI: boolean
 }
 
-// 前端无需改动(与既有 AIStatus 形状一致)。
+// available 语义:key 已配置 且 用户已开启云端 AI 开关,缺一则不可用。
+// enableCloudAI 透出开关状态;关闭时即便配了 key,服务端也会前置拒绝上传。
 export async function getAIStatus(): Promise<AIStatus> {
-  if (!getApiKey()) {
-    return { available: false, loading: false, progress: 0, error: '未配置 AGNES_API_KEY' }
+  const keyConfigured = !!getApiKey()
+  let enableCloudAI = false
+  try {
+    const settings = await prisma.settings.findUnique({ where: { id: 'default' } })
+    enableCloudAI = !!(settings as { enableCloudAI?: boolean } | null)?.enableCloudAI
+  } catch {
+    // DB 未就绪按关闭处理(安全默认)
   }
-  return { available: true, loading: false, progress: 100 }
+  if (!keyConfigured) {
+    return { available: false, enableCloudAI, loading: false, progress: 0, error: '未配置 AGNES_API_KEY' }
+  }
+  return { available: enableCloudAI, enableCloudAI, loading: false, progress: enableCloudAI ? 100 : 0 }
+}
+
+/** 路由前置校验:云端 AI 开关是否开启。关闭时 describe/tags 前置拒绝,即便前端绕过也不上传。 */
+export async function isCloudAIEnabled(): Promise<boolean> {
+  try {
+    const settings = await prisma.settings.findUnique({ where: { id: 'default' } })
+    return !!(settings as { enableCloudAI?: boolean } | null)?.enableCloudAI
+  } catch {
+    return false
+  }
 }
 
 export interface AgnesResult {
@@ -182,7 +204,7 @@ export async function generateDescriptionAgnes(imageBase64: string): Promise<Agn
   const r = await analyzeImage(imageBase64, prompt, systemPrompt)
   if (r.success && r.content) {
     // 多行时只取第一行作为描述
-    return { success: true, content: r.content.split(/\r?\n/)[0].trim() }
+    return { success: true, content: r.content.split(/\r?\n/)[0].trim().slice(0, 200) }
   }
   return r
 }
@@ -203,7 +225,7 @@ export async function generateTagsAgnes(imageBase64: string): Promise<AgnesResul
     const firstLine = r.content.split(/\r?\n/)[0].replace(/\uFF0C/g, ',')
     const tags = firstLine
       .split(',')
-      .map((t) => t.trim())
+      .map((t) => t.trim().slice(0, 20))
       .filter(Boolean)
       .slice(0, 5)
     return { success: true, content: tags.join(',') }

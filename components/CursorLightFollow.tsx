@@ -3,13 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 
 interface Spark {
-  id: number
-  x: number
-  y: number
-  size: number
-  color: string
-  dx: number
-  dy: number
+  el: HTMLSpanElement
+  born: number
   life: number
 }
 
@@ -18,9 +13,12 @@ const MAX_ALIVE = 380
 
 // 全站鼠标星花拖尾:鼠标移动时沿路径喷出小亮点,鼠标按下/拖动时更密更亮。
 // 仅在 (pointer: fine) 鼠标设备启用,触屏自动禁用;hydration-safe(SSR 与首帧渲染 null)。
+// P2 优化:粒子改直接 DOM create/remove + CSS animation 驱动,不进 React state,
+// 密集移动时零 reconcile(spansRef 计数 + DOM appendChild/removeChild,无 setState)。
 export default function CursorLightFollow() {
   const [enabled, setEnabled] = useState(false)
-  const [sparks, setSparks] = useState<Spark[]>([])
+  const containerRef = useRef<HTMLDivElement>(null)
+  const sparksRef = useRef<Map<number, Spark>>(new Map())
   const idRef = useRef(0)
   const downRef = useRef(false)
   const lastSpawnRef = useRef(0)
@@ -33,6 +31,9 @@ export default function CursorLightFollow() {
     let alive = true
     const spawn = (x: number, y: number, intense: boolean) => {
       if (!alive) return
+      const container = containerRef.current
+      if (!container) return
+      if (sparksRef.current.size >= MAX_ALIVE) return
       const id = idRef.current++
       const size = intense ? 4.5 + Math.random() * 6.5 : 2.8 + Math.random() * 6
       const color = SPARK_RGB[Math.floor(Math.random() * SPARK_RGB.length)]
@@ -41,13 +42,28 @@ export default function CursorLightFollow() {
       const life = 900 + Math.random() * 1100
       const sx = x + (Math.random() - 0.5) * 6
       const sy = y + (Math.random() - 0.5) * 6
-      setSparks((prev) => {
-        const next = [...prev, { id, x: sx, y: sy, size, color, dx: Math.cos(angle) * distance, dy: Math.sin(angle) * distance, life }]
-        return next.length > MAX_ALIVE ? next.slice(next.length - MAX_ALIVE) : next
-      })
+      const el = document.createElement('span')
+      el.className = 'absolute rounded-full ws-star-spike'
+      el.style.left = sx + 'px'
+      el.style.top = sy + 'px'
+      el.style.width = size + 'px'
+      el.style.height = size + 'px'
+      el.style.marginLeft = -size / 2 + 'px'
+      el.style.marginTop = -size / 2 + 'px'
+      el.style.backgroundColor = `rgba(${color}, 1)`
+      el.style.boxShadow = `0 0 ${size * 3}px rgba(${color}, 0.95)`
+      el.style.setProperty('--spark-dx', `${Math.cos(angle) * distance}px`)
+      el.style.setProperty('--spark-dy', `${Math.sin(angle) * distance}px`)
+      el.style.animation = `spark-fly ${life}ms ease-out forwards`
+      container.appendChild(el)
+      sparksRef.current.set(id, { el, born: performance.now(), life })
       window.setTimeout(() => {
         if (!alive) return
-        setSparks((prev) => prev.filter((s) => s.id !== id))
+        const entry = sparksRef.current.get(id)
+        if (entry) {
+          entry.el.remove()
+          sparksRef.current.delete(id)
+        }
       }, life + 60)
     }
 
@@ -74,34 +90,16 @@ export default function CursorLightFollow() {
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mousedown', onDown)
       window.removeEventListener('mouseup', onUp)
+      // 清理残留粒子
+      for (const [, s] of sparksRef.current) s.el.remove()
+      sparksRef.current.clear()
     }
   }, [])
 
   if (!enabled) return null
 
   return (
-    <div aria-hidden className="pointer-events-none fixed inset-0 z-[35]" style={{ mixBlendMode: 'screen' }}>
-      {sparks.map((s) => (
-        <span
-          key={s.id}
-          className="absolute rounded-full ws-star-spike"
-          style={{
-            left: s.x,
-            top: s.y,
-            width: s.size,
-            height: s.size,
-            marginLeft: -s.size / 2,
-            marginTop: -s.size / 2,
-            backgroundColor: `rgba(${s.color}, 1)`,
-            boxShadow: `0 0 ${s.size * 3}px rgba(${s.color}, 0.95)`,
-            '--star-color': `rgba(${s.color}, 0.95)`,
-            '--star-size': `${s.size}px`,
-            '--spark-dx': `${s.dx}px`,
-            '--spark-dy': `${s.dy}px`,
-            animation: `spark-fly ${s.life}ms ease-out forwards`,
-          } as React.CSSProperties}
-        />
-      ))}
+    <div ref={containerRef} aria-hidden className="pointer-events-none fixed inset-0 z-[35]" style={{ mixBlendMode: 'screen' }}>
       <style jsx>{`
         @keyframes spark-fly {
           0% {

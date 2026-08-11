@@ -1,57 +1,18 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useCallback } from 'react'
 import { usePhotoStore } from '../store'
-import { AUTO_PLAY_INTERVAL } from '../constants'
 
-export function useAutoPlay(totalPhotos: number) {
-  const { isAutoPlaying, setIsAutoPlaying, currentPhotoIndex, setCurrentPhotoIndex } = usePhotoStore()
-  const intervalRef = useRef<NodeJS.Timeout | null>(null)
-
-  const startAutoPlay = useCallback(() => {
-    if (intervalRef.current) clearInterval(intervalRef.current)
-    
-    intervalRef.current = setInterval(() => {
-      setCurrentPhotoIndex((currentPhotoIndex + 1) % totalPhotos)
-    }, AUTO_PLAY_INTERVAL)
-    
-    setIsAutoPlaying(true)
-  }, [totalPhotos, setCurrentPhotoIndex, setIsAutoPlaying, currentPhotoIndex])
-
-  const stopAutoPlay = useCallback(() => {
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current)
-      intervalRef.current = null
-    }
-    setIsAutoPlaying(false)
-  }, [setIsAutoPlaying])
-
-  const toggleAutoPlay = useCallback(() => {
-    if (isAutoPlaying) {
-      stopAutoPlay()
-    } else {
-      startAutoPlay()
-    }
-  }, [isAutoPlaying, startAutoPlay, stopAutoPlay])
-
-  useEffect(() => {
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (isAutoPlaying && totalPhotos > 0) {
-      startAutoPlay()
-    }
-  }, [isAutoPlaying, totalPhotos, startAutoPlay])
-
-  return {
-    isAutoPlaying,
-    toggleAutoPlay,
-    startAutoPlay,
-    stopAutoPlay,
-    currentPhotoIndex,
-    setCurrentPhotoIndex,
-  }
+// P1-A 修复:原 setInterval 推进 store.currentPhotoIndex 是零消费死循环(startAutoPlay 的
+// useCallback 依 currentPhotoIndex -> 回调重建 -> effect 重启 interval -> 自激重渲染)。
+// 真正翻页由 GalleryClient 的 setTimeout(作用在 usePhotoModal 的 local index)驱动,
+// 本 hook 现仅管播放开关状态,不再触碰任何 index,也不再返回 currentPhotoIndex/setCurrentPhotoIndex。
+// totalPhotos 参数保留为可选以兼容现有调用方,实际已不使用。
+export function useAutoPlay(_totalPhotos?: number) {
+  const isAutoPlaying = usePhotoStore((s) => s.isAutoPlaying)
+  const setIsAutoPlaying = usePhotoStore((s) => s.setIsAutoPlaying)
+  const toggleAutoPlay = useCallback(() => setIsAutoPlaying(!isAutoPlaying), [isAutoPlaying, setIsAutoPlaying])
+  const startAutoPlay = useCallback(() => setIsAutoPlaying(true), [setIsAutoPlaying])
+  const stopAutoPlay = useCallback(() => setIsAutoPlaying(false), [setIsAutoPlaying])
+  return { isAutoPlaying, toggleAutoPlay, startAutoPlay, stopAutoPlay }
 }
