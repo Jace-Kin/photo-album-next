@@ -32,8 +32,18 @@ export function isLocalHostname(hostname: string): boolean {
 // 共用判定(route handler 传 request.headers,server action 传 headers())。route handler 与
 // server action 复用同一套本机判定逻辑,避免两端判定漂移。x-forwarded-for 非空即视为经代理/隧道。
 export function isLocalHeaders(hostHeader: string, xForwardedFor: string | null): boolean {
-  if (xForwardedFor !== null) return false // 经反向代理/隧道,可能公网来源,不再放行
-  return isLocalHostname(hostHeader)
+  // 无 x-forwarded-for:直连,按 host 判本机/私网放行
+  if (xForwardedFor === null) return isLocalHostname(hostHeader)
+  // 有 x-forwarded-for:经反向代理/隧道或 Next start 内部 Proxy 转发。
+  // 取链中最右(最近一跳可信代理注入)的 IP 判本机:
+  //   - Next start 内部代理对本机自访注入 127.0.0.1/::1 -> 仍放行(本机自用写操作)
+  //   - ngrok/cloudflared 隧道注入真实公网访客 IP -> 拒(需 admin_token)
+  // 取最右而非最左:最左客户端可伪造,最右是我们可控代理/ngrok 注入,更可信。
+  // 已知 trade-off:若 3000 端口被公网直连且攻击者自设 xff=127.0.0.1 可绕过,
+  // 但本机自用模型下 3000 不暴露公网;隧道场景最右是 ngrok 注入的公网 IP 仍拒。
+  const parts = xForwardedFor.split(',').map((s) => s.trim()).filter(Boolean)
+  const last = parts[parts.length - 1]
+  return last ? isLocalHostname(last) : isLocalHostname(hostHeader)
 }
 
 export function isLocalOriginRequest(request: Request): boolean {
