@@ -78,6 +78,9 @@ model Settings {
   // Admin authentication
   adminUsername    String?  @default("admin")
   adminHash        String?
+  // 访问者账号(只读角色):权限低于管理员,写操作/敏感只读均被拒(403)。
+  visitorUsername  String?  @default("visitor")
+  visitorHash      String?
   welcomeMessage String? @default("")
   // 云端 AI 隐私开关:默认关闭,首次在编辑面板确认"照片上传智行云"后置 true。
   // 关闭时 /api/ai/describe|tags 服务端前置拒绝,即使配了 AGNES_API_KEY 也不会上传。

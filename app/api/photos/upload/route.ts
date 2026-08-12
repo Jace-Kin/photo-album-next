@@ -4,7 +4,7 @@ import path from 'path'
 import { promisify } from 'util'
 import { prisma } from '@/lib/db'
 import { revalidateGallery } from '@/lib/actions/revalidation'
-import { isAuthenticated } from '@/lib/auth'
+import { requireAdmin } from '@/lib/auth'
 import {
   compressImageBuffer,
   sanitizeFilename,
@@ -41,8 +41,9 @@ async function getImageMetadata(filePath: string): Promise<{ date?: string; widt
 
 export async function POST(request: NextRequest) {
   try {
-    if (!isAuthenticated(request)) {
-      return NextResponse.json({ error: '未授权，请先登录' }, { status: 401 })
+    const _auth = requireAdmin(request)
+    if (!_auth.ok) {
+      return NextResponse.json({ success: false, error: _auth.error }, { status: _auth.status })
     }
     const formData = await request.formData()
     const file = formData.get('file') as File | null

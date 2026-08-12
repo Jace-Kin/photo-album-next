@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { isAuthenticated } from '@/lib/auth'
+import { requireAdmin } from '@/lib/auth'
 
 // 统一鉴权中间件:对写操作(POST/PUT/DELETE/PATCH)集中做前置校验,
 // 防止新增 API 路由漏挂 isAuthenticated。语义与各 route handler 内 isAuthenticated 一致:
@@ -16,10 +16,11 @@ export function middleware(request: NextRequest) {
   if (method !== 'POST' && method !== 'PUT' && method !== 'DELETE' && method !== 'PATCH') {
     return NextResponse.next()
   }
-  if (isAuthenticated(request)) {
+  const _auth = requireAdmin(request)
+  if (_auth.ok) {
     return NextResponse.next()
   }
-  return NextResponse.json({ success: false, error: '需要管理员登录' }, { status: 401 })
+  return NextResponse.json({ success: false, error: _auth.error }, { status: _auth.status })
 }
 
 export const config = {

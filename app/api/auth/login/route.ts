@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { verifyCredentials } from '@/lib/auth'
+import { verifyCredentials, verifyVisitorCredentials, getAuthUsernames } from '@/lib/auth'
 import { createSessionToken } from '@/lib/session'
 import { loginLimiter } from '@/lib/rateLimiter'
 
@@ -31,14 +31,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '用户名和密码不能为空' }, { status: 400 })
     }
     
-    const isValid = await verifyCredentials(username, password)
+    // 按用户名分派:admin 用户名走管理员验证,visitor 用户名走访问者验证(无编辑权)。
+    const { adminUsername, visitorUsername } = await getAuthUsernames()
+    let isValid = false
+    let role: 'admin' | 'visitor' = 'admin'
+    if (username === adminUsername) {
+      isValid = await verifyCredentials(username, password)
+      role = 'admin'
+    } else if (visitorUsername && username === visitorUsername) {
+      isValid = await verifyVisitorCredentials(username, password)
+      role = 'visitor'
+    }
     
     if (!isValid) {
       return NextResponse.json({ error: '用户名或密码错误' }, { status: 401 })
     }
     
     // 无状态 HMAC 签名的会话令牌;服务端按 SESSION_SECRET 验签,不再用裸 uuid。
-    const token = createSessionToken()
+    const token = createSessionToken(role)
     
     const response = NextResponse.json({
       success: true,

@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/db'
-import { hasValidSession } from '@/lib/session'
+import { hasValidSession, getSessionRole } from '@/lib/session'
 import { pbkdf2Sync, randomBytes, timingSafeEqual } from 'crypto'
 
 // 本机/内网来源判定(服务端)。用于把"自用访问"与"公网/隧道分享"区分开:
@@ -157,4 +157,75 @@ export function isAuthenticated(request: Request): boolean {
   // 公网/隧道来源要求有效 admin_token 会话令牌(HMAC 签名校验,不只判 cookie 存在)。
   if (isLocalOriginRequest(request)) return true
   return hasValidSession(request.headers.get('cookie') || '')
+}
+
+// ─── 角色化鉴权:访问者 vs 管理员 ─────────────────────────────
+// 访问者账号权限低于管理员:只读照常,但写操作 / 敏感只读(tunnel 配置含 authtoken)一律拒 403。
+// 本机/内网直连视为自用,'local' 等同 admin 完整权限。
+
+export type AuthRole = 'local' | 'admin' | 'visitor' | null
+
+/** 从请求提取角色:本机直连='local';否则读 token payload 的 role(admin/visitor),无有效 token=null。 */
+export function getAuthRole(request: Request): AuthRole {
+  if (isLocalOriginRequest(request)) return 'local'
+  return getSessionRole(request.headers.get('cookie') || '')
+}
+
+/**
+ * 写操作 / 敏感只读鉴权:本机或 admin 放行;visitor 拒(403);无有效 token 拒(401)。
+ * 供中间件与各 route handler 复用,替代此前对 visitor 不加区分的 isAuthenticated。
+ */
+export function requireAdmin(request: Request): { ok: true } | { ok: false; status: number; error: string } {
+  const role = getAuthRole(request)
+  if (role === 'local' || role === 'admin') return { ok: true }
+  if (role === 'visitor') return { ok: false, status: 403, error: '访问者账号无编辑权限,请使用管理员账号登录' }
+  return { ok: false, status: 401, error: '需要管理员登录' }
+}
+
+/** 读取已配置的用户名(admin/visitor),供 login 路由做用户名分派。未配置返回默认值。 */
+export async function getAuthUsernames(): Promise<{ adminUsername: string; visitorUsername: string | null }> {
+  try {
+    const settings = await prisma.settings.findUnique({ where: { id: 'default' } })
+    return {
+      adminUsername: (settings as { adminUsername?: string } | null)?.adminUsername || 'admin',
+      visitorUsername: (settings as { visitorUsername?: string | null } | null)?.visitorUsername ?? null,
+    }
+  } catch {
+    return { adminUsername: 'admin', visitorUsername: null }
+  }
+}
+
+/** Verify visitor credentials. 复用 admin 哈希格式(PBKDF2;兼容老 SHA-256,不自动 rehash)。 */
+export async function verifyVisitorCredentials(username: string, password: string): Promise<boolean> {
+  try {
+    const settings = await prisma.settings.findUnique({ where: { id: 'default' } })
+    if (!settings?.visitorHash || !settings.visitorUsername) return false
+    if (settings.visitorUsername !== username) return false
+    const stored = settings.visitorHash
+    if (stored.startsWith('pbkdf2$')) {
+      const parts = stored.split('$')
+      if (parts.length !== 4) return false
+      const iter = Number(parts[1])
+      if (!Number.isInteger(iter) || iter <= 0) return false
+      const derived = pbkdf2Sync(password, parts[2], iter, PBKDF2_KEYLEN, PBKDF2_DIGEST)
+      return safeEqualHex(derived.toString('hex'), parts[3])
+    }
+    if (LEGACY_SHA256_HEX_RE.test(stored)) {
+      const inputHash = await sha256LegacyHex(password)
+      return safeEqualHex(inputHash, stored)
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
+/** Initialize visitor account. 始终新格式 PBKDF2。 */
+export async function initializeVisitor(username: string, password: string): Promise<void> {
+  const hash = await hashPassword(password)
+  await prisma.settings.upsert({
+    where: { id: 'default' },
+    update: { visitorUsername: username, visitorHash: hash },
+    create: { id: 'default', visitorUsername: username, visitorHash: hash },
+  })
 }

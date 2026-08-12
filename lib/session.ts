@@ -53,45 +53,52 @@ export function readCookie(cookieHeader: string, name: string): string | null {
 }
 
 /** 签发一个新会话令牌(login 成功后调用)。 */
-export function createSessionToken(): string {
+
+type SessionRole = 'admin' | 'visitor'
+interface SessionPayload { iat: number; exp: number; role?: SessionRole }
+
+// 角色化令牌:payload 含 role(admin/visitor);visitor 写操作被拒(见 lib/auth.requireAdmin)。
+/** 签发带角色的会话令牌(login 成功后调用)。默认 admin,兼容无参调用。 */
+export function createSessionToken(role: SessionRole = 'admin'): string {
   const iat = Date.now()
   const exp = iat + TOKEN_TTL_MS
-  const payloadB64 = Buffer.from(JSON.stringify({ iat, exp }), 'utf8').toString('base64url')
+  const payload: SessionPayload = { iat, exp, role }
+  const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url')
   const sig = createHmac('sha256', getSecret()).update(payloadB64).digest('base64url')
   return `${payloadB64}.${sig}`
 }
 
-/** 校验会话令牌:验签(常量时间比较)+ 过期校验。 */
-export function verifySessionToken(token: string | null | undefined): boolean {
-  if (!token || typeof token !== 'string') return false
+/** 内部:验签 + 解析 payload,失败或过期返回 null。 */
+function parseSessionToken(token: string | null | undefined): SessionPayload | null {
+  if (!token || typeof token !== 'string') return null
   const dot = token.indexOf('.')
-  if (dot <= 0 || dot >= token.length - 1) return false
+  if (dot <= 0 || dot >= token.length - 1) return null
   const payloadB64 = token.slice(0, dot)
   const sig = token.slice(dot + 1)
-
-  // 重算期望签名并常量时间比较,避免时序侧信道。
   const expected = createHmac('sha256', getSecret()).update(payloadB64).digest()
   let given: Buffer
-  try {
-    given = Buffer.from(sig, 'base64url')
-  } catch {
-    return false
-  }
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return false
-
-  // 校验 exp。
-  let payload: { iat?: number; exp?: number }
-  try {
-    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'))
-  } catch {
-    return false
-  }
-  if (typeof payload.exp !== 'number') return false
-  if (Date.now() >= payload.exp) return false
-  return true
+  try { given = Buffer.from(sig, 'base64url') } catch { return null }
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
+  let payload: SessionPayload
+  try { payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) } catch { return null }
+  if (typeof payload.exp !== 'number') return null
+  if (Date.now() >= payload.exp) return null
+  return payload
 }
 
-/** 共用:从请求的 cookie header 提取并校验 admin_token。供 route handler 与 server action 复用。 */
+/** 校验会话令牌:验签 + 过期校验。返回 token 是否有效(任何角色)。 */
+export function verifySessionToken(token: string | null | undefined): boolean {
+  return parseSessionToken(token) !== null
+}
+
+/** 从 cookie header 提取角色:有效返回 'admin'|'visitor'。老 token 无 role 视为 admin(向后兼容)。 */
+export function getSessionRole(cookieHeader: string): SessionRole | null {
+  const payload = parseSessionToken(readCookie(cookieHeader, 'admin_token'))
+  if (!payload) return null
+  return payload.role ?? 'admin'
+}
+
+/** 共用:从请求的 cookie header 提取并校验 admin_token(任何角色有效)。 */
 export function hasValidSession(cookieHeader: string): boolean {
   return verifySessionToken(readCookie(cookieHeader, 'admin_token'))
 }

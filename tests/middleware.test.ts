@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { NextRequest } from 'next/server'
 import { middleware } from '@/middleware'
+import { createSessionToken } from '@/lib/session'
 
 const mk = (url: string, method: string, host: string) =>
   new NextRequest(url, { method, headers: new Headers({ host }) })
