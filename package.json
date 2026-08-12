@@ -18,7 +18,9 @@
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",
     "db:studio": "prisma studio",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "electron:dev": "concurrently \"npm run dev\" \"wait-on tcp:3000 && set ELECTRON_IS_DEV=1&& electron .\"",
+    "electron:build": "next build && electron-builder"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.1.0",
@@ -96,8 +98,18 @@
       "output": "dist"
     },
     "files": [
-      "out/**/*",
-      "electron/**/*"
+      "electron/**/*",
+      ".next/**/*",
+      "node_modules/**/*",
+      "public/fonts/**/*",
+      "public/svg/**/*",
+      "public/data/**/*",
+      "public/listen1/**/*",
+      "public/icon.ico",
+      "public/icon.icns",
+      "public/icon.png",
+      "prisma/**/*",
+      "package.json"
     ],
     "win": {
       "target": "nsis",
@@ -110,6 +122,31 @@
     "linux": {
       "target": "AppImage",
       "icon": "public/icon.png"
-    }
+    },
+    "asarUnpack": [
+      "**/*.node",
+      "node_modules/sharp/**/*",
+      "node_modules/better-sqlite3/**/*",
+      "node_modules/ffmpeg-static/**/*",
+      "node_modules/@prisma/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "public/photos",
+        "to": "public/photos"
+      },
+      {
+        "from": "public/_motionclips",
+        "to": "public/_motionclips"
+      },
+      {
+        "from": "public/_videothumbs",
+        "to": "public/_videothumbs"
+      },
+      {
+        "from": "prisma",
+        "to": "prisma"
+      }
+    ]
   }
 }

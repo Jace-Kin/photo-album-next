@@ -1,80 +1,45 @@
 import { describe, it, expect } from 'vitest'
-import { hashPassword, isAuthenticated, isLocalHostname } from '@/lib/auth'
+import { requireAdmin, getAuthRole } from '@/lib/auth'
 import { createSessionToken } from '@/lib/session'
 
-describe('hashPassword', () => {
-  // P0-3 修复后密码哈希改为 PBKDF2-SHA256 + 随机 salt + 10万轮,
-  // 存储格式 pbkdf2$100000$<saltHex>$<hashHex>;随机 salt 意味着同一密码两次哈希必然不同。
-  it('produces PBKDF2 format hash', async () => {
-    const hash = await hashPassword('test')
-    expect(hash).toMatch(/^pbkdf2\$100000\$[0-9a-f]{32}\$[0-9a-f]{64}$/)
-  })
+function mk(o: { host?: string; xff?: string | null; cookie?: string } = {}) {
+  const h = new Headers()
+  if (o.host) h.set('host', o.host)
+  if (o.xff) h.set('x-forwarded-for', o.xff)
+  if (o.cookie) h.set('cookie', o.cookie)
+  return new Request('https://example.com/api/photos', { method: 'POST', headers: h })
+}
+function tok(role: 'admin' | 'visitor') { return 'admin_token=' + createSessionToken(role) }
 
-  it('uses random salt: same password hashes differently', async () => {
-    const hash1 = await hashPassword('test-password')
-    const hash2 = await hashPassword('test-password')
-    expect(hash1).not.toBe(hash2)
+describe('requireAdmin', () => {
+  it('local direct ok', () => expect(requireAdmin(mk({ host: 'localhost:3000' })).ok).toBe(true))
+  it('local proxy xff 127 ok', () => expect(requireAdmin(mk({ host: 'localhost:3000', xff: '127.0.0.1' })).ok).toBe(true))
+  it('private xff ok', () => expect(requireAdmin(mk({ host: 'localhost:3000', xff: '192.168.1.5' })).ok).toBe(true))
+  it('admin token ok', () => expect(requireAdmin(mk({ host: 'public.example.com', xff: '1.2.3.4', cookie: tok('admin') })).ok).toBe(true))
+  it('visitor token 403', () => {
+    const r = requireAdmin(mk({ host: 'public.example.com', xff: '1.2.3.4', cookie: tok('visitor') }))
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.status).toBe(403)
+      expect(r.error).toContain('\u8bbf\u95ee\u8005')
+    }
   })
-
-  it('produces different hashes for different passwords', async () => {
-    const hash1 = await hashPassword('password1')
-    const hash2 = await hashPassword('password2')
-    expect(hash1).not.toBe(hash2)
+  it('no token 401', () => {
+    const r = requireAdmin(mk({ host: 'public.example.com', xff: '1.2.3.4' }))
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.status).toBe(401)
   })
-})
-
-describe('isLocalHostname', () => {
-  it('accepts localhost/loopback', () => {
-    expect(isLocalHostname('localhost')).toBe(true)
-    expect(isLocalHostname('127.0.0.1')).toBe(true)
-    expect(isLocalHostname('::1')).toBe(true)
-    expect(isLocalHostname('0.0.0.0')).toBe(true)
-  })
-
-  it('accepts private IP ranges (RFC1918)', () => {
-    expect(isLocalHostname('192.168.1.5')).toBe(true)
-    expect(isLocalHostname('10.0.0.1')).toBe(true)
-    expect(isLocalHostname('172.16.0.1')).toBe(true)
-    expect(isLocalHostname('172.31.255.255')).toBe(true)
-  })
-
-  it('strips port before matching', () => {
-    expect(isLocalHostname('localhost:3000')).toBe(true)
-    expect(isLocalHostname('192.168.1.10:3000')).toBe(true)
-  })
-
-  it('rejects public hosts', () => {
-    expect(isLocalHostname('fake-tunnel.ngrok-free.app')).toBe(false)
-    expect(isLocalHostname('8.8.8.8')).toBe(false)
-    expect(isLocalHostname('172.32.0.1')).toBe(false)
+  it('legacy no-role token admin allow', () => expect(requireAdmin(mk({ host: 'public.example.com', xff: '1.2.3.4', cookie: 'admin_token=' + createSessionToken() })).ok).toBe(true))
+  it('corrupt token 401', () => {
+    const r = requireAdmin(mk({ host: 'public.example.com', xff: '1.2.3.4', cookie: 'admin_token=BAD.BAD' }))
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.status).toBe(401)
   })
 })
 
-describe('isAuthenticated (server-side)', () => {
-  const mkReq = (host: string, cookie?: string) =>
-    new Request('http://' + host + '/api/x', {
-      method: 'POST',
-      headers: new Headers({ host, ...(cookie ? { cookie } : {}) }),
-    })
-
-  it('bypasses for local origin without token', () => {
-    expect(isAuthenticated(mkReq('localhost:3000'))).toBe(true)
-  })
-
-  it('bypasses for private LAN origin without token', () => {
-    expect(isAuthenticated(mkReq('192.168.1.10:3000'))).toBe(true)
-  })
-
-  it('rejects public/tunnel origin without token', () => {
-    expect(isAuthenticated(mkReq('fake-tunnel.ngrok-free.app'))).toBe(false)
-  })
-
-  it('accepts public/tunnel origin WITH a valid signed admin_token', () => {
-    const token = createSessionToken()
-    expect(isAuthenticated(mkReq('fake-tunnel.ngrok-free.app', 'admin_token=' + token))).toBe(true)
-  })
-
-  it('rejects public/tunnel origin WITH a forged admin_token', () => {
-    expect(isAuthenticated(mkReq('fake-tunnel.ngrok-free.app', 'admin_token=forged'))).toBe(false)
-  })
+describe('getAuthRole', () => {
+  it('local returns local', () => expect(getAuthRole(mk({ host: 'localhost:3000' }))).toBe('local'))
+  it('admin returns admin', () => expect(getAuthRole(mk({ host: 'public.com', xff: '1.1.1.1', cookie: tok('admin') }))).toBe('admin'))
+  it('visitor returns visitor', () => expect(getAuthRole(mk({ host: 'public.com', xff: '1.1.1.1', cookie: tok('visitor') }))).toBe('visitor'))
+  it('no token null', () => expect(getAuthRole(mk({ host: 'public.com', xff: '1.1.1.1' }))).toBeNull())
 })

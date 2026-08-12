@@ -8,7 +8,8 @@
 - **样式**: Tailwind CSS 4 / framer-motion 12
 - **数据库**: Prisma 7 + SQLite (better-sqlite3)
 - **图像处理**: sharp 0.35 / ffmpeg-static
-- **AI**: Agnes / Sapiens vision (agnes-2.0-flash) 云端图像理解
+- **AI**: Agnes / Sapiens vision (agnes-2.5-flash) 云端图像理解(默认关闭,编辑面板首次确认后单次触发)
+- **打包**: Electron 41 桌面端(electron-builder)/ Web 双形态
 - **鉴权**: 无状态 HMAC-SHA256 签名会话令牌 (`lib/session.ts`)
 - **测试**: Vitest 4
 
@@ -47,7 +48,7 @@ npm run dev
 | `MAX_UPLOAD_SIZE_MB` | 单文件大小上限 | `50` |
 | `NEXT_PUBLIC_APP_URL` | 站点 URL | `http://localhost:3000` |
 
-> `SESSION_SECRET` 不配置时，每次重启服务端会使所有已登录会话失效。可用 `openssl rand -hex 32` 生成。
+> 跨机器必配: .env 不入库,换机器/重部署时若忘配 SESSION_SECRET,生产每次重启会用进程内随机密钥,所有已登录会话立即失效(多 worker 部署下各 worker 密钥不一致还会导致登录后写操作 401)。部署前务必生成固定值: openssl rand -hex 32 ,写入 .env 的 SESSION_SECRET。
 
 ## 鉴权模型
 
@@ -56,7 +57,23 @@ npm run dev
 - **本机 / 内网来源**: 写操作放行，无需登录。判定基于 `Host` / `X-Forwarded-For` 头。
 - **公网 / 隧道来源**: 所有写接口要求有效的 `admin_token` 签名令牌（HMAC-SHA256 + 过期校验 + 常量时间比较），堵住分享后被直接 POST 的绕过。
 
-登录流程: `POST /api/auth/login` 校验凭据后签发 `admin_token` cookie，后续写操作由 `isAuthenticated(request)` 验签。
+### 账号角色
+
+令牌携带角色(admin / visitor),按用户名分派(见 app/api/auth/login/route.ts):
+
+| 角色 | 用户名 | 浏览 | 写操作 / 敏感只读(tunnel) |
+|------|--------|------|---------------------------|
+| 管理员 | admin | 是 | 放行 |
+| 访问者 | visitor | 是 | 403 拒绝(无编辑权) |
+
+密码脚本(只改本地 SQLite,不入库):
+
+```bash
+npx tsx scripts/set-admin-password.ts <密码>     # 设置/重置管理员密码
+npx tsx scripts/set-visitor-password.ts <密码>   # 设置/重置访问者密码
+```
+
+登录流程: POST /api/auth/login 校验凭据后签发带角色的 admin_token cookie,写操作由 requireAdmin(request) 按角色判定(admin 放行 / visitor 403 / 无 token 401)。
 
 ## 打包与部署
 
@@ -71,6 +88,24 @@ npm run start
 npm run build:low-memory
 npm run start:low-memory
 ```
+
+### Electron 桌面端
+
+桌面端内嵌启动 Next server(electron/main.js),保留全部 server 功能(Prisma、API、隧道、鉴权),非静态导出:
+
+```bash
+# 开发(并行起 next dev + electron 窗口)
+npm run electron:dev
+
+# 生产打包(先 next build 再 electron-builder)
+npm run electron:build
+```
+
+- 生产模式 spawn next start,开发模式 spawn next dev --turbopack
+- 复用 Electron 自带 node(ELECTRON_RUN_AS_NODE=1),不依赖系统 PATH
+- 照片/视频/动态片段以 extraResources 外置(不进 asar,避免 2GB+ 包体)
+- 原生模块(sharp / better-sqlite3 / ffmpeg-static / @prisma)用 asarUnpack 解包
+- 单实例锁:第二窗口聚焦已有窗口而非抢端口
 
 ## 内网穿透 (Tunnel)
 
