@@ -1,11 +1,12 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { X, Video, Image, File, Upload, Sparkles, Loader2, Download, AlertCircle, Calendar, Lock } from 'lucide-react'
+import { X, Video, Image, File, Upload, Sparkles, Loader2, Download, AlertCircle, Calendar } from 'lucide-react'
 import DropZone, { isSupportedFileType } from './DropZone'
 import { generateVideoThumbnail, isVideoFile } from '@/lib/utils/thumbnail'
 import { uploadPhoto } from '@/lib/actions/upload'
 import { friendlyAIError } from '@/lib/ai/friendly-error'
+import { confirmCloudAIFirstTime, setCloudAIEnabled } from '@/lib/ai/client'
 
 interface UploadEditPanelProps {
   file: File | null
@@ -219,9 +220,13 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
 
   const handleAIGenerateDescription = async () => {
     if (!previewUrl || isGeneratingDescription) return
+    // 单次触发:点 AI 生成才临时开 云端 AI 开关,生成完立即关回默认关(用完即关)。
+    if (!confirmCloudAIFirstTime()) return
     setIsGeneratingDescription(true)
     setAiError(null)
+    let opened = false
     try {
+      opened = await setCloudAIEnabled(true)
       const response = await fetch(previewUrl!)
       const blob = await response.blob()
       const base64: string = await new Promise((resolve, reject) => {
@@ -246,15 +251,21 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
       setAiError({ type: 'description', msg: friendlyAIError(error instanceof Error ? error.message : String(error)) })
       setTimeout(() => setAiError(null), 5000)
     } finally {
+      // 用完即关:无论生成成功失败都立即关回默认关,避免开关残留导致后续静默上传。
+      if (opened) await setCloudAIEnabled(false)
+      setAiStatus(prev => ({ ...prev, enableCloudAI: false, available: false }))
       setIsGeneratingDescription(false)
     }
   }
 
   const handleAIGenerateTags = async () => {
     if (!previewUrl || isGeneratingTags) return
+    if (!confirmCloudAIFirstTime()) return
     setIsGeneratingTags(true)
     setAiError(null)
+    let opened = false
     try {
+      opened = await setCloudAIEnabled(true)
       const response = await fetch(previewUrl!)
       const blob = await response.blob()
       const base64: string = await new Promise((resolve, reject) => {
@@ -281,6 +292,8 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
       setAiError({ type: 'tags', msg: friendlyAIError(error instanceof Error ? error.message : String(error)) })
       setTimeout(() => setAiError(null), 5000)
     } finally {
+      if (opened) await setCloudAIEnabled(false)
+      setAiStatus(prev => ({ ...prev, enableCloudAI: false, available: false }))
       setIsGeneratingTags(false)
     }
   }
@@ -341,29 +354,6 @@ const getFileTypeName = () => {
     return '图片'
   }
 
-  const handleEnableCloudAI = async () => {
-    // 隐私边界首次确认:开启后照片将上传智行云 Agnes 做视觉理解,数据按第三方政策处理。
-    const ok = window.confirm('开启后,照片将上传至智行云 Agnes 服务(agnes-2.5-flash)做视觉理解,数据按第三方隐私政策处理。是否继续?')
-    if (!ok) return
-    try {
-      const res = await fetch('/api/settings/ai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: true }),
-      })
-      const data = await res.json()
-      if (data.success) {
-        setAiStatus(prev => ({ ...prev, enableCloudAI: true, available: !prev.error ? true : prev.available }))
-      } else {
-        setAiError({ type: 'description', msg: friendlyAIError(data.error) })
-        setTimeout(() => setAiError(null), 5000)
-      }
-    } catch {
-      setAiError({ type: 'description', msg: '开启失败,请重试' })
-      setTimeout(() => setAiError(null), 5000)
-    }
-  }
-
   const getAIButton = (type: 'description' | 'tags', onClick: () => void, isLoading: boolean) => {
     if (aiStatus.loading) {
       return (
@@ -378,35 +368,40 @@ const getFileTypeName = () => {
       )
     }
     
-    if (!aiStatus.available) {
-      // 云端 AI 隐私开关默认关:未开启时给"启用"按钮让用户首次确认"照片上传智行云"。
-      if (aiStatus.enableCloudAI === false && !aiStatus.error) {
-        return (
-          <button
-            type="button"
-            onClick={handleEnableCloudAI}
-            className="flex items-center gap-1 px-2 py-1 text-xs text-amber-600 hover:bg-amber-50 rounded-md transition-colors"
-            title="点击开启云端 AI(照片将上传智行云做视觉理解)"
-          >
-            <Lock size={12} />
-            启用云端 AI
-          </button>
-        )
-      }
+    if (aiStatus.error) {
       return (
         <button
           type="button"
           disabled
           className="flex items-center gap-1 px-2 py-1 text-xs text-gray-400 rounded-md"
-          title={aiStatus.error || 'AI 功能未启用'}
+          title={aiStatus.error}
         >
           <Download size={12} />
           AI 未配置
         </button>
       )
     }
-    
-    return null
+    // key 已配置即显示"AI 生成":点击走单次触发开关(临时开 → 生成 → 立即关)。
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={isLoading}
+        className="flex items-center gap-1 px-2 py-1 text-xs text-primary hover:bg-primary/10 rounded-md transition-colors disabled:opacity-50"
+      >
+        {isLoading ? (
+          <>
+            <Loader2 size={12} className="animate-spin" />
+            生成中..
+          </>
+        ) : (
+          <>
+            <Sparkles size={12} />
+            AI {type === 'description' ? '生成' : '推荐'}
+          </>
+        )}
+      </button>
+    )
   }
 
   const canShowAI = currentFile?.type.startsWith('image/')
