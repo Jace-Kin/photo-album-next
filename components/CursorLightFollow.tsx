@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { useMediaQuery } from '@/lib/hooks'
 
 interface Spark {
   el: HTMLSpanElement
@@ -16,7 +17,7 @@ const MAX_ALIVE = 380
 // P2 优化:粒子改直接 DOM create/remove + CSS animation 驱动,不进 React state,
 // 密集移动时零 reconcile(spansRef 计数 + DOM appendChild/removeChild,无 setState)。
 export default function CursorLightFollow() {
-  const [enabled, setEnabled] = useState(false)
+  const enabled = useMediaQuery('(pointer: fine)')
   const containerRef = useRef<HTMLDivElement>(null)
   const sparksRef = useRef<Map<number, Spark>>(new Map())
   const idRef = useRef(0)
@@ -27,7 +28,6 @@ export default function CursorLightFollow() {
     const sparks = sparksRef.current  // 整 effect 生命周期 ref.current 是同一 Map 引用(绝不 reassign),复制局部供 cleanup 用,消 exhaustive-deps 误报
     if (typeof window === 'undefined') return
     if (!window.matchMedia('(pointer: fine)').matches) return
-    setEnabled(true)
 
     let alive = true
     const spawn = (x: number, y: number, intense: boolean) => {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useMemo } from 'react'
 
 interface Star {
   id: number
@@ -64,10 +64,7 @@ export default function ParticleOverlay({
   minOpacity = 0.14,
   maxOpacity = 0.62,
 }: ParticleOverlayProps) {
-  const [stars, setStars] = useState<Star[]>([])
-  useEffect(() => {
-    setStars(generateStars(count, { minSize, maxSize, minOpacity, maxOpacity }))
-  }, [count, minSize, maxSize, minOpacity, maxOpacity])
+  const stars = useMemo(() => generateStars(count, { minSize, maxSize, minOpacity, maxOpacity }), [count, minSize, maxSize, minOpacity, maxOpacity])
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none" style={{ mixBlendMode: 'screen' }}>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, forwardRef, useImperativeHandle, useRef } from 'react'
+import { useMounted } from '@/lib/hooks'
 import { createPortal } from 'react-dom'
 import { TYPING_SPEED } from '@/lib/constants'
 
@@ -31,13 +32,13 @@ const MAX_SPARKS = 110
 const TypingAnimation = forwardRef<TypingAnimationRef, TypingAnimationProps>(
   function TypingAnimation({ text, speed = TYPING_SPEED, className = '' }, ref) {
     const [displayedText, setDisplayedText] = useState('')
-    const [isComplete, setIsComplete] = useState(false)
     const [currentIndex, setCurrentIndex] = useState(0)
+    const isComplete = currentIndex >= text.length
     const containerRef = useRef<HTMLDivElement>(null)
     const cursorRef = useRef<HTMLSpanElement>(null)
     const [sparks, setSparks] = useState<CursorSpark[]>([])
     const sparkIdRef = useRef(0)
-    const [mounted, setMounted] = useState(false)
+    const mounted = useMounted()
 
     useImperativeHandle(ref, () => ({
       getTextHeight: () => {
@@ -46,10 +47,8 @@ const TypingAnimation = forwardRef<TypingAnimationRef, TypingAnimationProps>(
       },
     }))
 
-    useEffect(() => { setMounted(true) }, [])
-
     useEffect(() => {
-      if (currentIndex >= text.length) { setIsComplete(true); return }
+      if (currentIndex >= text.length) return
       const timer = setTimeout(() => {
         setDisplayedText((prev) => prev + text[currentIndex])
         setCurrentIndex((prev) => prev + 1)

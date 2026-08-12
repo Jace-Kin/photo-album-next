@@ -3,7 +3,7 @@
 import nextConfig from 'eslint-config-next'
 
 /** @type {import('eslint').Linter.Config[]} */
-export default [
+const config = [
   ...nextConfig,
   {
     ignores: [
@@ -29,3 +29,5 @@ export default [
     },
   },
 ]
+
+export default config

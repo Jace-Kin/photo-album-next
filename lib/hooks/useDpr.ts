@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useSyncExternalStore, useMemo } from 'react'
 import { useResponsive } from './useBreakpoint'
 
 export type DprLevel = '1x' | '1.5x' | '2x' | '3x'
@@ -12,10 +12,12 @@ export interface DevicePixelRatioInfo {
   isRetina: boolean
 }
 
+const SSR_DPR_INFO: DevicePixelRatioInfo = {
+  dpr: 1, dprLevel: '1x', isHighDpi: false, isRetina: false,
+}
+
 function getDprInfo(): DevicePixelRatioInfo {
-  if (typeof window === 'undefined') {
-    return { dpr: 1, dprLevel: '1x', isHighDpi: false, isRetina: false }
-  }
+  if (typeof window === 'undefined') return SSR_DPR_INFO
   const dpr = window.devicePixelRatio || 1
   let dprLevel: DprLevel
   if (dpr >= 3) dprLevel = '3x'
@@ -25,31 +27,39 @@ function getDprInfo(): DevicePixelRatioInfo {
   return { dpr, dprLevel, isHighDpi: dpr >= 1.5, isRetina: dpr >= 2 }
 }
 
+let cachedDpr = SSR_DPR_INFO
+let dprTimer: ReturnType<typeof setTimeout> | null = null
+let lastSubscribeMql: MediaQueryList | null = null
+
+function subscribeDpr(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  cachedDpr = getDprInfo()
+  const handle = () => {
+    if (dprTimer) clearTimeout(dprTimer)
+    dprTimer = setTimeout(() => {
+      cachedDpr = getDprInfo()
+      callback()
+    }, 150)
+  }
+  lastSubscribeMql = window.matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)')
+  lastSubscribeMql.addEventListener('change', handle)
+  window.addEventListener('resize', handle, { passive: true })
+  return () => {
+    if (lastSubscribeMql) lastSubscribeMql.removeEventListener('change', handle)
+    window.removeEventListener('resize', handle)
+    if (dprTimer) clearTimeout(dprTimer)
+  }
+}
+
+function getDprSnapshot(): DevicePixelRatioInfo {
+  if (cachedDpr === SSR_DPR_INFO && typeof window !== 'undefined') {
+    cachedDpr = getDprInfo()
+  }
+  return cachedDpr
+}
+
 export function useDevicePixelRatio(): DevicePixelRatioInfo {
-  const [info, setInfo] = useState<DevicePixelRatioInfo>({
-    dpr: 1, dprLevel: '1x', isHighDpi: false, isRetina: false,
-  })
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const mountedRef = useRef(false)
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const handleDprChange = () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current)
-      timeoutRef.current = setTimeout(() => setInfo(getDprInfo()), 150)
-    }
-    if (!mountedRef.current) { setInfo(getDprInfo()); mountedRef.current = true }
-    const mediaQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
-    mediaQuery.addEventListener('change', handleDprChange)
-    window.addEventListener('resize', handleDprChange, { passive: true })
-    return () => {
-      mediaQuery.removeEventListener('change', handleDprChange)
-      window.removeEventListener('resize', handleDprChange)
-      if (timeoutRef.current) clearTimeout(timeoutRef.current)
-    }
-  }, [])
-
-  return info
+  return useSyncExternalStore(subscribeDpr, getDprSnapshot, () => SSR_DPR_INFO)
 }
 
 export function useImageQuality(): number {

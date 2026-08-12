@@ -174,8 +174,10 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
       onContextMenu={(e) => { if (hasLivePhoto) e.preventDefault() }}
     >
       {!pendingCover && photo.type === 'video' ? (
-        <img
-          src={thumbSrc}
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={thumbSrc}
           alt={photo.description || photo.filename}
           className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
             !hasError ? 'opacity-100' : 'opacity-0'
@@ -188,6 +190,7 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
             setHasError(true)
           }}
         />
+        </>
       ) : !pendingCover && (
       <Image
         src={thumbSrc}
@@ -366,10 +369,14 @@ export default function PhotoGrid({
     spacing.column
   )
 
+  /* eslint-disable react-hooks/set-state-in-effect */
+  // reset-on-prop-change:photos 变化时重置 localPhotos 与 visibleCount。
+  // 功能正确(切换筛选/相册时回到首屏初始态),重构需引入 key remount 影响外部接入,本机自用保留显式同步。
   useEffect(() => {
     setLocalPhotos(photos)
     setVisibleCount(30)
   }, [photos])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     if (!loadMoreRef.current) return

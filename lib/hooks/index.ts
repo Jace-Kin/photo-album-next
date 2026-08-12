@@ -1,3 +1,4 @@
+export { useMounted } from './useMounted'
 export { useAutoPlay } from './useAutoPlay'
 export { useKeyboard } from './useKeyboard'
 export { useWelcomeTextHeight } from './useWelcomeTextHeight'

@@ -9,13 +9,9 @@ interface GalleryWelcomeBackgroundProps {
 }
 
 export default function GalleryWelcomeBackground({ items, interval = 2000 }: GalleryWelcomeBackgroundProps) {
+  const mediaItems: CarouselItem[] = items
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [mediaItems, setMediaItems] = useState<CarouselItem[]>([])
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
-
-  useEffect(() => {
-    setMediaItems(items)
-  }, [])
 
   const goToNext = useCallback(() => {
     setCurrentIndex((prev) => (prev + 1) % mediaItems.length)
@@ -49,7 +45,9 @@ export default function GalleryWelcomeBackground({ items, interval = 2000 }: Gal
           }`}
         >
           {media.type === 'image' ? (
-            <img
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
               src={media.src}
               alt={`Background ${index + 1}`}
               className="w-full h-full object-cover select-none"
@@ -58,7 +56,8 @@ export default function GalleryWelcomeBackground({ items, interval = 2000 }: Gal
               onError={(e) => {
                 e.currentTarget.style.display = 'none'
               }}
-            />
+              />
+            </>
           ) : (
             <video
               src={media.src}
