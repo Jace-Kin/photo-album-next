@@ -39,6 +39,7 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
   const [isMaximized, setIsMaximized] = useState(false)
   const [playlistOpen, setPlaylistOpen] = useState(false)
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
+  const [showFavorites, setShowFavorites] = useState(false)
   const [activeTag, setActiveTag] = useState(TAG_HOME)
   const [activePlatform, setActivePlatform] = useState<string | null>(null)
   const [isMobile, setIsMobile] = useState(false)
@@ -124,15 +125,16 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
         <Sidebar
           activeTag={activeTag}
           activePlatform={activePlatform}
-          onTag={(t) => { setActiveTag(t); setActivePlatform(null); bridge.nav.showTag(t) }}
-          onPlatform={(p) => { setActiveTag(2); setActivePlatform(p); bridge.nav.switchPlatform(p) }}
-          onSearch={() => { setActiveTag(TAG_SEARCH); setActivePlatform(null); bridge.nav.showTag(TAG_SEARCH) }}
-          onLocalMusic={() => { setActiveTag(2); setActivePlatform(null); bridge.nav.showPlaylist('lmplaylist_reserve') }}
+          onTag={(t) => { setActiveTag(t); setActivePlatform(null); setShowFavorites(false); bridge.nav.showTag(t) }}
+          onPlatform={(p) => { setActiveTag(2); setActivePlatform(p); setShowFavorites(false); bridge.nav.switchPlatform(p) }}
+          onSearch={() => { setActiveTag(TAG_SEARCH); setActivePlatform(null); setShowFavorites(false); bridge.nav.showTag(TAG_SEARCH) }}
+          onLocalMusic={() => { setActiveTag(2); setActivePlatform(null); setShowFavorites(false); bridge.nav.showPlaylist('lmplaylist_reserve') }}
           onNowPlaying={() => setNowPlayingOpen(true)}
+          onFavorites={() => { setShowFavorites(true); setActiveTag(2); setActivePlatform(null) }}
           onBack={() => bridge.nav.back()}
           onForward={() => bridge.nav.forward()}
         />
-        <ContentView bridge={bridge} />
+        <ContentView bridge={bridge} showFavorites={showFavorites} />
         <PlaylistPanel bridge={bridge} open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
         {nowPlayingOpen && <NowPlaying bridge={bridge} onClose={() => { setNowPlayingOpen(false); bridge.resetNav() }} />}
       </div>

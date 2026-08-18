@@ -1,18 +1,19 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Music2, Play, ImageOff, ChevronLeft } from 'lucide-react'
+import { Music2, Play, ImageOff, ChevronLeft, Heart, Trash2 } from 'lucide-react'
 import type { Listen1Bridge, WindowData, Listen1Song } from '@/lib/hooks/useListen1Bridge'
 import { proxyImg, PLATFORM_LABEL } from './utils'
 import { SearchBar } from './SearchBar'
 
 interface ContentViewProps {
   bridge: Listen1Bridge
+  showFavorites?: boolean
 }
 
 const EMPTY: WindowData = { songs: [], playlistTitle: '', coverImg: '', currentTag: 2, searchKeywords: '', gridResult: [] }
 
-export function ContentView({ bridge }: ContentViewProps) {
+export function ContentView({ bridge, showFavorites }: ContentViewProps) {
   const [data, setData] = useState<WindowData>(EMPTY)
   const [showSearch, setShowSearch] = useState(false)
 
@@ -37,16 +38,16 @@ export function ContentView({ bridge }: ContentViewProps) {
       {/* 顶部条:标题 + 搜索触发 */}
       <div className="flex items-center justify-between px-4 sm:px-6 h-14 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          {data.playlistTitle && (
+          {data.playlistTitle && !showFavorites && (
             <button onClick={() => bridge.nav.back()} className="grid place-items-center w-8 h-8 rounded-full text-gray-500 hover:bg-primary/10 hover:text-primary transition-colors shrink-0">
               <ChevronLeft size={16} />
             </button>
           )}
           <h2 className="text-base font-semibold text-gray-800 dark:text-gray-100 truncate">
-            {isSearchView ? '搜索结果' : data.playlistTitle || '发现音乐'}
+            {showFavorites ? '收藏歌曲' : isSearchView ? '搜索结果' : data.playlistTitle || '发现音乐'}
           </h2>
         </div>
-        {!isSearchView && (
+        {!isSearchView && !showFavorites && (
           <button
             onClick={() => { bridge.nav.showTag(3); setShowSearch(true) }}
             className="grid place-items-center w-9 h-9 rounded-full text-gray-500 hover:bg-primary/10 hover:text-primary transition-colors"
@@ -59,7 +60,9 @@ export function ContentView({ bridge }: ContentViewProps) {
 
       {/* 内容滚动区 */}
       <div className="flex-1 overflow-y-auto px-3 sm:px-5 pb-4">
-        {hasGrid ? (
+        {showFavorites ? (
+          <FavoritesView bridge={bridge} />
+        ) : hasGrid ? (
           <PlaylistGrid bridge={bridge} items={gridResult} />
         ) : data.songs.length > 0 ? (
           <SongList bridge={bridge} songs={data.songs} cover={data.coverImg} title={data.playlistTitle} />
@@ -157,6 +160,77 @@ function EmptyState() {
     <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-3">
       <Music2 size={40} className="opacity-20" />
       <span className="text-sm">从左侧选择或搜索开始</span>
+    </div>
+  )
+}
+
+// 收藏歌曲视图
+function FavoritesView({ bridge }: { bridge: Listen1Bridge }) {
+  const { favorites, isFavorite, toggleFavorite, removeFavorite, playerControl } = bridge
+
+  if (favorites.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-3">
+        <Heart size={40} className="opacity-20" />
+        <span className="text-sm">还没有收藏的歌曲</span>
+        <span className="text-xs opacity-60">在播放时点击心形按钮收藏</span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="pt-1">
+      <div className="flex items-center gap-4 mb-5 pb-4 border-b border-black/5 dark:border-white/5">
+        <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl shadow-lg bg-gradient-to-br from-pink-300 to-red-400 grid place-items-center">
+          <Heart size={40} className="text-white" />
+        </div>
+        <div className="min-w-0 pb-1">
+          <div className="text-[11px] uppercase tracking-wider text-gray-400 mb-1">歌单</div>
+          <h3 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 truncate">收藏歌曲</h3>
+          <div className="text-xs text-gray-500 mt-1">{favorites.length} 首</div>
+          <button
+            onClick={() => favorites.length > 0 && playerControl.playAll(favorites)}
+            className="mt-3 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm text-white shadow-md transition-transform hover:scale-105"
+            style={{ background: 'linear-gradient(135deg,#f5b8b7,#c25b5a)' }}
+          >
+            <Play size={14} className="fill-current" /> 播放全部
+          </button>
+        </div>
+      </div>
+      <div className="space-y-0.5">
+        {favorites.map((song, i) => {
+          const platformLabel = song.source ? PLATFORM_LABEL[song.source] : null
+          return (
+            <div key={song.id || i} className="group flex items-center gap-3 w-full px-2.5 py-2 rounded-lg hover:bg-primary/8 transition-colors">
+              <button
+                onClick={() => bridge.playerControl.addAndPlay(song)}
+                className="flex items-center gap-3 flex-1 min-w-0 text-left"
+              >
+                <span className="w-6 text-center text-xs tabular-nums text-gray-400 group-hover:hidden">{i + 1}</span>
+                <span className="hidden group-hover:grid place-items-center w-6 text-primary"><Play size={13} className="fill-current" /></span>
+                <div className="w-10 h-10 rounded overflow-hidden bg-primary/10 shrink-0">
+                  {song.img_url && <img src={proxyImg(song.img_url)} alt="" loading="lazy" className="w-full h-full object-cover" />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{song.title}</div>
+                  <div className="text-xs text-gray-400 truncate flex items-center gap-1.5">
+                    {song.artist || '—'}
+                    {platformLabel && <span className="px-1 rounded bg-primary/10 text-primary text-[9px]">{platformLabel}</span>}
+                  </div>
+                </div>
+                {song.album && <span className="hidden sm:block text-xs text-gray-400 truncate max-w-[120px]">{song.album}</span>}
+              </button>
+              <button
+                onClick={() => toggleFavorite(song)}
+                className="grid place-items-center w-8 h-8 rounded-full text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shrink-0"
+                title="取消收藏"
+              >
+                <Heart size={14} className="fill-current" />
+              </button>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

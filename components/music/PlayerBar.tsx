@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, useCallback, useEffect } from 'react'
-import { Play, Pause, SkipBack, SkipForward, Repeat, Repeat1, Shuffle, Volume2, VolumeX, ListMusic, ChevronUp } from 'lucide-react'
+import { Play, Pause, SkipBack, SkipForward, Repeat, Repeat1, Shuffle, Volume2, VolumeX, ListMusic, ChevronUp, Heart } from 'lucide-react'
 import type { Listen1Bridge, Listen1Song } from '@/lib/hooks/useListen1Bridge'
 import { proxyImg, formatTime, PLATFORM_LABEL } from './utils'
 
@@ -16,7 +16,7 @@ const LOOP_ICON = [Repeat, Shuffle, Repeat1] // 0=顺序,1=随机,2=单曲
 const LOOP_TITLE = ['顺序播放', '随机播放', '单曲循环']
 
 export function PlayerBar({ bridge, onTogglePlaylist, onOpenNowPlaying, playlistOpen }: PlayerBarProps) {
-  const { isPlaying, currentPlaying, progress, volume, loopMode, playerControl } = bridge
+  const { isPlaying, currentPlaying, progress, volume, loopMode, playerControl, isFavorite, toggleFavorite } = bridge
   const barRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState(false)
   const [hoverRatio, setHoverRatio] = useState<number | null>(null)
@@ -93,6 +93,16 @@ export function PlayerBar({ bridge, onTogglePlaylist, onOpenNowPlaying, playlist
             )}
           </div>
         </div>
+        {/* 收藏按钮 */}
+        {currentPlaying && currentPlaying.id && (
+          <button
+            onClick={() => toggleFavorite(currentPlaying)}
+            className={`grid place-items-center w-8 h-8 rounded-full transition-colors shrink-0 ${isFavorite(currentPlaying.id) ? 'text-red-400' : 'text-gray-400 hover:text-red-400'}`}
+            title={isFavorite(currentPlaying.id) ? '取消收藏' : '收藏'}
+          >
+            <Heart size={15} className={isFavorite(currentPlaying.id) ? 'fill-current' : ''} />
+          </button>
+        )}
       </button>
 
       {/* 中:播放控制 + 进度 */}

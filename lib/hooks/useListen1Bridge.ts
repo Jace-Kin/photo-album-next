@@ -81,6 +81,11 @@ export interface Listen1Bridge {
   readWindow: () => WindowData
   readLyrics: () => LyricData
   resetNav: () => void
+  // 收藏功能
+  favorites: Listen1Song[]
+  isFavorite: (id: string) => boolean
+  toggleFavorite: (song: Listen1Song) => void
+  removeFavorite: (id: string) => void
 }
 
 // 标签:2=首页推荐,3=搜索,4=设置,5=打开URL,6=平台用户歌单
@@ -129,6 +134,44 @@ export function useListen1Bridge(): Listen1Bridge {
   const [volume, setVolumeState] = useState(80)
   const [loopMode, setLoopModeState] = useState(0)
   const [playlist, setPlaylist] = useState<Listen1Song[]>([])
+  
+  // ---------- 收藏功能(持久化到 localStorage) ----------
+  const FAVORITES_KEY = 'music_player_favorites'
+  const [favorites, setFavorites] = useState<Listen1Song[]>(() => {
+    if (typeof window === 'undefined') return []
+    try {
+      const stored = localStorage.getItem(FAVORITES_KEY)
+      return stored ? JSON.parse(stored) : []
+    } catch {
+      return []
+    }
+  })
+
+  const saveFavorites = useCallback((favs: Listen1Song[]) => {
+    setFavorites(favs)
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favs))
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const isFavorite = useCallback((id: string): boolean => {
+    return favorites.some((s) => s.id === id)
+  }, [favorites])
+
+  const toggleFavorite = useCallback((song: Listen1Song) => {
+    if (!song.id) return
+    if (favorites.some((s) => s.id === song.id)) {
+      saveFavorites(favorites.filter((s) => s.id !== song.id))
+    } else {
+      saveFavorites([...favorites, { ...song, addedAt: Date.now() } as Listen1Song & { addedAt: number }])
+    }
+  }, [favorites, saveFavorites])
+
+  const removeFavorite = useCallback((id: string) => {
+    saveFavorites(favorites.filter((s) => s.id !== id))
+  }, [favorites, saveFavorites])
 
   const getWin = useCallback((): IframeWindow | null => {
     return (iframeEl.current?.contentWindow as IframeWindow | null) ?? null
@@ -532,5 +575,10 @@ export function useListen1Bridge(): Listen1Bridge {
     readWindow,
     readLyrics,
     resetNav,
+    // 收藏功能
+    favorites,
+    isFavorite,
+    toggleFavorite,
+    removeFavorite,
   }
 }
