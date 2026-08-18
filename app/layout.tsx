@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from 'next'
-import { Inter } from 'next/font/google'
+// import { Inter } from 'next/font/google'  // 暂时禁用，避免 Google Fonts 连接失败
 import './globals.css'
 import { fontVariables, ziqumiaowu } from '@/lib/fonts'
 import ThemeProvider from '@/components/ThemeProvider'
 import CursorLightFollow from '@/components/CursorLightFollow'
 
-const inter = Inter({ subsets: ['latin'] })
+// const inter = Inter({ subsets: ['latin'] })
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -78,7 +78,7 @@ export default function RootLayout({
         />
         <script dangerouslySetInnerHTML={{ __html: spacingScript }} />
       </head>
-      <body className={inter.className}>
+      <body className="">
         <ThemeProvider>
         <CursorLightFollow />
         {children}

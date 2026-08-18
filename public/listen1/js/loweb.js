@@ -1,6 +1,29 @@
 /* global async LRUCache setPrototypeOfLocalStorage getLocalStorageValue */
 /* global netease xiami qq kugou kuwo bilibili migu taihe localmusic myplaylist */
 
+// ============================================================
+// 跨域请求代理拦截器
+// 在 iframe 环境下，所有音乐平台 API 请求都会因 CORS 被阻止。
+// 通过 axios 拦截器自动将 API 请求 URL 改为通过 /api/listen1 代理转发。
+// 注意：只拦截 API 请求，不拦截 HTML 页面请求。
+// ============================================================
+(function() {
+  axios.interceptors.request.use(function (config) {
+    var url = config.url || '';
+    // 网易云音乐 API 请求(weapi/eapi/api)
+    if (url.match(/music\.163\.com\/(weapi|eapi|api)\//) || url.match(/interface3\.music\.163\.com\//)) {
+      config.url = '/api/listen1?url=' + encodeURIComponent(url);
+    }
+    // QQ 音乐 API 请求(c.y.qq.com / u.y.qq.com / i.y.qq.com)
+    if (url.match(/[a-z]\.y\.qq\.com\//)) {
+      config.url = '/api/listen1?url=' + encodeURIComponent(url);
+    }
+    return config;
+  }, function (error) {
+    return Promise.reject(error);
+  });
+})();
+
 const PROVIDERS = [
   {
     name: 'netease',

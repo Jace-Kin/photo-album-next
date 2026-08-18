@@ -1,56 +1,196 @@
 'use client'
+// react-hooks/refs:本组件把 bridge(含 attachIframe 回调)传给 iframe 的 ref 和子组件,
+// 子组件仅在 effect 内通过 bridge.readWindow/readLyrics 间接访问 iframe,不在渲染期访问 ref。
+// React Compiler 的 react-hooks/refs 规则对此模式误报,文件级降为 warn。
+/* eslint-disable react-hooks/refs */
 
-import { useState } from 'react'
-import { Music, X, Minimize2 } from 'lucide-react'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { Rnd } from 'react-rnd'
+import { Music, X, Minus, Square } from 'lucide-react'
+import { useListen1Bridge, TAG_HOME, TAG_SEARCH } from '@/lib/hooks/useListen1Bridge'
+import { Sidebar } from './Sidebar'
+import { PlayerBar } from './PlayerBar'
+import { PlaylistPanel } from './PlaylistPanel'
+import { ContentView } from './ContentView'
+import {NowPlaying } from './NowPlaying'
 
 interface MusicPlayerProps {
   onClose: () => void
 }
 
-export default function MusicPlayer({ onClose }: MusicPlayerProps) {
-  const [isMinimized, setIsMinimized] = useState(false)
+const MIN_W = 560
+const MIN_H = 460
 
+function initialGeom() {
+  if (typeof window === 'undefined') return { width: 960, height: 640, x: 0, y: 0 }
+  const width = Math.min(960, window.innerWidth - 32)
+  const height = Math.min(640, window.innerHeight - 80)
+  return {
+    width,
+    height,
+    x: Math.round((window.innerWidth - width) / 2),
+    y: Math.round((window.innerHeight - height) / 2),
+  }
+}
+
+export default function MusicPlayer({ onClose }: MusicPlayerProps) {
+  const bridge = useListen1Bridge()
+  const [isMinimized, setIsMinimized] = useState(false)
+  const [isMaximized, setIsMaximized] = useState(false)
+  const [playlistOpen, setPlaylistOpen] = useState(false)
+  const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
+  const [activeTag, setActiveTag] = useState(TAG_HOME)
+  const [activePlatform, setActivePlatform] = useState<string | null>(null)
+  const [isMobile, setIsMobile] = useState(false)
+  const [size, setSize] = useState(() => ({ width: initialGeom().width, height: initialGeom().height }))
+  const [pos, setPos] = useState(() => ({ x: initialGeom().x, y: initialGeom().y }))
+  const prevGeom = useRef<{ width: number; height: number; x: number; y: number } | null>(null)
+
+  useEffect(() => {
+    const update = () => setIsMobile(window.innerWidth < 768)
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+
+  const toggleMaximize = useCallback(() => {
+    if (isMobile) return
+    setIsMaximized((m) => {
+      const next = !m
+      if (next) prevGeom.current = { ...size, ...pos }
+      else if (prevGeom.current) {
+        setSize({ width: prevGeom.current.width, height: prevGeom.current.height })
+        setPos({ x: prevGeom.current.x, y: prevGeom.current.y })
+      }
+      return next
+    })
+  }, [isMobile, size, pos])
+
+  // 最小化为悬浮迷你条
   if (isMinimized) {
     return (
       <button
         onClick={() => setIsMinimized(false)}
-        className="fixed bottom-4 right-4 z-50 w-12 h-12 bg-primary text-white rounded-full shadow-lg flex items-center justify-center hover:bg-primary/90 transition-colors touch-manipulation"
+        className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 pl-3.5 pr-5 py-2.5 rounded-full text-white shadow-2xl shadow-primary/40 transition-all duration-300 hover:scale-105 touch-manipulation group"
+        style={{ background: 'linear-gradient(135deg, #f5b8b7 0%, #e89998 50%, #c25b5a 100%)' }}
+        title="展开播放器"
       >
-        <Music size={20} />
+        <span className="grid place-items-center w-6 h-6 rounded-full bg-white/25 transition-transform group-hover:rotate-12">
+          <Music size={14} />
+        </span>
+        <span className="text-sm font-medium tracking-wide">
+          {bridge.currentPlaying?.title ? bridge.currentPlaying.title.slice(0, 12) : '展开音乐'}
+        </span>
       </button>
     )
   }
 
-  return (
-    <div className="fixed inset-0 bg-black/50 dark:bg-black/70 flex items-center justify-center z-50 p-2 sm:p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-4xl h-[80vh] sm:h-[70vh] md:h-[65vh] lg:h-[60vh] flex flex-col shadow-2xl">
-        <div className="flex items-center justify-between p-3 sm:p-4 border-b border-gray-200 dark:border-gray-700">
-          <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100">Music Player</h3>
-          <div className="flex items-center gap-1 sm:gap-2">
-            <button
-              onClick={() => setIsMinimized(true)}
-              className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 touch-manipulation"
-              title="Minimize"
-            >
-              <Minimize2 size={16} />
-            </button>
-            <button
-              onClick={onClose}
-              className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400 touch-manipulation"
-              title="Close"
-            >
-              <X size={18} />
-            </button>
-          </div>
-        </div>
-        <div className="flex-1 p-2 sm:p-4">
-          <iframe
-            src="/listen1/listen1.html"
-            className="w-full h-full border-none"
-            title="Music Player"
-          />
-        </div>
+  // 顶栏:轻量工具条,品牌标识交给 Sidebar 的 Music 花体字
+  const titleBar = (
+    <div
+      className={`flex items-center justify-end h-9 px-3 shrink-0 ${isMobile ? '' : 'cursor-move active:cursor-grabbing'}`}
+      onDoubleClick={toggleMaximize}
+    >
+      {!bridge.ready && <span className="text-[10px] text-primary animate-pulse mr-auto pl-2">连接中…</span>}
+      <div className="flex items-center gap-1.5">
+        <button onClick={() => setIsMinimized(true)} className="grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:bg-primary/15 hover:text-primary transition-colors" title="最小化">
+          <Minus size={14} />
+        </button>
+        <button onClick={toggleMaximize} className="grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:bg-primary/15 hover:text-primary transition-colors" title={isMaximized ? '还原' : '最大化'}>
+          <Square size={11} />
+        </button>
+        <button onClick={onClose} className="grid place-items-center w-6 h-6 rounded-full text-gray-400 hover:bg-red-500 hover:text-white transition-colors" title="关闭">
+          <X size={15} />
+        </button>
       </div>
+    </div>
+  )
+
+  // 主体:UI 覆盖层 + 隐藏 iframe(无头引擎)
+  const body = (
+    <div className="relative flex-1 min-h-0 flex flex-col">
+      {/* 隐藏的 iframe:置底、不可见,作无头播放引擎。React 覆盖层接管全部视觉。 */}
+      <iframe
+        ref={bridge.attachIframe}
+        src="/listen1/listen1.html"
+        onLoad={bridge.onIframeLoad}
+        title="Listen1 Engine"
+        className="absolute inset-0 w-full h-full opacity-0 pointer-events-none -z-10"
+        aria-hidden
+      />
+
+      {/* React 全新 UI */}
+      <div className="relative z-10 flex-1 flex min-h-0">
+        <Sidebar
+          activeTag={activeTag}
+          activePlatform={activePlatform}
+          onTag={(t) => { setActiveTag(t); setActivePlatform(null); bridge.nav.showTag(t) }}
+          onPlatform={(p) => { setActiveTag(2); setActivePlatform(p); bridge.nav.switchPlatform(p) }}
+          onSearch={() => { setActiveTag(TAG_SEARCH); setActivePlatform(null); bridge.nav.showTag(TAG_SEARCH) }}
+          onLocalMusic={() => { setActiveTag(2); setActivePlatform(null); bridge.nav.showPlaylist('lmplaylist_reserve') }}
+          onNowPlaying={() => setNowPlayingOpen(true)}
+          onBack={() => bridge.nav.back()}
+          onForward={() => bridge.nav.forward()}
+        />
+        <ContentView bridge={bridge} />
+        <PlaylistPanel bridge={bridge} open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
+        {nowPlayingOpen && <NowPlaying bridge={bridge} onClose={() => { setNowPlayingOpen(false); bridge.resetNav() }} />}
+      </div>
+
+      <PlayerBar
+        bridge={bridge}
+        onTogglePlaylist={() => setPlaylistOpen((o) => !o)}
+        onOpenNowPlaying={() => setNowPlayingOpen(true)}
+        playlistOpen={playlistOpen}
+      />
+    </div>
+  )
+
+  const windowChrome = (
+    <div className="flex flex-col h-full overflow-hidden bg-white/85 dark:bg-gray-900/85 backdrop-blur-2xl rounded-2xl ring-1 ring-white/20 dark:ring-white/10 shadow-[0_24px_70px_-12px_rgba(0,0,0,0.45),0_0_0_1px_rgba(255,255,255,0.06)_inset]">
+      {titleBar}
+      {body}
+    </div>
+  )
+
+  // 移动端:接近全屏
+  if (isMobile) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} aria-hidden />
+        <div className="relative w-full h-[92vh] sm:h-[88vh] sm:max-w-2xl">{windowChrome}</div>
+      </div>
+    )
+  }
+
+  // 桌面端:可拖拽 + 可调整大小
+  const maxW = typeof window !== 'undefined' ? window.innerWidth : 1280
+  const maxH = typeof window !== 'undefined' ? window.innerHeight - 8 : 720
+  const rndSize = isMaximized ? { width: maxW, height: maxH } : size
+  const rndPos = isMaximized ? { x: 0, y: 0 } : pos
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm">
+      <Rnd
+        size={rndSize}
+        position={rndPos}
+        minWidth={MIN_W}
+        minHeight={MIN_H}
+        bounds="parent"
+        dragHandleClassName="cursor-move"
+        onDragStop={(_, d) => { if (!isMaximized) setPos({ x: d.x, y: d.y }) }}
+        onResizeStop={(_e, _dir, ref, _delta, p) => {
+          if (!isMaximized) {
+            setSize({ width: parseInt(ref.style.width), height: parseInt(ref.style.height) })
+            setPos({ x: p.x, y: p.y })
+          }
+        }}
+        enableResizing={!isMaximized}
+        disableDragging={isMaximized}
+        className={`h-full ${isMaximized ? '' : 'rounded-2xl'}`}
+      >
+        {windowChrome}
+      </Rnd>
     </div>
   )
 }

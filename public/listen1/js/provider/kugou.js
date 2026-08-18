@@ -186,6 +186,10 @@ class kugou {
         axios.get(target_url).then((response) => {
           const { data } = response;
 
+          if (!data || !data.info || !data.info.list) {
+            return fn({ tracks: [], info: { id: `kgplaylist_${list_id}`, cover_img_url: '', title: '', source_url: '' } });
+          }
+
           const info = {
             cover_img_url: data.info.list.imgurl
               ? data.info.list.imgurl.replace('{size}', '400')
@@ -199,13 +203,14 @@ class kugou {
               ),
           };
 
+          const trackList = data.list && data.list.list && data.list.list.info ? data.list.list.info : [];
           this.async_process_list(
-            data.list.list.info,
+            trackList,
             this.kg_render_playlist_result_item,
             [],
             (err, tracks) =>
               fn({
-                tracks,
+                tracks: tracks || [],
                 info,
               })
           );
@@ -427,7 +432,9 @@ class kugou {
       success: (fn) => {
         axios.get(target_url).then((response) => {
           const { data } = response;
-          // const total = data.plist.total;
+          if (!data || !data.plist || !data.plist.list || !data.plist.list.info) {
+            return fn({ result: [] });
+          }
           const result = data.plist.list.info.map((item) => ({
             cover_img_url: item.imgurl
               ? item.imgurl.replace('{size}', '400')

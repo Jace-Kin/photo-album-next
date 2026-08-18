@@ -83,20 +83,23 @@ class netease {
     }
     const url = 'https://music.163.com/weapi/toplist/detail';
     const data = this.weapi({});
+
     return {
       success: (fn) => {
-        axios.post(url, new URLSearchParams(data)).then((response) => {
-          const result = [];
-          response.data.list.forEach((item) => {
-            const playlist = {
-              cover_img_url: item.coverImgUrl,
-              id: `neplaylist_${item.id}`,
-              source_url: `https://music.163.com/#/playlist?id=${item.id}`,
-              title: item.name,
-            };
-            result.push(playlist);
+        this.ne_ensure_cookie(() => {
+          axios.post(url, new URLSearchParams(data)).then((response) => {
+            const result = [];
+            response.data.list.forEach((item) => {
+              const playlist = {
+                cover_img_url: item.coverImgUrl,
+                id: `neplaylist_${item.id}`,
+                source_url: `https://music.163.com/#/playlist?id=${item.id}`,
+                title: item.name,
+              };
+              result.push(playlist);
+            });
+            return fn({ result });
           });
-          return fn({ result });
         });
       },
     };
@@ -210,6 +213,9 @@ class netease {
               callback(null);
             }
           );
+        } else {
+          // 所有 cookie 已存在，仍然需要调用 callback 确保后续流程继续
+          callback(null);
         }
       }
     );
@@ -242,24 +248,28 @@ class netease {
       ids: `[${queryIds.join(',')}]`,
     };
     const data = this.weapi(d);
-    axios
-      .post(target_url, new URLSearchParams(data).toString())
-      .then((response) => {
-        const track_json = response.data.songs[0];
-        const track = {
-          id: `netrack_${track_json.id}`,
-          title: track_json.name,
-          artist: track_json.ar[0].name,
-          artist_id: `neartist_${track_json.ar[0].id}`,
-          album: track_json.al.name,
-          album_id: `nealbum_${track_json.al.id}`,
-          source: 'netease',
-          source_url: `https://music.163.com/#/song?id=${track_json.id}`,
-          img_url: track_json.al.picUrl,
-          // url: `netrack_${track_json.id}`,
-        };
-        return callback(null, track);
-      });
+
+    // 先确保 cookie 已设置
+    this.ne_ensure_cookie(() => {
+      axios
+        .post(target_url, new URLSearchParams(data).toString())
+        .then((response) => {
+          const track_json = response.data.songs[0];
+          const track = {
+            id: `netrack_${track_json.id}`,
+            title: track_json.name,
+            artist: track_json.ar[0].name,
+            artist_id: `neartist_${track_json.ar[0].id}`,
+            album: track_json.al.name,
+            album_id: `nealbum_${track_json.al.id}`,
+            source: 'netease',
+            source_url: `https://music.163.com/#/song?id=${track_json.id}`,
+            img_url: track_json.al.picUrl,
+            // url: `netrack_${track_json.id}`,
+          };
+          return callback(null, track);
+        });
+    });
   }
 
   static ng_parse_playlist_tracks(playlist_tracks, callback) {
@@ -270,21 +280,25 @@ class netease {
       ids: `[${track_ids.join(',')}]`,
     };
     const data = this.weapi(d);
-    axios.post(target_url, new URLSearchParams(data)).then((response) => {
-      const tracks = response.data.songs.map((track_json) => ({
-        id: `netrack_${track_json.id}`,
-        title: track_json.name,
-        artist: track_json.ar[0].name,
-        artist_id: `neartist_${track_json.ar[0].id}`,
-        album: track_json.al.name,
-        album_id: `nealbum_${track_json.al.id}`,
-        source: 'netease',
-        source_url: `https://music.163.com/#/song?id=${track_json.id}`,
-        img_url: track_json.al.picUrl,
-        // url: `netrack_${track_json.id}`,
-      }));
 
-      return callback(null, tracks);
+    // 先确保 cookie 已设置
+    this.ne_ensure_cookie(() => {
+      axios.post(target_url, new URLSearchParams(data)).then((response) => {
+        const tracks = response.data.songs.map((track_json) => ({
+          id: `netrack_${track_json.id}`,
+          title: track_json.name,
+          artist: track_json.ar[0].name,
+          artist_id: `neartist_${track_json.ar[0].id}`,
+          album: track_json.al.name,
+          album_id: `nealbum_${track_json.al.id}`,
+          source: 'netease',
+          source_url: `https://music.163.com/#/song?id=${track_json.id}`,
+          img_url: track_json.al.picUrl,
+          // url: `netrack_${track_json.id}`,
+        }));
+
+        return callback(null, tracks);
+      });
     });
   }
 
@@ -360,38 +374,41 @@ class netease {
 
     song_id = song_id.slice('netrack_'.length);
 
-    const d = {
-      ids: `[${song_id}]`,
-      br: 999000,
-    };
-    const data = this.eapi(eapiUrl, d);
-    const expire =
-      (new Date().getTime() + 1e3 * 60 * 60 * 24 * 365 * 100) / 1000;
+    // 先确保必要的 cookie 已设置
+    this.ne_ensure_cookie(() => {
+      const d = {
+        ids: `[${song_id}]`,
+        br: 999000,
+      };
+      const data = this.eapi(eapiUrl, d);
+      const expire =
+        (new Date().getTime() + 1e3 * 60 * 60 * 24 * 365 * 100) / 1000;
 
-    cookieSet(
-      {
-        url: 'https://interface3.music.163.com',
-        name: 'os',
-        value: 'pc',
-        expirationDate: expire,
-      },
-      (cookie) => {
-        axios.post(target_url, new URLSearchParams(data)).then((response) => {
-          const { data: res_data } = response;
-          const { url, br } = res_data.data[0];
-          if (url != null) {
-            sound.url = url;
-            const bitrate = `${(br / 1000).toFixed(0)}kbps`;
-            sound.bitrate = bitrate;
-            sound.platform = 'netease';
+      cookieSet(
+        {
+          url: 'https://interface3.music.163.com',
+          name: 'os',
+          value: 'pc',
+          expirationDate: expire,
+        },
+        (cookie) => {
+          axios.post(target_url, new URLSearchParams(data)).then((response) => {
+            const { data: res_data } = response;
+            const { url, br } = res_data.data[0];
+            if (url != null) {
+              sound.url = url;
+              const bitrate = `${(br / 1000).toFixed(0)}kbps`;
+              sound.bitrate = bitrate;
+              sound.platform = 'netease';
 
-            success(sound);
-          } else {
-            failure(sound);
-          }
-        });
-      }
-    );
+              success(sound);
+            } else {
+              failure(sound);
+            }
+          });
+        }
+      );
+    });
   }
 
   static is_playable(song) {
@@ -557,23 +574,26 @@ class netease {
       csrf_token: csrf,
     };
     const data = this.weapi(d);
+
     return {
       success: (fn) => {
-        axios.post(target_url, new URLSearchParams(data)).then((response) => {
-          const { data: res_data } = response;
-          let lrc = '';
-          let tlrc = '';
-          if (res_data.lrc != null) {
-            lrc = res_data.lrc.lyric;
-          }
-          if (res_data.tlyric != null && res_data.tlyric.lyric != null) {
-            // eslint-disable-next-line no-control-regex
-            tlrc = res_data.tlyric.lyric.replace(/(|\\)/g, '');
-            tlrc = tlrc.replace(/[\u2005]+/g, ' ');
-          }
-          return fn({
-            lyric: lrc,
-            tlyric: tlrc,
+        this.ne_ensure_cookie(() => {
+          axios.post(target_url, new URLSearchParams(data)).then((response) => {
+            const { data: res_data } = response;
+            let lrc = '';
+            let tlrc = '';
+            if (res_data.lrc != null) {
+              lrc = res_data.lrc.lyric;
+            }
+            if (res_data.tlyric != null && res_data.tlyric.lyric != null) {
+              // eslint-disable-next-line no-control-regex
+              tlrc = res_data.tlyric.lyric.replace(/(|\\)/g, '');
+              tlrc = tlrc.replace(/[\u2005]+/g, ' ');
+            }
+            return fn({
+              lyric: lrc,
+              tlyric: tlrc,
+            });
           });
         });
       },
@@ -918,28 +938,31 @@ class netease {
     const url = `https://music.163.com/api/nuser/account/get`;
 
     const encrypt_req_data = this.weapi({});
+
     return {
       success: (fn) => {
-        axios.post(url, new URLSearchParams(encrypt_req_data)).then((res) => {
-          let result = { is_login: false };
-          let status = 'fail';
-          if (res.data.account !== null) {
-            status = 'success';
-            const { data } = res;
-            result = {
-              is_login: true,
-              user_id: data.account.id,
-              user_name: data.account.userName,
-              nickname: data.profile.nickname,
-              avatar: data.profile.avatarUrl,
-              platform: 'netease',
-              data,
-            };
-          }
+        this.ne_ensure_cookie(() => {
+          axios.post(url, new URLSearchParams(encrypt_req_data)).then((res) => {
+            let result = { is_login: false };
+            let status = 'fail';
+            if (res.data.account !== null) {
+              status = 'success';
+              const { data } = res;
+              result = {
+                is_login: true,
+                user_id: data.account.id,
+                user_name: data.account.userName,
+                nickname: data.profile.nickname,
+                avatar: data.profile.avatarUrl,
+                platform: 'netease',
+                data,
+              };
+            }
 
-          return fn({
-            status,
-            data: result,
+            return fn({
+              status,
+              data: result,
+            });
           });
         });
       },

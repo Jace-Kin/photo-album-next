@@ -75,7 +75,9 @@ const main = () => {
           const url = config.url;
           const isExternalApi = url.startsWith('https://') || url.startsWith('http://');
           const isLocalUrl = url.startsWith('/api/') || url.startsWith(window.location.origin);
-          if (isExternalApi && !isLocalUrl) {
+          // 只代理已知音乐平台的 API 请求，避免将 github.com 等非音乐请求也路由到代理
+          const isMusicPlatform = /music\.163\.com|interface3\.music\.163\.com|y\.qq\.com|gtimg\.cn|qpic\.cn|kugou\.com|kuwo\.cn|bilibili\.com|migu\.cn|taihe\.com|dmhmusic\.com|xiami\.com/.test(url);
+          if (isExternalApi && !isLocalUrl && isMusicPlatform) {
             const proxyUrl = `/api/listen1?url=${encodeURIComponent(url)}`;
             config.url = proxyUrl;
             config.withCredentials = false;

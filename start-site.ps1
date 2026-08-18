@@ -286,7 +286,10 @@ $server = Start-Process -FilePath 'cmd.exe' -ArgumentList $argList -WorkingDirec
 W-Ok ('服务器进程 PID=' + $server.Id + '  日志: ' + $logOut)
 
 # ---------------- 7. 等待就绪 ----------------
-$readyTimeout = if ($resolvedMode -eq 'prod' -and -not $needBuild) { 60 } else { 180 }
+# 慢盘(USB/网络盘)下 Next.js 虽 ~16s 报 Ready,但首次 GET /home 要从磁盘加载 chunk、
+# 初始化 SQLite、跑 middleware,实际响应可能远超 60s。故:窗口拉长 + 单次探测超时拉长 +
+# 日志旁证(Next.js 自报 Ready 即不误杀,再延长确认探测一次)。
+$readyTimeout = if ($resolvedMode -eq 'prod' -and -not $needBuild) { 120 } else { 180 }
 $deadline = (Get-Date).AddSeconds($readyTimeout)
 W-Info '等待服务就绪...'
 $ready = $false
@@ -294,13 +297,31 @@ $probe = [Diagnostics.Stopwatch]::StartNew()
 while ((Get-Date) -lt $deadline) {
   if ($server.HasExited) { W-Err '服务器进程意外退出'; break }
   try {
-    $r = Invoke-WebRequest ('http://127.0.0.1:' + $port + '/home') -UseBasicParsing -TimeoutSec 2
+    $r = Invoke-WebRequest ('http://127.0.0.1:' + $port + '/home') -UseBasicParsing -TimeoutSec 10
     if ($r) { $ready = $true; break }
   } catch { Start-Sleep -Milliseconds 700 }
-  # 进度提示：每 15s 告知用户仍在等待编译(dev 首次较慢,网络盘更慢),避免被误以为卡死。
+  # 进度提示：每 15s 告知用户仍在等待(dev/prod 首次均可能较慢,网络盘更慢),避免被误以为卡死。
   if (($probe.Elapsed.TotalSeconds -ge 15) -and (([int]$probe.Elapsed.TotalSeconds) % 15 -eq 0)) {
-    W-Info ('  仍在等待 dev server 编译... 已用 ' + [int]$probe.Elapsed.TotalSeconds + 's(网络盘较慢属正常)')
+    W-Info ('  仍在等待 ' + $resolvedMode + ' server 就绪... 已用 ' + [int]$probe.Elapsed.TotalSeconds + 's(慢盘较慢属正常)')
     Start-Sleep -Milliseconds 1500
+  }
+}
+if (-not $ready -and -not $server.HasExited) {
+  # 日志旁证:Next.js 已在日志打印 "Ready in" / "Local:" 说明监听已起,只是 HTTP 探测
+  # 因慢盘首次请求超时未拿到响应。此时不杀进程,做一次最长确认探测(30s 单次)。
+  $logTail = Get-Content $logOut -Tail 50 -ErrorAction SilentlyContinue
+  $nextReady = $false
+  if ($logTail) {
+    foreach ($l in $logTail) {
+      if ($l -match 'Ready in|Local:\s+http://localhost') { $nextReady = $true; break }
+    }
+  }
+  if ($nextReady) {
+    W-Warn ('HTTP 探测超时但日志显示 Next.js 已 Ready,延长确认探测(30s)...')
+    try {
+      $r = Invoke-WebRequest ('http://127.0.0.1:' + $port + '/home') -UseBasicParsing -TimeoutSec 30
+      if ($r) { $ready = $true; W-Ok '确认探测成功,服务可用' }
+    } catch { W-Err ('确认探测仍失败: ' + ($_.Exception.Message -replace "`n",' ')) }
   }
 }
 if (-not $ready) {
