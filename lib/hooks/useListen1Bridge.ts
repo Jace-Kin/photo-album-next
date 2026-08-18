@@ -10,7 +10,7 @@
 // 状态:订阅 win.addPlayerListener('front', cb) 的 FRAME_UPDATE/LOAD/PLAYLIST/PLAY_STATE
 //   事件流,转成 React state,免轮询。
 // 主题:依赖 listen1.html 既有 500ms 轮询把父窗口 .dark 同步到 iframe,React 侧不参与。
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export interface Listen1Song {
   id: string
@@ -127,6 +127,7 @@ export function useListen1Bridge(): Listen1Bridge {
   // 用 useRef 持有 iframe:DOM 挂载时 React 同步设 ref.current(先于 onLoad 事件),
   // 避免 onLoad 触发时 useState 的 state 更新尚未提交导致 getDoc/getWin 返回 null。
   const iframeEl = useRef<HTMLIFrameElement | null>(null)
+  const localMusicTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const [ready, setReady] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentPlaying, setCurrentPlaying] = useState<Listen1Song | null>(null)
@@ -218,6 +219,77 @@ export function useListen1Bridge(): Listen1Bridge {
   }, [])
 
   const getDoc = useCallback(() => iframeEl.current?.contentDocument ?? null, [])
+
+  // ---------- 本地音乐数据(持久化到 iframe localStorage + 服务端文件) ----------
+  const LOCAL_MUSIC_KEY = 'lmplaylist_reserve'
+
+  // 读取 iframe localStorage 中的本地音乐数据
+  const readLocalMusicFromIframe = useCallback((): unknown | null => {
+    try {
+      const doc = getDoc()
+      if (!doc) return null
+      const win = doc.defaultView
+      if (!win) return null
+      const raw = win.localStorage.getItem(LOCAL_MUSIC_KEY)
+      if (!raw) return null
+      return JSON.parse(raw)
+    } catch {
+      return null
+    }
+  }, [getDoc])
+
+  // 写入本地音乐数据到 iframe localStorage
+  const writeLocalMusicToIframe = useCallback((data: unknown): void => {
+    try {
+      const doc = getDoc()
+      if (!doc) return
+      const win = doc.defaultView
+      if (!win) return
+      win.localStorage.setItem(LOCAL_MUSIC_KEY, JSON.stringify(data))
+    } catch {
+      // ignore
+    }
+  }, [getDoc])
+
+  // 同步本地音乐数据到服务端(定期调用)
+  const syncLocalMusicToServer = useCallback(async () => {
+    try {
+      const data = readLocalMusicFromIframe()
+      if (data == null) return
+      // 仅同步有实质数据的本地音乐，避免把空默认值覆盖服务端
+      const objData = data as { tracks?: unknown[] }
+      const hasTracks = Array.isArray(objData?.tracks) && objData.tracks.length > 0
+      if (!hasTracks) return
+      await fetch('/api/music-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: LOCAL_MUSIC_KEY, value: data }),
+      })
+    } catch {
+      // ignore
+    }
+  }, [readLocalMusicFromIframe])
+
+  // 启动时从服务端恢复本地音乐数据
+  const loadLocalMusicFromServer = useCallback(async () => {
+    try {
+      const res = await fetch('/api/music-data')
+      if (!res.ok) return
+      const data = await res.json()
+      const serverData = data[LOCAL_MUSIC_KEY] as { tracks?: unknown[] } | null
+      if (!serverData || !Array.isArray(serverData.tracks) || serverData.tracks.length === 0) return
+      // 如果 iframe 本地没有数据，从服务端恢复
+      const localData = readLocalMusicFromIframe()
+      const localHasTracks = localData != null && Array.isArray((localData as { tracks?: unknown[] })?.tracks) 
+        ? (localData as { tracks: unknown[] }).tracks.length > 0 
+        : false
+      if (!localHasTracks) {
+        writeLocalMusicToIframe(serverData)
+      }
+    } catch {
+      // ignore
+    }
+  }, [readLocalMusicFromIframe, writeLocalMusicToIframe])
 
   const getPlayer = useCallback((): L1Player | undefined => getWin()?.l1Player, [getWin])
 
@@ -562,12 +634,19 @@ export function useListen1Bridge(): Listen1Bridge {
         setReady(true)
         // 从服务端加载收藏数据(确保跨端口重启后数据不丢失)
         loadFavoritesFromServer()
+        // 从服务端恢复本地音乐数据 + 定期同步
+        loadLocalMusicFromServer()
+        const localMusicTimer = setInterval(() => {
+          syncLocalMusicToServer()
+        }, 3000) // 每 3 秒同步一次本地音乐数据到服务端
+        // 组件卸载时清理定时器(用 ref 保存引用,避免闭包问题)
+        localMusicTimerRef.current = localMusicTimer
         return
       }
       if (tries < maxTries) setTimeout(tryInit, 200)
     }
     tryInit()
-  }, [getDoc, getWin])
+  }, [getDoc, getWin, loadFavoritesFromServer, loadLocalMusicFromServer, syncLocalMusicToServer])
 
   // ref 回调:DOM 挂载时同步设 ref.current(先于 onLoad 事件),供内部 getWin/getDoc 使用。
   const attachIframe = useCallback((el: HTMLIFrameElement | null) => {
@@ -600,6 +679,16 @@ export function useListen1Bridge(): Listen1Bridge {
       // ignore
     }
   }, [getDoc, getAngular])
+
+  // 组件卸载时清理本地音乐同步定时器
+  useEffect(() => {
+    return () => {
+      if (localMusicTimerRef.current) {
+        clearInterval(localMusicTimerRef.current)
+        localMusicTimerRef.current = null
+      }
+    }
+  }, [])
 
   return {
     ready,
