@@ -17,6 +17,7 @@ export function ContentView({ bridge, showFavorites }: ContentViewProps) {
   const [data, setData] = useState<WindowData>(EMPTY)
   const [showSearch, setShowSearch] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const [viewKey, setViewKey] = useState(0) // 强制重新渲染的 key
 
   // 轮询读取 Listen1 scope 的当前窗口数据(600ms)。
   // Angular 数据变化后下次采样即反映。第一版用轮询,后续可改 $rootScope.$on 事件。
@@ -30,7 +31,6 @@ export function ContentView({ bridge, showFavorites }: ContentViewProps) {
   const prevSongsLength = useRef(0)
   useEffect(() => {
     if (data.songs.length > 0 && prevSongsLength.current === 0) {
-      // 刚切换到歌单详情，重置滚动位置
       if (scrollRef.current) {
         scrollRef.current.scrollTop = 0
       }
@@ -38,13 +38,18 @@ export function ContentView({ bridge, showFavorites }: ContentViewProps) {
     prevSongsLength.current = data.songs.length
   }, [data.songs])
 
-  // 轮询读取 Listen1 scope 的当前窗口数据(600ms)。
-  // Angular 数据变化后下次采样即反映。第一版用轮询,后续可改 $rootScope.$on 事件。
+  // 监听 back 事件，强制重新读取数据
   useEffect(() => {
-    const sample = () => setData(bridge.readWindow())
-    const id = setInterval(sample, 600)
+    const checkBack = () => {
+      const d = bridge.readWindow()
+      // 如果 Angular scope 已被重置(playlistTitle 为空)，强制更新视图
+      if (!d.playlistTitle && data.playlistTitle) {
+        setData(d)
+      }
+    }
+    const id = setInterval(checkBack, 200) // 更高频率检查返回状态
     return () => clearInterval(id)
-  }, [bridge])
+  }, [bridge, data.playlistTitle])
 
   const gridResult = data.gridResult
   const isSearchView = data.currentTag === 3
