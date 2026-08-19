@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Music2, Play, ImageOff, ChevronLeft, Heart, Trash2 } from 'lucide-react'
 import type { Listen1Bridge, WindowData, Listen1Song } from '@/lib/hooks/useListen1Bridge'
 import { proxyImg, PLATFORM_LABEL } from './utils'
@@ -16,6 +16,27 @@ const EMPTY: WindowData = { songs: [], playlistTitle: '', coverImg: '', currentT
 export function ContentView({ bridge, showFavorites }: ContentViewProps) {
   const [data, setData] = useState<WindowData>(EMPTY)
   const [showSearch, setShowSearch] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  // 轮询读取 Listen1 scope 的当前窗口数据(600ms)。
+  // Angular 数据变化后下次采样即反映。第一版用轮询,后续可改 $rootScope.$on 事件。
+  useEffect(() => {
+    const sample = () => setData(bridge.readWindow())
+    const id = setInterval(sample, 600)
+    return () => clearInterval(id)
+  }, [bridge])
+
+  // 从歌单网格切换到歌单详情时，滚动到顶部
+  const prevSongsLength = useRef(0)
+  useEffect(() => {
+    if (data.songs.length > 0 && prevSongsLength.current === 0) {
+      // 刚切换到歌单详情，重置滚动位置
+      if (scrollRef.current) {
+        scrollRef.current.scrollTop = 0
+      }
+    }
+    prevSongsLength.current = data.songs.length
+  }, [data.songs])
 
   // 轮询读取 Listen1 scope 的当前窗口数据(600ms)。
   // Angular 数据变化后下次采样即反映。第一版用轮询,后续可改 $rootScope.$on 事件。
@@ -59,7 +80,7 @@ export function ContentView({ bridge, showFavorites }: ContentViewProps) {
       </div>
 
       {/* 内容滚动区 */}
-      <div className="flex-1 overflow-y-auto px-3 sm:px-5 pb-4">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 sm:px-5 pb-4">
         {showFavorites ? (
           <FavoritesView bridge={bridge} />
         ) : hasGrid ? (
