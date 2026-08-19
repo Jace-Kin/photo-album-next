@@ -357,18 +357,22 @@ export function useListen1Bridge(): Listen1Bridge {
   // ---------- 导航 ----------
   const nav: BridgeNav = {
     showPlaylist: (listId: string) => {
-      // 直接操作 $scope，不依赖 $apply/$evalAsync
-      const doc = getDoc()
-      const angular = getAngular()
-      if (!doc || !angular) return
+      // 先用 withScope 尝试触发 Angular 脏检查
+      withScope('NavigationController', (scope) => {
+        const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
+        fn?.call(scope, listId)
+      })
+      // 同时直接操作 $scope 确保调用执行
       try {
+        const doc = getDoc()
+        const angular = getAngular()
+        if (!doc || !angular) return
         const el = doc.querySelector('[ng-controller="NavigationController"]')
         if (!el) return
         const scope = angular.element(el).scope() as Record<string, unknown>
         if (!scope) return
         const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
         if (fn) fn.call(scope, listId)
-        // 尝试触发 Angular 脏检查
         try {
           ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
         } catch {
