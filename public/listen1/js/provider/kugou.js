@@ -181,29 +181,26 @@ class kugou {
     return {
       success: (fn) => {
         const list_id = getParameterByName('list_id', url).split('_').pop();
-        const target_url = `https://m.kugou.com/plist/list/${list_id}?json=true`;
+        // 旧的 m.kugou.com/plist/list API 已废弃，改用 mobilecdnbj.kugou.com/api/v3/special/song
+        const target_url = `http://mobilecdnbj.kugou.com/api/v3/special/song?specialid=${list_id}`;
 
         axios.get(target_url).then((response) => {
           const { data } = response;
 
-          if (!data || !data.info || !data.info.list) {
+          if (!data || !data.data || !data.data.info || !Array.isArray(data.data.info)) {
             return fn({ tracks: [], info: { id: `kgplaylist_${list_id}`, cover_img_url: '', title: '', source_url: '' } });
           }
 
+          // 从 plist/index 响应中获取歌单信息（封面、标题等）
+          // 这里先用默认值，后续可以从 plist/index 缓存中获取
           const info = {
-            cover_img_url: data.info.list.imgurl
-              ? data.info.list.imgurl.replace('{size}', '400')
-              : '',
-            title: data.info.list.specialname,
-            id: `kgplaylist_${data.info.list.specialid}`,
-            source_url:
-              'https://www.kugou.com/yy/special/single/{size}.html'.replace(
-                '{size}',
-                data.info.list.specialid
-              ),
+            cover_img_url: '',
+            title: '',
+            id: `kgplaylist_${list_id}`,
+            source_url: `https://www.kugou.com/yy/special/single/${list_id}.html`,
           };
 
-          const trackList = data.list && data.list.list && data.list.list.info ? data.list.list.info : [];
+          const trackList = data.data.info;
           this.async_process_list(
             trackList,
             this.kg_render_playlist_result_item,
