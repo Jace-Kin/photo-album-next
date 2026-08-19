@@ -309,6 +309,9 @@ class kuwo {
     }
     // axios.get(tracks_url).then((response) => {
     this.kw_cookie_get(tracks_url, (response) => {
+      if (!response || !response.data || !response.data.data || !response.data.data.musicList) {
+        return callback(null, []);
+      }
       const tracks = response.data.data.musicList.map((item) =>
         this.kw_convert_song2(item)
       );
@@ -640,8 +643,8 @@ class kuwo {
       success: (fn) => {
         axios.get(target_url).then((response) => {
           const { data } = response.data;
-          if (!data) {
-            return fn([]);
+          if (!data || !data.data) {
+            return fn({ result: [] });
           }
           const result = data.data.map((item) => ({
             cover_img_url: item.img,
@@ -670,11 +673,15 @@ class kuwo {
         axios.get(target_url).then((response) => {
           const { data } = response;
 
+          if (!data || !data.id) {
+            return fn({ tracks: [], info: { id: 'kwplaylist_' + list_id, cover_img_url: '', title: '', source_url: '' } });
+          }
+
           const info = {
-            cover_img_url: data.pic.replace('_150.jpg', '_400.jpg'),
-            title: data.title,
-            id: `kwplaylist_${data.id}`,
-            source_url: `https://www.kuwo.cn/playlist_detail/${data.id}`,
+            cover_img_url: data.pic ? data.pic.replace('_150.jpg', '_400.jpg') : '',
+            title: data.title || '',
+            id: 'kwplaylist_' + data.id,
+            source_url: 'https://www.kuwo.cn/playlist_detail/' + data.id,
           };
           const { total } = data;
           const page = Math.ceil(total / 100);
@@ -684,7 +691,7 @@ class kuwo {
             (item, callback) => this.kw_render_tracks(url, item, callback),
             (err, tracks) => {
               fn({
-                tracks,
+                tracks: tracks || [],
                 info,
               });
             }
