@@ -90,7 +90,7 @@ export function ContentView({ bridge, showFavorites }: ContentViewProps) {
           <FavoritesView bridge={bridge} />
         ) : hasGrid ? (
           <PlaylistGrid bridge={bridge} items={gridResult} />
-        ) : data.songs.length > 0 ? (
+        ) : data.songs.length > 0 || data.playlistTitle ? (
           <SongList bridge={bridge} songs={data.songs} cover={data.coverImg} title={data.playlistTitle} />
         ) : (
           <EmptyState />
