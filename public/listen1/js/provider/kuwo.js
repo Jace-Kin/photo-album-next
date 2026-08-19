@@ -672,15 +672,17 @@ class kuwo {
     return {
       success: (fn) => {
         let fnCalled = false;
+        // 先创建一个默认 info，后续从 API 响应中更新
+        const defaultInfo = { id: 'kwplaylist_' + list_id, cover_img_url: '', title: '', source_url: '' };
+        let latestInfo = defaultInfo;
         const callFn = (tracks, info) => {
           if (!fnCalled) {
             fnCalled = true;
             fn({ tracks, info });
           }
         };
-        // 3秒超时，防止请求失败导致回调永远不执行
-        const defaultInfo = { id: 'kwplaylist_' + list_id, cover_img_url: '', title: '', source_url: '' };
-        setTimeout(() => callFn([], defaultInfo), 3000);
+        // 3秒超时：用最新的 info（可能已被 API 响应更新）
+        setTimeout(() => callFn([], latestInfo), 3000);
 
         axios.get(target_url).then((response) => {
           const { data } = response;
@@ -695,6 +697,8 @@ class kuwo {
             id: 'kwplaylist_' + data.id,
             source_url: 'https://www.kuwo.cn/playlist_detail/' + data.id,
           };
+          // 更新 latestInfo，超时回调会使用这个正确的 info
+          latestInfo = info;
           const { total } = data;
           const page = Math.ceil(total / 100);
           const page_array = Array.from({ length: page }, (v, k) => k + 1);
