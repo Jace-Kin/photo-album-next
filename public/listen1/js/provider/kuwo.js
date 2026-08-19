@@ -686,16 +686,24 @@ class kuwo {
           const { total } = data;
           const page = Math.ceil(total / 100);
           const page_array = Array.from({ length: page }, (v, k) => k + 1);
+          let tracksLoaded = false;
           async.concat(
             page_array,
             (item, callback) => this.kw_render_tracks(url, item, callback),
             (err, tracks) => {
+              tracksLoaded = true;
               fn({
                 tracks: tracks || [],
                 info,
               });
             }
           );
+          // 3秒超时，防止 kw_cookie_get 获取 token 失败导致回调永远不执行
+          setTimeout(() => {
+            if (!tracksLoaded) {
+              fn({ tracks: [], info });
+            }
+          }, 3000);
           /*
           async_process_list(data.musiclist, kw_render_playlist_result_item, [],
             (err, tracks) => fn({
