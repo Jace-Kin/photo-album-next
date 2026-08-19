@@ -400,7 +400,8 @@ export function useListen1Bridge(): Listen1Bridge {
         if (!el) return
         const scope = angular.element(el).scope() as Record<string, unknown>
         if (!scope) return
-        // 重置所有导航状态，相当于 popWindow 后回到首页
+        // 重置所有导航状态，回到首页
+        scope.current_tag = 2
         scope.is_window_hidden = 1
         scope.songs = []
         scope.playlist_title = ''
