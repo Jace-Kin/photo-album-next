@@ -296,7 +296,7 @@ export function useListen1Bridge(): Listen1Bridge {
 
   const getAngular = useCallback((): AngularLike | null => getWin()?.angular ?? null, [getWin])
 
-  // 安全调 scope 方法:取 ng-controller 元素 scope + $evalAsync(更安全,不会因脏检查冲突报错)
+  // 安全调 scope 方法:取 ng-controller 元素 scope，先尝试 $apply，失败则 $evalAsync
   const withScope = useCallback(
     <T,>(controllerAttr: string, fn: (scope: Record<string, unknown>) => T): T | undefined => {
       const doc = getDoc()
@@ -308,11 +308,16 @@ export function useListen1Bridge(): Listen1Bridge {
         const scope = angular.element(el).scope()
         if (!scope) return undefined
         let result: T | undefined
-        // 使用 $evalAsync 代替 $apply，避免 Angular 脏检查周期冲突($apply already in progress 错误)
-        // $evalAsync 会在当前 $digest 循环结束后执行 fn，不会抛出错误
-        ;(scope as unknown as { $evalAsync: (fn: () => void) => void }).$evalAsync(() => {
-          result = fn(scope as Record<string, unknown>)
-        })
+        try {
+          ;(scope as unknown as { $apply: (fn: () => void) => void }).$apply(() => {
+            result = fn(scope as Record<string, unknown>)
+          })
+        } catch {
+          // $apply 失败时用 $evalAsync 兜底
+          ;(scope as unknown as { $evalAsync: (fn: () => void) => void }).$evalAsync(() => {
+            result = fn(scope as Record<string, unknown>)
+          })
+        }
         return result
       } catch {
         return undefined
@@ -352,25 +357,10 @@ export function useListen1Bridge(): Listen1Bridge {
   // ---------- 导航 ----------
   const nav: BridgeNav = {
     showPlaylist: (listId: string) => {
-      // 直接操作 $scope 调用 showPlaylist，避免 $evalAsync 可能在脏检查中断后失效
-      const doc = getDoc()
-      const angular = getAngular()
-      if (!doc || !angular) return
-      try {
-        const el = doc.querySelector('[ng-controller="NavigationController"]')
-        if (!el) return
-        const scope = angular.element(el).scope() as Record<string, unknown>
-        if (!scope) return
+      withScope('NavigationController', (scope) => {
         const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
-        if (fn) fn.call(scope, listId)
-        try {
-          ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
-        } catch {
-          // ignore
-        }
-      } catch {
-        // ignore
-      }
+        fn?.call(scope, listId)
+      })
     },
     showTag: (tag: number, params?: unknown) => {
       withScope('NavigationController', (scope) => {
