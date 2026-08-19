@@ -671,46 +671,40 @@ class kuwo {
     // https://www.kuwo.cn/api/www/playlist/playListInfo?pid=3134372426&pn=1&rn=30
     return {
       success: (fn) => {
-        let fnCalled = false;
-        // 先创建一个默认 info，后续从 API 响应中更新
-        const defaultInfo = { id: 'kwplaylist_' + list_id, cover_img_url: '', title: '', source_url: '' };
-        let latestInfo = defaultInfo;
-        const callFn = (tracks, info) => {
-          if (!fnCalled) {
-            fnCalled = true;
-            fn({ tracks, info });
-          }
-        };
-        // 3秒超时：用最新的 info（可能已被 API 响应更新）
-        setTimeout(() => callFn([], latestInfo), 3000);
+        var fnCalled = false;
+        var latestInfo = { id: 'kwplaylist_' + list_id, cover_img_url: '', title: '', source_url: '' };
+        function doCall(tracks, info) {
+          if (!fnCalled) { fnCalled = true; fn({ tracks: tracks || [], info: info }); }
+        }
+        // 1秒超时，用最新的 info（可能已被 API 响应更新）
+        setTimeout(function() { doCall([], latestInfo); }, 1000);
 
-        axios.get(target_url).then((response) => {
-          const { data } = response;
-
-          if (!data || !data.id) {
-            return callFn([], defaultInfo);
-          }
-
-          const info = {
+        var self = this;
+        axios.get(target_url).then(function(response) {
+          var data = response.data;
+          if (!data || !data.id) { return; }
+          latestInfo = {
             cover_img_url: data.pic ? data.pic.replace('_150.jpg', '_400.jpg') : '',
             title: data.title || '',
             id: 'kwplaylist_' + data.id,
-            source_url: 'https://www.kuwo.cn/playlist_detail/' + data.id,
+            source_url: 'https://www.kuwo.cn/playlist_detail/' + data.id
           };
-          // 更新 latestInfo，超时回调会使用这个正确的 info
-          latestInfo = info;
-          const { total } = data;
-          const page = Math.ceil(total / 100);
-          const page_array = Array.from({ length: page }, (v, k) => k + 1);
+          // 立即调用 fn，显示封面和标题
+          doCall([], latestInfo);
+          // 异步加载 tracks（失败不影响封面和标题显示）
+          var total = data.total || 0;
+          var page = Math.ceil(total / 100);
+          var page_array = [];
+          for (var i = 1; i <= page; i++) { page_array.push(i); }
           async.concat(
             page_array,
-            (item, callback) => this.kw_render_tracks(url, item, callback),
-            (err, tracks) => {
-              callFn(tracks || [], info);
+            function(item, cb) { self.kw_render_tracks(url, item, cb); },
+            function(err, tracks) {
+              if (!fnCalled) { doCall(tracks || [], latestInfo); }
             }
           );
-        }).catch(() => {
-          // axios 请求失败时，超时回调会处理
+        }).catch(function() {
+          // 超时回调会处理
         });
       },
     };
