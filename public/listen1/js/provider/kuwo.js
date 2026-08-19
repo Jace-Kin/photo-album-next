@@ -664,9 +664,10 @@ class kuwo {
     // eslint-disable-line no-unused-vars
     const list_id = getParameterByName('list_id', url).split('_').pop();
     const target_url =
+      '/api/listen1?url=' + encodeURIComponent(
       'https://nplserver.kuwo.cn/pl.svc?' +
       'op=getlistinfo&pn=0&rn=0&encode=utf-8&keyset=pl2012&pcmp4=1' +
-      `&pid=${list_id}&vipver=MUSIC_9.0.2.0_W1&newver=1`;
+      '&pid=' + list_id + '&vipver=MUSIC_9.0.2.0_W1&newver=1');
     // https://www.kuwo.cn/api/www/playlist/playListInfo?pid=3134372426&pn=1&rn=30
     return {
       success: (fn) => {
