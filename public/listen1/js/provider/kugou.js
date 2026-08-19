@@ -350,11 +350,18 @@ class kugou {
       success: (fn) => {
         axios.get(lyric_url).then((response) => {
           const { data } = response;
-          const jsonString = data.slice('jQuery('.length, data.length - 1 - 1);
-          const info = JSON.parse(jsonString);
-          return fn({
-            lyric: info.data.lyrics,
-          });
+          if (typeof data === 'string' && data.length > 0) {
+            try {
+              const jsonString = data.slice('jQuery('.length, data.length - 1 - 1);
+              const info = JSON.parse(jsonString);
+              return fn({
+                lyric: info.data.lyrics,
+              });
+            } catch {
+              return fn({ lyric: '' });
+            }
+          }
+          return fn({ lyric: '' });
         });
       },
     };
