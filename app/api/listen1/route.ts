@@ -10,8 +10,9 @@ const ALLOWED_HOSTS = new Set([
   'qq.com',
   'gtimg.cn',
   'qpic.cn',
-  // 酷狗
+  // 酷狗(含 c1.kgimg.com 封面)
   'kugou.com',
+  'kgimg.com',
   // 酷我(含 www.kuwo.cn / www.kuwo.com / *.kuwo.cn)
   'kuwo.cn',
   'kuwo.com',
@@ -87,7 +88,7 @@ function getPlatformSpecificHeaders(url: string): HeadersInit {
   } else if (hostname.includes('migu.cn')) {
     baseHeaders['Referer'] = 'https://music.migu.cn/'
     baseHeaders['Origin'] = 'https://music.migu.cn/'
-  } else if (hostname.includes('kugou.com')) {
+  } else if (hostname.includes('kugou.com') || hostname.includes('kgimg.com')) {
     baseHeaders['Referer'] = 'https://www.kugou.com/'
   } else if (hostname.includes('kuwo.cn') || hostname.includes('kuwo.com')) {
     baseHeaders['Referer'] = 'https://www.kuwo.cn/'
