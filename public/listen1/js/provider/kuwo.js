@@ -671,11 +671,22 @@ class kuwo {
     // https://www.kuwo.cn/api/www/playlist/playListInfo?pid=3134372426&pn=1&rn=30
     return {
       success: (fn) => {
+        let fnCalled = false;
+        const callFn = (tracks, info) => {
+          if (!fnCalled) {
+            fnCalled = true;
+            fn({ tracks, info });
+          }
+        };
+        // 3秒超时，防止请求失败导致回调永远不执行
+        const defaultInfo = { id: 'kwplaylist_' + list_id, cover_img_url: '', title: '', source_url: '' };
+        setTimeout(() => callFn([], defaultInfo), 3000);
+
         axios.get(target_url).then((response) => {
           const { data } = response;
 
           if (!data || !data.id) {
-            return fn({ tracks: [], info: { id: 'kwplaylist_' + list_id, cover_img_url: '', title: '', source_url: '' } });
+            return callFn([], defaultInfo);
           }
 
           const info = {
@@ -687,31 +698,15 @@ class kuwo {
           const { total } = data;
           const page = Math.ceil(total / 100);
           const page_array = Array.from({ length: page }, (v, k) => k + 1);
-          let tracksLoaded = false;
           async.concat(
             page_array,
             (item, callback) => this.kw_render_tracks(url, item, callback),
             (err, tracks) => {
-              tracksLoaded = true;
-              fn({
-                tracks: tracks || [],
-                info,
-              });
+              callFn(tracks || [], info);
             }
           );
-          // 3秒超时，防止 kw_cookie_get 获取 token 失败导致回调永远不执行
-          setTimeout(() => {
-            if (!tracksLoaded) {
-              fn({ tracks: [], info });
-            }
-          }, 3000);
-          /*
-          async_process_list(data.musiclist, kw_render_playlist_result_item, [],
-            (err, tracks) => fn({
-              tracks,
-              info,
-            }));
-          */
+        }).catch(() => {
+          // axios 请求失败时，超时回调会处理
         });
       },
     };
