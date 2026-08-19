@@ -181,26 +181,37 @@ class kugou {
     return {
       success: (fn) => {
         const list_id = getParameterByName('list_id', url).split('_').pop();
-        // 旧的 m.kugou.com/plist/list API 已废弃，改用 mobilecdnbj.kugou.com/api/v3/special/song
-        const target_url = `http://mobilecdnbj.kugou.com/api/v3/special/song?specialid=${list_id}`;
+        // 先获取歌单信息（封面、标题），再获取歌曲列表
+        const infoUrl = `http://mobilecdnbj.kugou.com/api/v3/special/info?specialid=${list_id}`;
+        const songUrl = `http://mobilecdnbj.kugou.com/api/v3/special/song?specialid=${list_id}`;
 
-        axios.get(target_url).then((response) => {
-          const { data } = response;
-
-          if (!data || !data.data || !data.data.info || !Array.isArray(data.data.info)) {
-            return fn({ tracks: [], info: { id: `kgplaylist_${list_id}`, cover_img_url: '', title: '', source_url: '' } });
-          }
-
-          // 从 plist/index 响应中获取歌单信息（封面、标题等）
-          // 这里先用默认值，后续可以从 plist/index 缓存中获取
-          const info = {
-            cover_img_url: '',
-            title: '',
-            id: `kgplaylist_${list_id}`,
-            source_url: `https://www.kugou.com/yy/special/single/${list_id}.html`,
-          };
-
-          const trackList = data.data.info;
+        Promise.all([
+          new Promise((resolve) => {
+            axios.get(infoUrl).then((resp) => {
+              const d = resp.data;
+              if (d && d.data) {
+                resolve({
+                  cover_img_url: d.data.imgurl ? d.data.imgurl.replace('{size}', '400') : '',
+                  title: d.data.specialname || '',
+                  id: `kgplaylist_${list_id}`,
+                  source_url: `https://www.kugou.com/yy/special/single/${list_id}.html`,
+                });
+              } else {
+                resolve({ cover_img_url: '', title: '', id: `kgplaylist_${list_id}`, source_url: '' });
+              }
+            }).catch(() => resolve({ cover_img_url: '', title: '', id: `kgplaylist_${list_id}`, source_url: '' }));
+          }),
+          new Promise((resolve) => {
+            axios.get(songUrl).then((resp) => {
+              const d = resp.data;
+              if (d && d.data && d.data.info && Array.isArray(d.data.info)) {
+                resolve(d.data.info);
+              } else {
+                resolve([]);
+              }
+            }).catch(() => resolve([]));
+          })
+        ]).then(([info, trackList]) => {
           this.async_process_list(
             trackList,
             this.kg_render_playlist_result_item,
