@@ -136,7 +136,7 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
         />
         <ContentView bridge={bridge} showFavorites={showFavorites} />
         <PlaylistPanel bridge={bridge} open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
-        {nowPlayingOpen && <NowPlaying bridge={bridge} onClose={() => { setNowPlayingOpen(false); bridge.resetNav() }} />}
+        {nowPlayingOpen && <NowPlaying bridge={bridge} onClose={() => { setNowPlayingOpen(false); bridge.nav.closeNowPlaying() }} />}
       </div>
 
       <PlayerBar

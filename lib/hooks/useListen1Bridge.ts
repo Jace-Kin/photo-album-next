@@ -45,6 +45,7 @@ interface BridgeNav {
   showPlaylist: (listId: string) => void
   showTag: (tag: number, params?: unknown) => void
   toggleNowPlaying: () => void
+  closeNowPlaying: () => void
   openUrl: (url: string) => void
   back: () => void
   forward: () => void
@@ -379,6 +380,27 @@ export function useListen1Bridge(): Listen1Bridge {
           ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
         } catch {
           // ignore
+        }
+      } catch {
+        // ignore
+      }
+    },
+    closeNowPlaying: () => {
+      // 关闭 NowPlaying 窗口，仅隐藏窗口，不清空导航栈
+      const doc = getDoc()
+      const angular = getAngular()
+      if (!doc || !angular) return
+      try {
+        const el = doc.querySelector('[ng-controller="NavigationController"]')
+        if (!el) return
+        const scope = angular.element(el).scope() as Record<string, unknown>
+        if (!scope) return
+        scope.is_window_hidden = 1
+        // 尝试触发 Angular 脏检查
+        try {
+          ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+        } catch {
+          // ignore - ContentView 轮询会兜底
         }
       } catch {
         // ignore
