@@ -134,10 +134,22 @@ async function proxyRequest(request: NextRequest, method: string, body?: BodyIni
     const contentType = response.headers.get('content-type') || 'application/json'
     const data = await response.arrayBuffer()
 
+    // 如果原始响应是 JSON 但 Content-Type 是 text/html（酷我等平台常见），
+    // 修正为 application/json，确保 axios 能自动解析 JSON
+    let finalContentType = contentType
+    try {
+      const text = new TextDecoder().decode(new Uint8Array(data.slice(0, 100)))
+      if (text.trim().startsWith('{') || text.trim().startsWith('[')) {
+        finalContentType = 'application/json; charset=utf-8'
+      }
+    } catch {
+      // ignore
+    }
+
     return new NextResponse(data, {
       status: response.status,
       headers: {
-        'Content-Type': contentType,
+        'Content-Type': finalContentType,
         // Restrict CORS to same origin in production
         'Access-Control-Allow-Origin': process.env.NODE_ENV === 'development' ? '*' : request.headers.get('origin') || '',
         'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
