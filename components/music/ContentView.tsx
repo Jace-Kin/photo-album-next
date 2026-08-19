@@ -53,7 +53,7 @@ export function ContentView({ bridge, showFavorites }: ContentViewProps) {
 
   const gridResult = data.gridResult
   const isSearchView = data.currentTag === 3
-  const hasGrid = gridResult && gridResult.length > 0 && data.songs.length === 0
+  const hasGrid = gridResult && gridResult.length > 0 && data.songs.length === 0 && !data.playlistTitle
 
   return (
     <div className="relative flex-1 flex flex-col min-w-0">
