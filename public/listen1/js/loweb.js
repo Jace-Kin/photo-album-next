@@ -123,9 +123,10 @@ function getProviderByItemId(itemId) {
 }
 
 /* cache for all playlist request except myplaylist and localmusic */
+// 缩短缓存时间到 5 分钟，确保歌单内容能跟随主站实时更新
 const playlistCache = new LRUCache({
   max: 100,
-  maxAge: 60 * 60 * 1000, // 1 hour cache expire
+  maxAge: 5 * 60 * 1000, // 5 minutes cache expire
 });
 
 function queryStringify(options) {
@@ -229,8 +230,14 @@ const MediaService = {
     return {
       success: (fn) =>
         provider.get_playlist(url).success((playlist) => {
+          // 只缓存有实际数据的歌单，避免空数据被缓存导致后续永远显示空白
           if (provider !== myplaylist && provider !== localmusic) {
-            playlistCache.set(listId, playlist);
+            const hasData = playlist && playlist.info && (playlist.info.title || playlist.info.cover_img_url || (playlist.tracks && playlist.tracks.length > 0));
+            if (hasData) {
+              playlistCache.set(listId, playlist);
+            } else {
+              playlistCache.delete(listId);
+            }
           }
           fn(playlist);
         }),
