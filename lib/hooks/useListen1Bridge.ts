@@ -510,6 +510,12 @@ export function useListen1Bridge(): Listen1Bridge {
             if (!scope) return
             const fn = scope.changeTab as ((name: string) => void) | undefined
             if (fn) fn.call(scope, platform)
+            // 触发 Angular 脏检查确保 PlayListController 模板重新渲染
+            try {
+              ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+            } catch {
+              // ignore
+            }
           })
         } catch {
           // ignore
