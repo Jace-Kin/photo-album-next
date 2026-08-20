@@ -358,12 +358,8 @@ export function useListen1Bridge(): Listen1Bridge {
   // ---------- 导航 ----------
   const nav: BridgeNav = {
     showPlaylist: (listId: string) => {
-      // 先用 withScope 尝试触发 Angular 脏检查
-      withScope('NavigationController', (scope) => {
-        const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
-        fn?.call(scope, listId)
-      })
-      // 同时直接操作 $scope 确保调用执行
+      // 直接操作 $scope，不依赖 $apply/$evalAsync
+      // ContentView 轮询会检测变化
       try {
         const doc = getDoc()
         const angular = getAngular()
