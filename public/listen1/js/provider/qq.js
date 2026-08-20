@@ -81,12 +81,6 @@ class qq {
       },
     };
   }
-            result: playlists,
-          });
-        });
-      },
-    };
-  }
 
   static qq_get_image_url(qqimgid, img_type) {
     if (qqimgid == null) {
