@@ -120,7 +120,7 @@ class netease {
     }
     let target_url = '';
     if (offset != null) {
-      target_url = `https://music.163.com/discover/playlist/?order=${order}${filter}&limit=35&offset=${offset}`;
+      target_url = `https://music.163.com/discover/playlist/?order=${order}${filter}&limit=100&offset=${offset}`;
     } else {
       target_url = `https://music.163.com/discover/playlist/?order=${order}${filter}`;
     }

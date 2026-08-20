@@ -633,10 +633,10 @@ class kuwo {
     // + `type=taglist&digest=10000&id=${37}&start=${offset}&count=50`;
     const target_url = `https://www.kuwo.cn/api/pc/classify/playlist/getRcmPlayList?pn=${
       offset / 25 + 1
-    }&rn=25&order=hot&httpsStatus=1`;
+    }&rn=100&order=hot&httpsStatus=1`;
     /*
     精选歌单:roder=最热:hot, 最新:new
-    tag歌单地址 https://www.kuwo.cn/api/pc/classify/playlist/getTagPlayList?pn=${offset / 25 + 1}&rn=25&id=37&httpsStatus=1
+    tag歌单地址 https://www.kuwo.cn/api/pc/classify/playlist/getTagPlayList?pn=${offset / 25 + 1}&rn=100&id=37&httpsStatus=1
     id =华语:37,
     */
     return {
