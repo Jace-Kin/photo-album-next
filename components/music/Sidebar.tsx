@@ -1,6 +1,6 @@
 'use client'
 
-import { Home, Search, Disc3, Music2, Heart, ChevronLeft, ChevronRight, Radio, Flame, Library, User } from 'lucide-react'
+import { Home, Search, Disc3, Music2, Heart, ChevronLeft, ChevronRight, Radio } from 'lucide-react'
 
 // 7 个音乐平台(对应 Listen1 app.js sourceList)
 const PLATFORMS: { id: string; label: string; color: string }[] = [
@@ -24,9 +24,6 @@ interface SidebarProps {
   onFavorites: () => void
   onBack: () => void
   onForward: () => void
-  onTopLists: () => void
-  onAlbums: () => void
-  onArtists: () => void
 }
 
 export function Sidebar({
@@ -40,9 +37,6 @@ export function Sidebar({
   onFavorites,
   onBack,
   onForward,
-  onTopLists,
-  onAlbums,
-  onArtists,
 }: SidebarProps) {
   return (
     <aside className="hidden sm:flex flex-col w-56 shrink-0 border-r border-black/5 dark:border-white/5">
@@ -93,13 +87,6 @@ export function Sidebar({
             onClick={() => onPlatform(p.id)}
           />
         ))}
-
-        <div className="pt-5 pb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-          资源
-        </div>
-        <NavButton icon={Flame} label="排行榜" active={false} onClick={onTopLists} />
-        <NavButton icon={Library} label="专辑" active={false} onClick={onAlbums} />
-        <NavButton icon={User} label="歌手" active={false} onClick={onArtists} />
       </nav>
     </aside>
   )
