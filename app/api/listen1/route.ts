@@ -16,8 +16,9 @@ const ALLOWED_HOSTS = new Set([
   // 酷我(含 www.kuwo.cn / www.kuwo.com / *.kuwo.cn)
   'kuwo.cn',
   'kuwo.com',
-  // B站
+  // B站(含 i0.hdslb.com 封面)
   'bilibili.com',
+  'hdslb.com',
   // 咪咕
   'migu.cn',
   // 太合(含 static-qianqian.taihe.com 歌词、img01.dmhmusic.com 封面)
@@ -92,7 +93,7 @@ function getPlatformSpecificHeaders(url: string): HeadersInit {
     baseHeaders['Referer'] = 'https://www.kugou.com/'
   } else if (hostname.includes('kuwo.cn') || hostname.includes('kuwo.com')) {
     baseHeaders['Referer'] = 'https://www.kuwo.cn/'
-  } else if (hostname.includes('bilibili.com')) {
+  } else if (hostname.includes('bilibili.com') || hostname.includes('hdslb.com')) {
     baseHeaders['Referer'] = 'https://www.bilibili.com/'
   } else if (hostname.includes('taihe.com')) {
     baseHeaders['Referer'] = 'https://music.taihe.com/'

@@ -165,7 +165,13 @@ class bilibili {
     return {
       success: (fn) => {
         axios.get(target_url).then((response) => {
+          if (!response.data || !response.data.data) {
+            return fn({ result: [] });
+          }
           const { data } = response.data.data;
+          if (!data || !Array.isArray(data)) {
+            return fn({ result: [] });
+          }
           const result = data.map((item) => ({
             cover_img_url: item.cover,
             title: item.title,
