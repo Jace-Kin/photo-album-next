@@ -85,7 +85,6 @@ const main = () => {
         }
         return $q.when(this.request_original(config));
       };
-      };
       window.notyf = new Notyf({
         duration: 5000,
         ripple: true,
