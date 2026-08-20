@@ -334,22 +334,26 @@ export function useListen1Bridge(): Listen1Bridge {
         const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
         fn?.call(scope, listId)
       })
-      // 同时直接操作 $scope 确保调用执行
+      // 同时直接操作所有 NavigationController 实例的 $scope，确保调用执行
       try {
         const doc = getDoc()
         const angular = getAngular()
         if (!doc || !angular) return
-        const el = doc.querySelector('[ng-controller="NavigationController"]') || doc.querySelector('[ng-controller^="NavigationController"]')
-        if (!el) return
-        const scope = angular.element(el).scope() as Record<string, unknown>
-        if (!scope) return
-        const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
-        if (fn) fn.call(scope, listId)
-        try {
-          ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
-        } catch {
-          // ignore
-        }
+        doc.querySelectorAll('[ng-controller="NavigationController"], [ng-controller^="NavigationController"]').forEach((el) => {
+          try {
+            const scope = angular.element(el).scope() as Record<string, unknown>
+            if (!scope) return
+            const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
+            if (fn) fn.call(scope, listId)
+            try {
+              ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+            } catch {
+              // ignore
+            }
+          } catch {
+            // ignore
+          }
+        })
       } catch {
         // ignore
       }
