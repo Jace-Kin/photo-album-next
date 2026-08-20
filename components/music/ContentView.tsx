@@ -1,0 +1,301 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { Music2, Play, ImageOff, ChevronLeft, Heart, Trash2, Flame, Library, User } from 'lucide-react'
+import type { Listen1Bridge, WindowData, Listen1Song } from '@/lib/hooks/useListen1Bridge'
+import { proxyImg, PLATFORM_LABEL } from './utils'
+import { SearchBar } from './SearchBar'
+
+interface ContentViewProps {
+  bridge: Listen1Bridge
+  showFavorites?: boolean
+  resourceView?: 'toplists' | 'albums' | 'artists' | null
+}
+
+const EMPTY: WindowData = { songs: [], playlistTitle: '', coverImg: '', currentTag: 2, searchKeywords: '', gridResult: [] }
+
+export function ContentView({ bridge, showFavorites, resourceView }: ContentViewProps) {
+  const [data, setData] = useState<WindowData>(EMPTY)
+  const [showSearch, setShowSearch] = useState(false)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [viewKey, setViewKey] = useState(0)
+
+  // 轮询读取 Listen1 scope 的当前窗口数据(600ms)。
+  useEffect(() => {
+    const sample = () => setData(bridge.readWindow())
+    const id = setInterval(sample, 600)
+    return () => clearInterval(id)
+  }, [bridge])
+
+  // 从歌单网格切换到歌单详情时，滚动到顶部
+  const prevSongsLength = useRef(0)
+  useEffect(() => {
+    if (data.songs.length > 0 && prevSongsLength.current === 0) {
+      if (scrollRef.current) {
+        scrollRef.current.scrollTop = 0
+      }
+    }
+    prevSongsLength.current = data.songs.length
+  }, [data.songs])
+
+  // 监听 back 事件，强制重新读取数据
+  useEffect(() => {
+    const checkBack = () => {
+      const d = bridge.readWindow()
+      if (!d.playlistTitle && data.playlistTitle) {
+        setData(d)
+      }
+    }
+    const id = setInterval(checkBack, 200)
+    return () => clearInterval(id)
+  }, [bridge, data.playlistTitle])
+
+  const gridResult = data.gridResult
+  const isSearchView = data.currentTag === 3
+  const hasGrid = gridResult && gridResult.length > 0 && data.songs.length === 0 && !data.playlistTitle
+
+  return (
+    <div className="relative flex-1 flex flex-col min-w-0">
+      {/* 搜索栏:搜索视图或主动点击搜索按钮时显示 */}
+      {(isSearchView || showSearch) && (
+        <SearchBar onSearch={(kw) => { bridge.search(kw); setShowSearch(false) }} />
+      )}
+      {/* 顶部条:标题 + 搜索触发 */}
+      <div className="flex items-center justify-between px-4 sm:px-6 h-14 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          {data.playlistTitle && !showFavorites && (
+            <button onClick={() => bridge.nav.back()} className="grid place-items-center w-8 h-8 rounded-full text-gray-500 hover:bg-primary/10 hover:text-primary transition-colors shrink-0">
+              <ChevronLeft size={16} />
+            </button>
+          )}
+          <h2 className="text-base font-semibold text-gray-800 dark:text-gray-100 truncate">
+            {showFavorites ? '收藏歌曲' : showSearch ? '搜索' : isSearchView ? '搜索结果' : data.playlistTitle || '发现音乐'}
+          </h2>
+        </div>
+        {!isSearchView && !showFavorites && !showSearch && (
+          <button
+            onClick={() => { setShowSearch(true) }}
+            className="grid place-items-center w-9 h-9 rounded-full text-gray-500 hover:bg-primary/10 hover:text-primary transition-colors"
+            title="搜索"
+          >
+            <Music2 size={17} />
+          </button>
+        )}
+      </div>
+
+      {/* 内容滚动区 */}
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 sm:px-5 pb-4">
+        {showFavorites ? (
+          <FavoritesView bridge={bridge} />
+        ) : resourceView === 'toplists' ? (
+          <ResourceView bridge={bridge} type="toplists" items={gridResult} />
+        ) : resourceView === 'albums' ? (
+          <ResourceView bridge={bridge} type="albums" items={[]} />
+        ) : resourceView === 'artists' ? (
+          <ResourceView bridge={bridge} type="artists" items={[]} />
+        ) : hasGrid ? (
+          <PlaylistGrid bridge={bridge} items={gridResult} />
+        ) : data.songs.length > 0 || data.playlistTitle ? (
+          <SongList bridge={bridge} songs={data.songs} cover={data.coverImg} title={data.playlistTitle} />
+        ) : (
+          <EmptyState />
+        )}
+      </div>
+    </div>
+  )
+}
+
+// 资源视图（排行榜/专辑/歌手）
+function ResourceView({ bridge, type, items }: { bridge: Listen1Bridge; type: 'toplists' | 'albums' | 'artists'; items: { id?: string; cover_img_url?: string; title?: string }[] }) {
+  const { nav } = bridge
+  const titles = { toplists: '排行榜', albums: '专辑', artists: '歌手' }
+  const descriptions = {
+    toplists: '各平台热门排行榜，点击进入查看榜单歌曲',
+    albums: '各平台专辑资源，可通过搜索获取',
+    artists: '各平台歌手资源，可通过搜索获取',
+  }
+  
+  if (type === 'toplists' && items.length > 0) {
+    return <PlaylistGrid bridge={bridge} items={items} />
+  }
+  
+  return (
+    <div className="pt-2">
+      <div className="flex flex-col items-center justify-center h-40 text-gray-400 gap-2">
+        {type === 'toplists' ? <Flame size={36} className="opacity-30" /> : type === 'albums' ? <Library size={36} className="opacity-30" /> : <User size={36} className="opacity-30" />}
+        <span className="text-sm font-medium">{titles[type]}</span>
+        <span className="text-xs opacity-60">{descriptions[type]}</span>
+        {type === 'toplists' && (
+          <button
+            onClick={() => nav.changeFilter('toplist')}
+            className="mt-2 px-4 py-1.5 rounded-full text-sm text-white shadow-md transition-transform hover:scale-105"
+            style={{ background: 'linear-gradient(135deg,#f5b8b7,#c25b5a)' }}
+          >
+            加载排行榜
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// 首页推荐歌单网格
+function PlaylistGrid({ bridge, items }: { bridge: Listen1Bridge; items: { id?: string; cover_img_url?: string; title?: string }[] }) {
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 pt-2">
+      {items.map((pl, i) => (
+        <button
+          key={pl.id || i}
+          onClick={() => pl.id && bridge.nav.showPlaylist(pl.id)}
+          className="group flex flex-col gap-2 text-left"
+        >
+          <div className="relative aspect-square rounded-xl overflow-hidden shadow-md bg-primary/10">
+            {pl.cover_img_url ? (
+              <img src={proxyImg(pl.cover_img_url)} alt={pl.title || ''} loading="lazy" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110" />
+            ) : (
+              <div className="w-full h-full grid place-items-center text-primary/30"><ImageOff size={24} /></div>
+            )}
+            <div className="absolute inset-0 grid place-items-center bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity">
+              <span className="grid place-items-center w-10 h-10 rounded-full bg-white/90 text-primary">
+                <Play size={18} className="fill-current ml-0.5" />
+              </span>
+            </div>
+          </div>
+          <span className="text-xs font-medium text-gray-700 dark:text-gray-200 line-clamp-2 leading-snug">
+            {pl.title || '未命名歌单'}
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+// 歌单详情/搜索结果的歌曲列表
+function SongList({ bridge, songs, cover, title }: { bridge: Listen1Bridge; songs: Listen1Song[]; cover: string; title: string }) {
+  return (
+    <div className="pt-1">
+      {cover && title && (
+        <div className="flex items-end gap-4 mb-5 pb-4 border-b border-black/5 dark:border-white/5">
+          <img src={proxyImg(cover)} alt={title} className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl shadow-lg object-cover" />
+          <div className="min-w-0 pb-1">
+            <div className="text-[11px] uppercase tracking-wider text-gray-400 mb-1">歌单</div>
+            <h3 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 truncate">{title}</h3>
+            <button
+              onClick={() => songs.length > 0 && bridge.playerControl.playAll(songs)}
+              className="mt-3 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm text-white shadow-md transition-transform hover:scale-105"
+              style={{ background: 'linear-gradient(135deg,#f5b8b7,#c25b5a)' }}
+            >
+              <Play size={14} className="fill-current" /> 播放全部
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="space-y-0.5">
+        {songs.map((song, i) => {
+          const platformLabel = song.source ? PLATFORM_LABEL[song.source] : null
+          return (
+            <button
+              key={song.id || i}
+              onClick={() => bridge.playerControl.addAndPlay(song)}
+              className="group flex items-center gap-3 w-full px-2.5 py-2 rounded-lg hover:bg-primary/8 transition-colors text-left"
+            >
+              <span className="w-6 text-center text-xs tabular-nums text-gray-400 group-hover:hidden">{i + 1}</span>
+              <span className="hidden group-hover:grid place-items-center w-6 text-primary"><Play size={13} className="fill-current" /></span>
+              <div className="w-10 h-10 rounded overflow-hidden bg-primary/10 shrink-0">
+                {song.img_url && <img src={proxyImg(song.img_url)} alt="" loading="lazy" className="w-full h-full object-cover" />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{song.title}</div>
+                <div className="text-xs text-gray-400 truncate flex items-center gap-1.5">
+                  {song.artist || '—'}
+                  {platformLabel && <span className="px-1 rounded bg-primary/10 text-primary text-[9px]">{platformLabel}</span>}
+                </div>
+              </div>
+              {song.album && <span className="hidden sm:block text-xs text-gray-400 truncate max-w-[120px]">{song.album}</span>}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function EmptyState() {
+  return (
+    <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-3">
+      <Music2 size={40} className="opacity-20" />
+      <span className="text-sm">从左侧选择或搜索开始</span>
+    </div>
+  )
+}
+
+// 收藏歌曲视图
+function FavoritesView({ bridge }: { bridge: Listen1Bridge }) {
+  const { favorites, isFavorite, toggleFavorite, removeFavorite, playerControl } = bridge
+
+  if (favorites.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-3">
+        <Heart size={40} className="opacity-20" />
+        <span className="text-sm">还没有收藏的歌曲</span>
+        <span className="text-xs opacity-60">在播放时点击心形按钮收藏</span>
+      </div>
+    )
+  }
+
+  return (
+    <div className="pt-1">
+      <div className="flex items-center gap-4 mb-5 pb-4 border-b border-black/5 dark:border-white/5">
+        <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl shadow-lg bg-gradient-to-br from-pink-300 to-red-400 grid place-items-center">
+          <Heart size={40} className="text-white" />
+        </div>
+        <div className="min-w-0 pb-1">
+          <div className="text-[11px] uppercase tracking-wider text-gray-400 mb-1">歌单</div>
+          <h3 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-gray-100 truncate">收藏歌曲</h3>
+          <div className="text-xs text-gray-500 mt-1">{favorites.length} 首</div>
+          <button
+            onClick={() => favorites.length > 0 && playerControl.playAll(favorites)}
+            className="mt-3 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm text-white shadow-md transition-transform hover:scale-105"
+            style={{ background: 'linear-gradient(135deg,#f5b8b7,#c25b5a)' }}
+          >
+            <Play size={14} className="fill-current" /> 播放全部
+          </button>
+        </div>
+      </div>
+      <div className="space-y-0.5">
+        {favorites.map((song, i) => {
+          const platformLabel = song.source ? PLATFORM_LABEL[song.source] : null
+          return (
+            <div key={song.id || i} className="group flex items-center gap-3 w-full px-2.5 py-2 rounded-lg hover:bg-primary/8 transition-colors">
+              <button
+                onClick={() => bridge.playerControl.addAndPlay(song)}
+                className="flex items-center gap-3 flex-1 min-w-0 text-left"
+              >
+                <span className="w-6 text-center text-xs tabular-nums text-gray-400 group-hover:hidden">{i + 1}</span>
+                <span className="hidden group-hover:grid place-items-center w-6 text-primary"><Play size={13} className="fill-current" /></span>
+                <div className="w-10 h-10 rounded overflow-hidden bg-primary/10 shrink-0">
+                  {song.img_url && <img src={proxyImg(song.img_url)} alt="" loading="lazy" className="w-full h-full object-cover" />}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">{song.title}</div>
+                  <div className="text-xs text-gray-400 truncate flex items-center gap-1.5">
+                    {song.artist || '—'}
+                    {platformLabel && <span className="px-1 rounded bg-primary/10 text-primary text-[9px]">{platformLabel}</span>}
+                  </div>
+                </div>
+                {song.album && <span className="hidden sm:block text-xs text-gray-400 truncate max-w-[120px]">{song.album}</span>}
+              </button>
+              <button
+                onClick={() => toggleFavorite(song)}
+                className="grid place-items-center w-8 h-8 rounded-full text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors shrink-0"
+                title="取消收藏"
+              >
+                <Heart size={14} className="fill-current" />
+              </button>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
