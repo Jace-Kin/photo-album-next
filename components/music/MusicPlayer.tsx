@@ -133,6 +133,9 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
           onFavorites={() => { setShowFavorites(true); setActiveTag(2); setActivePlatform(null) }}
           onBack={() => bridge.nav.back()}
           onForward={() => bridge.nav.forward()}
+          onTopLists={() => { setActiveTag(2); setActivePlatform(null); setShowFavorites(false); bridge.nav.showTag(2) }}
+          onAlbums={() => { setActiveTag(2); setActivePlatform(null); setShowFavorites(false); bridge.nav.showTag(2) }}
+          onArtists={() => { setActiveTag(2); setActivePlatform(null); setShowFavorites(false); bridge.nav.showTag(2) }}
         />
         <ContentView bridge={bridge} showFavorites={showFavorites} />
         <PlaylistPanel bridge={bridge} open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
