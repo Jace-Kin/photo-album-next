@@ -50,6 +50,7 @@ interface BridgeNav {
   back: () => void
   forward: () => void
   switchPlatform: (platform: string) => void
+  changeFilter: (filterId: string) => void
 }
 
 export interface WindowData {
@@ -521,6 +522,27 @@ export function useListen1Bridge(): Listen1Bridge {
           // ignore
         }
       }, 50)
+    },
+    changeFilter: (filterId: string) => {
+      // 调用 PlayListController.changeFilter 加载指定分类资源（如 toplist 排行榜）
+      const doc = getDoc()
+      const angular = getAngular()
+      if (!doc || !angular) return
+      try {
+        doc.querySelectorAll('[ng-controller="PlayListController"]').forEach((el) => {
+          const scope = angular.element(el).scope() as Record<string, unknown>
+          if (!scope) return
+          const fn = scope.changeFilter as ((id: string) => void) | undefined
+          if (fn) fn.call(scope, filterId)
+          try {
+            ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+          } catch {
+            // ignore
+          }
+        })
+      } catch {
+        // ignore
+      }
     },
   }
 

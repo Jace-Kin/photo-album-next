@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Music2, Play, ImageOff, ChevronLeft, Heart, Trash2 } from 'lucide-react'
+import { Music2, Play, ImageOff, ChevronLeft, Heart, Trash2, Flame, Library, User } from 'lucide-react'
 import type { Listen1Bridge, WindowData, Listen1Song } from '@/lib/hooks/useListen1Bridge'
 import { proxyImg, PLATFORM_LABEL } from './utils'
 import { SearchBar } from './SearchBar'
@@ -9,11 +9,12 @@ import { SearchBar } from './SearchBar'
 interface ContentViewProps {
   bridge: Listen1Bridge
   showFavorites?: boolean
+  resourceView?: 'toplists' | 'albums' | 'artists' | null
 }
 
 const EMPTY: WindowData = { songs: [], playlistTitle: '', coverImg: '', currentTag: 2, searchKeywords: '', gridResult: [] }
 
-export function ContentView({ bridge, showFavorites }: ContentViewProps) {
+export function ContentView({ bridge, showFavorites, resourceView }: ContentViewProps) {
   const [data, setData] = useState<WindowData>(EMPTY)
   const [showSearch, setShowSearch] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -88,12 +89,52 @@ export function ContentView({ bridge, showFavorites }: ContentViewProps) {
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 sm:px-5 pb-4">
         {showFavorites ? (
           <FavoritesView bridge={bridge} />
+        ) : resourceView === 'toplists' ? (
+          <ResourceView bridge={bridge} type="toplists" items={gridResult} />
+        ) : resourceView === 'albums' ? (
+          <ResourceView bridge={bridge} type="albums" items={[]} />
+        ) : resourceView === 'artists' ? (
+          <ResourceView bridge={bridge} type="artists" items={[]} />
         ) : hasGrid ? (
           <PlaylistGrid bridge={bridge} items={gridResult} />
         ) : data.songs.length > 0 || data.playlistTitle ? (
           <SongList bridge={bridge} songs={data.songs} cover={data.coverImg} title={data.playlistTitle} />
         ) : (
           <EmptyState />
+        )}
+      </div>
+    </div>
+  )
+}
+
+// 资源视图（排行榜/专辑/歌手）
+function ResourceView({ bridge, type, items }: { bridge: Listen1Bridge; type: 'toplists' | 'albums' | 'artists'; items: { id?: string; cover_img_url?: string; title?: string }[] }) {
+  const { nav } = bridge
+  const titles = { toplists: '排行榜', albums: '专辑', artists: '歌手' }
+  const descriptions = {
+    toplists: '各平台热门排行榜，点击进入查看榜单歌曲',
+    albums: '各平台专辑资源，可通过搜索获取',
+    artists: '各平台歌手资源，可通过搜索获取',
+  }
+  
+  if (type === 'toplists' && items.length > 0) {
+    return <PlaylistGrid bridge={bridge} items={items} />
+  }
+  
+  return (
+    <div className="pt-2">
+      <div className="flex flex-col items-center justify-center h-40 text-gray-400 gap-2">
+        {type === 'toplists' ? <Flame size={36} className="opacity-30" /> : type === 'albums' ? <Library size={36} className="opacity-30" /> : <User size={36} className="opacity-30" />}
+        <span className="text-sm font-medium">{titles[type]}</span>
+        <span className="text-xs opacity-60">{descriptions[type]}</span>
+        {type === 'toplists' && (
+          <button
+            onClick={() => nav.changeFilter('toplist')}
+            className="mt-2 px-4 py-1.5 rounded-full text-sm text-white shadow-md transition-transform hover:scale-105"
+            style={{ background: 'linear-gradient(135deg,#f5b8b7,#c25b5a)' }}
+          >
+            加载排行榜
+          </button>
         )}
       </div>
     </div>

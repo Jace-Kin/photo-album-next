@@ -40,6 +40,7 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
   const [playlistOpen, setPlaylistOpen] = useState(false)
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
   const [showFavorites, setShowFavorites] = useState(false)
+  const [resourceView, setResourceView] = useState<'toplists' | 'albums' | 'artists' | null>(null)
   const [activeTag, setActiveTag] = useState(TAG_HOME)
   const [activePlatform, setActivePlatform] = useState<string | null>(null)
   const [isMobile, setIsMobile] = useState(false)
@@ -125,19 +126,19 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
         <Sidebar
           activeTag={activeTag}
           activePlatform={activePlatform}
-          onTag={(t) => { setActiveTag(t); setActivePlatform(null); setShowFavorites(false); bridge.nav.showTag(t) }}
-          onPlatform={(p) => { setActiveTag(2); setActivePlatform(p); setShowFavorites(false); bridge.nav.switchPlatform(p) }}
-          onSearch={() => { setActiveTag(TAG_SEARCH); setActivePlatform(null); setShowFavorites(false); bridge.nav.showTag(TAG_SEARCH) }}
-          onLocalMusic={() => { setActiveTag(2); setActivePlatform(null); setShowFavorites(false); bridge.nav.showPlaylist('lmplaylist_reserve') }}
+          onTag={(t) => { setActiveTag(t); setActivePlatform(null); setShowFavorites(false); setResourceView(null); bridge.nav.showTag(t) }}
+          onPlatform={(p) => { setActiveTag(2); setActivePlatform(p); setShowFavorites(false); setResourceView(null); bridge.nav.switchPlatform(p) }}
+          onSearch={() => { setActiveTag(TAG_SEARCH); setActivePlatform(null); setShowFavorites(false); setResourceView(null); bridge.nav.showTag(TAG_SEARCH) }}
+          onLocalMusic={() => { setActiveTag(2); setActivePlatform(null); setShowFavorites(false); setResourceView(null); bridge.nav.showPlaylist('lmplaylist_reserve') }}
           onNowPlaying={() => setNowPlayingOpen(true)}
-          onFavorites={() => { setShowFavorites(true); setActiveTag(2); setActivePlatform(null) }}
+          onFavorites={() => { setShowFavorites(true); setActiveTag(2); setActivePlatform(null); setResourceView(null) }}
           onBack={() => bridge.nav.back()}
           onForward={() => bridge.nav.forward()}
-          onTopLists={() => { setActiveTag(2); setActivePlatform(null); setShowFavorites(false); bridge.nav.showTag(2) }}
-          onAlbums={() => { setActiveTag(2); setActivePlatform(null); setShowFavorites(false); bridge.nav.showTag(2) }}
-          onArtists={() => { setActiveTag(2); setActivePlatform(null); setShowFavorites(false); bridge.nav.showTag(2) }}
+          onTopLists={() => { setResourceView('toplists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null); bridge.nav.changeFilter('toplist') }}
+          onAlbums={() => { setResourceView('albums'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null) }}
+          onArtists={() => { setResourceView('artists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null) }}
         />
-        <ContentView bridge={bridge} showFavorites={showFavorites} />
+        <ContentView bridge={bridge} showFavorites={showFavorites} resourceView={resourceView} />
         <PlaylistPanel bridge={bridge} open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
         {nowPlayingOpen && <NowPlaying bridge={bridge} onClose={() => { setNowPlayingOpen(false); bridge.nav.closeNowPlaying() }} />}
       </div>
