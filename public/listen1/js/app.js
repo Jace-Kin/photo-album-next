@@ -65,8 +65,7 @@ const main = () => {
 
   app.run([
     '$q',
-    '$rootScope',
-    ($q, $rootScope) => {
+    ($q) => {
       axios.Axios.prototype.request_original = axios.Axios.prototype.request;
       axios.Axios.prototype.request = function new_req(config) {
         if (typeof config === 'string') {
@@ -84,10 +83,8 @@ const main = () => {
             config.withCredentials = false;
           }
         }
-        var result = $q.when(this.request_original(config));
-        // 确保模板重新渲染
-        try { $rootScope.$digest(); } catch(e) {}
-        return result;
+        return $q.when(this.request_original(config));
+      };
       };
       window.notyf = new Notyf({
         duration: 5000,

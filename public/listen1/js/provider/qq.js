@@ -54,34 +54,29 @@ class qq {
 
     return {
       success: (fn) => {
-        // 先获取排行榜
         var self = this;
-        this.qq_show_toplist(0).success(function(toplistResult) {
-          var toplistItems = toplistResult.result || [];
-          // 再获取分类歌单
-          axios.get(target_url).then((response) => {
-            const { data } = response;
-            const categoryItems = data.data.list.map((item) => ({
-              cover_img_url: item.imgurl,
-              title: self.htmlDecode(item.dissname),
-              id: 'qqplaylist_' + item.dissid,
-              source_url: 'https://y.qq.com/n/ryqq/playlist/' + item.dissid,
-            }));
-            // 排行榜在前，分类歌单在后
-            return fn({ result: toplistItems.concat(categoryItems) });
-          });
+        // 先获取分类歌单（基础功能，保证资源可用）
+        axios.get(target_url).then((response) => {
+          const { data } = response;
+          const categoryItems = data.data.list.map((item) => ({
+            cover_img_url: item.imgurl,
+            title: self.htmlDecode(item.dissname),
+            id: 'qqplaylist_' + item.dissid,
+            source_url: 'https://y.qq.com/n/ryqq/playlist/' + item.dissid,
+          }));
+          // 先返回分类歌单
+          fn({ result: categoryItems });
+          // 异步加载排行榜（不阻塞，失败不影响已有结果）
+          try {
+            this.qq_show_toplist(0).success(function(toplistResult) {
+              var toplistItems = toplistResult.result || [];
+              if (toplistItems.length > 0) {
+                fn({ result: toplistItems.concat(categoryItems) });
+              }
+            });
+          } catch(e) {}
         }).catch(function() {
-          // 排行榜获取失败，直接获取分类歌单
-          axios.get(target_url).then((response) => {
-            const { data } = response;
-            const playlists = data.data.list.map((item) => ({
-              cover_img_url: item.imgurl,
-              title: self.htmlDecode(item.dissname),
-              id: 'qqplaylist_' + item.dissid,
-              source_url: 'https://y.qq.com/n/ryqq/playlist/' + item.dissid,
-            }));
-            return fn({ result: playlists });
-          });
+          return fn({ result: [] });
         });
       },
     };

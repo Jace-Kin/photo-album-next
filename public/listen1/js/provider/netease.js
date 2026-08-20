@@ -127,65 +127,48 @@ class netease {
 
     return {
       success: (fn) => {
-        // 先获取排行榜
-        this.ne_ensure_cookie(() => {
-          const toplistUrl = 'https://music.163.com/weapi/toplist/detail';
-          const toplistData = this.weapi({});
-          axios.post(toplistUrl, new URLSearchParams(toplistData)).then((toplistResponse) => {
-            const toplistResult = [];
-            if (toplistResponse && toplistResponse.data && toplistResponse.data.list) {
-              toplistResponse.data.list.forEach((item) => {
-                toplistResult.push({
-                  cover_img_url: item.coverImgUrl,
-                  id: 'neplaylist_' + item.id,
-                  source_url: 'https://music.163.com/#/playlist?id=' + item.id,
-                  title: item.name,
-                });
-              });
-            }
-            // 再获取分类歌单
-            axios.get(target_url).then((response) => {
-              const { data } = response;
-              try {
-                const list_elements = Array.from(
-                  new DOMParser()
-                    .parseFromString(data, 'text/html')
-                    .getElementsByClassName('m-cvrlst')[0].children
-                );
-                const categoryResult = list_elements.map((item) => ({
-                  cover_img_url: item.getElementsByTagName('img')[0].src.replace('140y140', '512y512'),
-                  title: item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].title,
-                  id: 'neplaylist_' + getParameterByName('id', item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].href),
-                  source_url: 'https://music.163.com/#/playlist?id=' + getParameterByName('id', item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].href),
-                }));
-                // 排行榜在前，分类歌单在后
-                return fn({ result: toplistResult.concat(categoryResult) });
-              } catch (e) {
-                return fn({ result: toplistResult });
-              }
+        // 先获取分类歌单（基础功能，保证资源可用）
+        axios.get(target_url).then((response) => {
+          const { data } = response;
+          try {
+            const list_elements = Array.from(
+              new DOMParser()
+                .parseFromString(data, 'text/html')
+                .getElementsByClassName('m-cvrlst')[0].children
+            );
+            const categoryResult = list_elements.map((item) => ({
+              cover_img_url: item.getElementsByTagName('img')[0].src.replace('140y140', '512y512'),
+              title: item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].title,
+              id: 'neplaylist_' + getParameterByName('id', item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].href),
+              source_url: 'https://music.163.com/#/playlist?id=' + getParameterByName('id', item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].href),
+            }));
+            // 先返回分类歌单，再异步加载排行榜追加到结果
+            fn({ result: categoryResult });
+            // 异步加载排行榜（不阻塞，失败不影响已有结果）
+            this.ne_ensure_cookie(() => {
+              const toplistUrl = 'https://music.163.com/weapi/toplist/detail';
+              const toplistData = this.weapi({});
+              axios.post(toplistUrl, new URLSearchParams(toplistData)).then((toplistResponse) => {
+                if (toplistResponse && toplistResponse.data && toplistResponse.data.list) {
+                  const toplistResult = [];
+                  toplistResponse.data.list.forEach((item) => {
+                    toplistResult.push({
+                      cover_img_url: item.coverImgUrl,
+                      id: 'neplaylist_' + item.id,
+                      source_url: 'https://music.163.com/#/playlist?id=' + item.id,
+                      title: item.name,
+                    });
+                  });
+                  // 排行榜在前，分类歌单在后
+                  fn({ result: toplistResult.concat(categoryResult) });
+                }
+              }).catch(function() {});
             });
-          }).catch(() => {
-            // 排行榜获取失败，直接获取分类歌单
-            axios.get(target_url).then((response) => {
-              const { data } = response;
-              try {
-                const list_elements = Array.from(
-                  new DOMParser()
-                    .parseFromString(data, 'text/html')
-                    .getElementsByClassName('m-cvrlst')[0].children
-                );
-                const result = list_elements.map((item) => ({
-                  cover_img_url: item.getElementsByTagName('img')[0].src.replace('140y140', '512y512'),
-                  title: item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].title,
-                  id: 'neplaylist_' + getParameterByName('id', item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].href),
-                  source_url: 'https://music.163.com/#/playlist?id=' + getParameterByName('id', item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].href),
-                }));
-                return fn({ result });
-              } catch (e) {
-                return fn({ result: [] });
-              }
-            });
-          });
+          } catch (e) {
+            return fn({ result: [] });
+          }
+        }).catch(function() {
+          return fn({ result: [] });
         });
       },
     };
