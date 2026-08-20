@@ -50,21 +50,42 @@ class qq {
       `?picmid=1&rnd=${Math.random()}&g_tk=732560869` +
       '&loginUin=0&hostUin=0&format=json&inCharset=utf8&outCharset=utf-8' +
       '&notice=0&platform=yqq.json&needNewCode=0' +
-      `&categoryId=${filterId}&sortId=5&sin=${offset}&ein=${99 + offset}`;
+      `&categoryId=${filterId}&sortId=5&sin=${offset}&ein=${29 + offset}`;
 
     return {
       success: (fn) => {
-        axios.get(target_url).then((response) => {
-          const { data } = response;
-
-          const playlists = data.data.list.map((item) => ({
-            cover_img_url: item.imgurl,
-            title: this.htmlDecode(item.dissname),
-            id: `qqplaylist_${item.dissid}`,
-            source_url: `https://y.qq.com/n/ryqq/playlist/${item.dissid}`,
-          }));
-
-          return fn({
+        // 先获取排行榜
+        var self = this;
+        this.qq_show_toplist(0).success(function(toplistResult) {
+          var toplistItems = toplistResult.result || [];
+          // 再获取分类歌单
+          axios.get(target_url).then((response) => {
+            const { data } = response;
+            const categoryItems = data.data.list.map((item) => ({
+              cover_img_url: item.imgurl,
+              title: self.htmlDecode(item.dissname),
+              id: 'qqplaylist_' + item.dissid,
+              source_url: 'https://y.qq.com/n/ryqq/playlist/' + item.dissid,
+            }));
+            // 排行榜在前，分类歌单在后
+            return fn({ result: toplistItems.concat(categoryItems) });
+          });
+        }).catch(function() {
+          // 排行榜获取失败，直接获取分类歌单
+          axios.get(target_url).then((response) => {
+            const { data } = response;
+            const playlists = data.data.list.map((item) => ({
+              cover_img_url: item.imgurl,
+              title: self.htmlDecode(item.dissname),
+              id: 'qqplaylist_' + item.dissid,
+              source_url: 'https://y.qq.com/n/ryqq/playlist/' + item.dissid,
+            }));
+            return fn({ result: playlists });
+          });
+        });
+      },
+    };
+  }
             result: playlists,
           });
         });

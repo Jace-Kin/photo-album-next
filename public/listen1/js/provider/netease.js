@@ -120,41 +120,71 @@ class netease {
     }
     let target_url = '';
     if (offset != null) {
-      target_url = `https://music.163.com/discover/playlist/?order=${order}${filter}&limit=100&offset=${offset}`;
+      target_url = `https://music.163.com/discover/playlist/?order=${order}${filter}&limit=35&offset=${offset}`;
     } else {
       target_url = `https://music.163.com/discover/playlist/?order=${order}${filter}`;
     }
 
     return {
       success: (fn) => {
-        axios.get(target_url).then((response) => {
-          const { data } = response;
-          const list_elements = Array.from(
-            new DOMParser()
-              .parseFromString(data, 'text/html')
-              .getElementsByClassName('m-cvrlst')[0].children
-          );
-          const result = list_elements.map((item) => ({
-            cover_img_url: item
-              .getElementsByTagName('img')[0]
-              .src.replace('140y140', '512y512'),
-
-            title: item
-              .getElementsByTagName('div')[0]
-              .getElementsByTagName('a')[0].title,
-            id: `neplaylist_${getParameterByName(
-              'id',
-              item.getElementsByTagName('div')[0].getElementsByTagName('a')[0]
-                .href
-            )}`,
-            source_url: `https://music.163.com/#/playlist?id=${getParameterByName(
-              'id',
-              item.getElementsByTagName('div')[0].getElementsByTagName('a')[0]
-                .href
-            )}`,
-          }));
-          return fn({
-            result,
+        // 先获取排行榜
+        this.ne_ensure_cookie(() => {
+          const toplistUrl = 'https://music.163.com/weapi/toplist/detail';
+          const toplistData = this.weapi({});
+          axios.post(toplistUrl, new URLSearchParams(toplistData)).then((toplistResponse) => {
+            const toplistResult = [];
+            if (toplistResponse && toplistResponse.data && toplistResponse.data.list) {
+              toplistResponse.data.list.forEach((item) => {
+                toplistResult.push({
+                  cover_img_url: item.coverImgUrl,
+                  id: 'neplaylist_' + item.id,
+                  source_url: 'https://music.163.com/#/playlist?id=' + item.id,
+                  title: item.name,
+                });
+              });
+            }
+            // 再获取分类歌单
+            axios.get(target_url).then((response) => {
+              const { data } = response;
+              try {
+                const list_elements = Array.from(
+                  new DOMParser()
+                    .parseFromString(data, 'text/html')
+                    .getElementsByClassName('m-cvrlst')[0].children
+                );
+                const categoryResult = list_elements.map((item) => ({
+                  cover_img_url: item.getElementsByTagName('img')[0].src.replace('140y140', '512y512'),
+                  title: item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].title,
+                  id: 'neplaylist_' + getParameterByName('id', item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].href),
+                  source_url: 'https://music.163.com/#/playlist?id=' + getParameterByName('id', item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].href),
+                }));
+                // 排行榜在前，分类歌单在后
+                return fn({ result: toplistResult.concat(categoryResult) });
+              } catch (e) {
+                return fn({ result: toplistResult });
+              }
+            });
+          }).catch(() => {
+            // 排行榜获取失败，直接获取分类歌单
+            axios.get(target_url).then((response) => {
+              const { data } = response;
+              try {
+                const list_elements = Array.from(
+                  new DOMParser()
+                    .parseFromString(data, 'text/html')
+                    .getElementsByClassName('m-cvrlst')[0].children
+                );
+                const result = list_elements.map((item) => ({
+                  cover_img_url: item.getElementsByTagName('img')[0].src.replace('140y140', '512y512'),
+                  title: item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].title,
+                  id: 'neplaylist_' + getParameterByName('id', item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].href),
+                  source_url: 'https://music.163.com/#/playlist?id=' + getParameterByName('id', item.getElementsByTagName('div')[0].getElementsByTagName('a')[0].href),
+                }));
+                return fn({ result });
+              } catch (e) {
+                return fn({ result: [] });
+              }
+            });
           });
         });
       },
