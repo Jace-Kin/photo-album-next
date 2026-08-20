@@ -303,7 +303,7 @@ class netease {
     return {
       success: (fn) => {
         const list_id = getParameterByName('list_id', url).split('_').pop();
-        const target_url = 'https://music.163.com/weapi/v3/playlist/detail';
+        const target_url = '/api/listen1?url=' + encodeURIComponent('https://music.163.com/weapi/v3/playlist/detail');
         const d = {
           id: list_id,
           offset: 0,
@@ -313,9 +313,9 @@ class netease {
           csrf_token: '',
         };
         const data = this.weapi(d);
-        this.ne_ensure_cookie(() => {
-          axios.post(target_url, new URLSearchParams(data)).then((response) => {
-            const { data: res_data } = response;
+        // 直接请求，不依赖 ne_ensure_cookie（loweb.js 拦截器已处理代理 + cookie）
+        axios.post(target_url, new URLSearchParams(data)).then((response) => {
+          const { data: res_data } = response;
             const info = {
               id: `neplaylist_${list_id}`,
               cover_img_url: res_data.playlist.coverImgUrl,
