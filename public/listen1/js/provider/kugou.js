@@ -65,7 +65,7 @@ class kugou {
     if (searchType === '1') {
       return {
         success: (fn) => {
-          const target_url = `${'http://mobilecdnbj.kugou.com/api/v3/search/special?keyword='}${keyword}&pagesize=100&filter=0&page=${curpage}`;
+          const target_url = `${'http://mobilecdnbj.kugou.com/api/v3/search/special?keyword='}${keyword}&pagesize=20&filter=0&page=${curpage}`;
           axios
             .get(target_url)
             .then((response) => {

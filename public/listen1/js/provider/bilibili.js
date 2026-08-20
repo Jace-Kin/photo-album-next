@@ -161,7 +161,7 @@ class bilibili {
       offset = 0;
     }
     const page = offset / 20 + 1;
-    const target_url = `https://www.bilibili.com/audio/music-service-c/web/menu/hit?ps=100&pn=${page}`;
+    const target_url = `https://www.bilibili.com/audio/music-service-c/web/menu/hit?ps=20&pn=${page}`;
     return {
       success: (fn) => {
         axios.get(target_url).then((response) => {
