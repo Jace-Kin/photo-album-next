@@ -329,11 +329,6 @@ export function useListen1Bridge(): Listen1Bridge {
 
   const nav: BridgeNav = {
     showPlaylist: (listId: string) => {
-      // 通过 withScope 调用 $apply 触发 Angular 脏检查
-      withScope('NavigationController', (scope) => {
-        const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
-        fn?.call(scope, listId)
-      })
       // 同时直接操作所有 NavigationController 实例的 $scope，确保调用执行
       try {
         const doc = getDoc()
@@ -345,10 +340,15 @@ export function useListen1Bridge(): Listen1Bridge {
             if (!scope) return
             const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
             if (fn) fn.call(scope, listId)
+            // 先尝试 $apply，失败则用 $digest 兜底
             try {
               ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
             } catch {
-              // ignore
+              try {
+                ;(scope as unknown as { $digest: () => void }).$digest()
+              } catch {
+                // ignore
+              }
             }
           } catch {
             // ignore
