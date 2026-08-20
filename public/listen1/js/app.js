@@ -66,25 +66,8 @@ const main = () => {
   app.run([
     '$q',
     ($q) => {
-      axios.Axios.prototype.request_original = axios.Axios.prototype.request;
-      axios.Axios.prototype.request = function new_req(config) {
-        if (typeof config === 'string') {
-          config = { url: config };
-        }
-        if (config && config.url) {
-          const url = config.url;
-          const isExternalApi = url.startsWith('https://') || url.startsWith('http://');
-          const isLocalUrl = url.startsWith('/api/') || url.startsWith(window.location.origin);
-          // 只代理已知音乐平台的 API 请求，避免将 github.com 等非音乐请求也路由到代理
-          const isMusicPlatform = /music\.163\.com|interface3\.music\.163\.com|y\.qq\.com|gtimg\.cn|qpic\.cn|kugou\.com|kuwo\.cn|bilibili\.com|migu\.cn|taihe\.com|dmhmusic\.com|xiami\.com/.test(url);
-          if (isExternalApi && !isLocalUrl && isMusicPlatform) {
-            const proxyUrl = '/api/listen1?url=' + encodeURIComponent(url);
-            config.url = proxyUrl;
-            config.withCredentials = false;
-          }
-        }
-        return $q.when(this.request_original(config));
-      };
+      // app.js 拦截器已由 loweb.js 中的 axios 拦截器替代
+      // loweb.js 拦截器覆盖所有音乐平台域名，更可靠
       window.notyf = new Notyf({
         duration: 5000,
         ripple: true,
