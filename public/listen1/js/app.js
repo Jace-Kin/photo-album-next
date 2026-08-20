@@ -65,7 +65,8 @@ const main = () => {
 
   app.run([
     '$q',
-    ($q) => {
+    '$rootScope',
+    ($q, $rootScope) => {
       axios.Axios.prototype.request_original = axios.Axios.prototype.request;
       axios.Axios.prototype.request = function new_req(config) {
         if (typeof config === 'string') {
@@ -78,12 +79,15 @@ const main = () => {
           // 只代理已知音乐平台的 API 请求，避免将 github.com 等非音乐请求也路由到代理
           const isMusicPlatform = /music\.163\.com|interface3\.music\.163\.com|y\.qq\.com|gtimg\.cn|qpic\.cn|kugou\.com|kuwo\.cn|bilibili\.com|migu\.cn|taihe\.com|dmhmusic\.com|xiami\.com/.test(url);
           if (isExternalApi && !isLocalUrl && isMusicPlatform) {
-            const proxyUrl = `/api/listen1?url=${encodeURIComponent(url)}`;
+            const proxyUrl = '/api/listen1?url=' + encodeURIComponent(url);
             config.url = proxyUrl;
             config.withCredentials = false;
           }
         }
-        return $q.when(this.request_original(config));
+        var result = $q.when(this.request_original(config));
+        // 确保模板重新渲染
+        try { $rootScope.$digest(); } catch(e) {}
+        return result;
       };
       window.notyf = new Notyf({
         duration: 5000,
