@@ -526,11 +526,30 @@ export function useListen1Bridge(): Listen1Bridge {
 
   const search = useCallback(
     (keyword: string) => {
+      // 先用 withScope 设置 keywords（触发 Angular 脏检查）
       withScope('InstantSearchController', (scope) => {
         scope.keywords = keyword
       })
+      // 同时直接操作 $scope 确保 keywords 被设置并触发脏检查
+      try {
+        const doc = getDoc()
+        const angular = getAngular()
+        if (!doc || !angular) return
+        const el = doc.querySelector('[ng-controller="InstantSearchController"]')
+        if (!el) return
+        const scope = angular.element(el).scope() as Record<string, unknown>
+        if (!scope) return
+        scope.keywords = keyword
+        try {
+          ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+        } catch {
+          // ignore
+        }
+      } catch {
+        // ignore
+      }
     },
-    [withScope],
+    [withScope, getDoc, getAngular],
   )
 
   // ---------- 读取 scope 数据(供 ContentView/NowPlaying 在 effect 内调用) ----------
