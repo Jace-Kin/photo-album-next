@@ -112,6 +112,10 @@ export function ContentView({ bridge, showFavorites, resourceView, topListData, 
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 sm:px-5 pb-4">
         {showFavorites ? (
           <FavoritesView bridge={bridge} />
+        ) : data.songs.length > 0 || data.playlistTitle ? (
+          // 歌单/榜单详情优先显示：无论从资源视图(排行榜/专辑/歌手)还是网格进入，
+          // 只要 Angular 侧加载了详情数据(songs/playlistTitle)，就渲染 SongList
+          <SongList bridge={bridge} songs={data.songs} cover={data.coverImg} title={data.playlistTitle} />
         ) : resourceView === 'toplists' ? (
           topListData && topListData.length > 0 ? (
             <PlaylistGrid bridge={bridge} items={topListData} onBeforePlaylistClick={() => {
@@ -138,8 +142,6 @@ export function ContentView({ bridge, showFavorites, resourceView, topListData, 
               savedScrollRef.current = scrollRef.current.scrollTop
             }
           }} />
-        ) : data.songs.length > 0 || data.playlistTitle ? (
-          <SongList bridge={bridge} songs={data.songs} cover={data.coverImg} title={data.playlistTitle} />
         ) : (
           <EmptyState />
         )}
