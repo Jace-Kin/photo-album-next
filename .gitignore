@@ -108,3 +108,19 @@ proxy.ts
 *.bak2
 # 启动器运行日志
 .dev-logs/
+
+# 本地工具/配置
+.mimosa/
+.zcode/
+.npmrc
+AGENTS.md
+
+# 临时文件
+temp/
+
+# 包管理器锁文件（pnpm 生成，非项目使用）
+pnpm-lock.yaml
+
+# 安全验证脚本
+scripts/verify-protected-files.js
+scripts/install-hooks.js
