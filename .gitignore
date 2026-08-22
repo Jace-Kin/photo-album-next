@@ -124,3 +124,6 @@ pnpm-lock.yaml
 # 安全验证脚本
 scripts/verify-protected-files.js
 scripts/install-hooks.js
+
+# Playwright test artifacts
+.playwright-mcp/

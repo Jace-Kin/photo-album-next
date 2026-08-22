@@ -10,15 +10,21 @@ interface ContentViewProps {
   bridge: Listen1Bridge
   showFavorites?: boolean
   resourceView?: 'toplists' | 'albums' | 'artists' | null
+  topListData?: { id?: string; cover_img_url?: string; title?: string }[]
+  topListLoading?: boolean
 }
 
 const EMPTY: WindowData = { songs: [], playlistTitle: '', coverImg: '', currentTag: 2, searchKeywords: '', gridResult: [] }
 
-export function ContentView({ bridge, showFavorites, resourceView }: ContentViewProps) {
+export function ContentView({ bridge, showFavorites, resourceView, topListData, topListLoading }: ContentViewProps) {
   const [data, setData] = useState<WindowData>(EMPTY)
   const [showSearch, setShowSearch] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [viewKey, setViewKey] = useState(0) // 强制重新渲染的 key
+  // 保存进入歌单/榜单详情前的内容区滚动位置，返回时恢复
+  const savedScrollRef = useRef(0)
+  // 用 ref 保存 playlistTitle，避免 checkBack 闭包捕获过期值
+  const playlistTitleRef = useRef('')
 
   // 轮询读取 Listen1 scope 的当前窗口数据(600ms)。
   // Angular 数据变化后下次采样即反映。第一版用轮询,后续可改 $rootScope.$on 事件。
@@ -28,29 +34,46 @@ export function ContentView({ bridge, showFavorites, resourceView }: ContentView
     return () => clearInterval(id)
   }, [bridge])
 
-  // 从歌单网格切换到歌单详情时，滚动到顶部
+  // 同步 playlistTitle 到 ref，供 checkBack 使用
+  useEffect(() => {
+    playlistTitleRef.current = data.playlistTitle
+  }, [data.playlistTitle])
+
+  // 当 songs 从有到无（返回列表）时，恢复滚动位置
   const prevSongsLength = useRef(0)
   useEffect(() => {
+    // 进入详情：保存滚动位置并置顶
     if (data.songs.length > 0 && prevSongsLength.current === 0) {
       if (scrollRef.current) {
+        savedScrollRef.current = scrollRef.current.scrollTop
         scrollRef.current.scrollTop = 0
+      }
+    }
+    // 返回列表：恢复之前保存的滚动位置
+    if (data.songs.length === 0 && prevSongsLength.current > 0) {
+      if (scrollRef.current && savedScrollRef.current > 0) {
+        scrollRef.current.scrollTop = savedScrollRef.current
       }
     }
     prevSongsLength.current = data.songs.length
   }, [data.songs])
 
-  // 监听 back 事件，强制重新读取数据
+  // 监听 back 事件，强制重新读取数据 + 恢复滚动位置
   useEffect(() => {
     const checkBack = () => {
       const d = bridge.readWindow()
       // 如果 Angular scope 已被重置(playlistTitle 为空)，强制更新视图
-      if (!d.playlistTitle && data.playlistTitle) {
+      if (!d.playlistTitle && playlistTitleRef.current) {
         setData(d)
+        // 返回榜单列表时恢复滚动位置
+        if (scrollRef.current && savedScrollRef.current > 0) {
+          scrollRef.current.scrollTop = savedScrollRef.current
+        }
       }
     }
     const id = setInterval(checkBack, 200) // 更高频率检查返回状态
     return () => clearInterval(id)
-  }, [bridge, data.playlistTitle])
+  }, [bridge]) // 仅依赖 bridge，不依赖 data，避免闭包问题
 
   const gridResult = data.gridResult
   const isSearchView = data.currentTag === 3
@@ -90,13 +113,31 @@ export function ContentView({ bridge, showFavorites, resourceView }: ContentView
         {showFavorites ? (
           <FavoritesView bridge={bridge} />
         ) : resourceView === 'toplists' ? (
-          <ResourceView bridge={bridge} type="toplists" items={gridResult} />
+          topListData && topListData.length > 0 ? (
+            <PlaylistGrid bridge={bridge} items={topListData} onBeforePlaylistClick={() => {
+              if (scrollRef.current) {
+                savedScrollRef.current = scrollRef.current.scrollTop
+              }
+            }} />
+          ) : topListLoading ? (
+            <div className="flex flex-col items-center justify-center h-full text-gray-400 gap-3">
+              <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
+              <span className="text-sm">正在加载各平台排行榜…</span>
+            </div>
+          ) : (
+            <ResourceView bridge={bridge} type="toplists" items={[]} />
+          )
         ) : resourceView === 'albums' ? (
           <ResourceView bridge={bridge} type="albums" items={[]} />
         ) : resourceView === 'artists' ? (
           <ResourceView bridge={bridge} type="artists" items={[]} />
         ) : hasGrid ? (
-          <PlaylistGrid bridge={bridge} items={gridResult} />
+          <PlaylistGrid bridge={bridge} items={gridResult} onBeforePlaylistClick={() => {
+            // 在点击榜单图标时立即保存滚动位置，确保在 bridge.nav.showPlaylist 之前保存
+            if (scrollRef.current) {
+              savedScrollRef.current = scrollRef.current.scrollTop
+            }
+          }} />
         ) : data.songs.length > 0 || data.playlistTitle ? (
           <SongList bridge={bridge} songs={data.songs} cover={data.coverImg} title={data.playlistTitle} />
         ) : (
@@ -142,13 +183,28 @@ function ResourceView({ bridge, type, items }: { bridge: Listen1Bridge; type: 't
 }
 
 // 首页推荐歌单网格
-function PlaylistGrid({ bridge, items }: { bridge: Listen1Bridge; items: { id?: string; cover_img_url?: string; title?: string }[] }) {
+function PlaylistGrid({ bridge, items, onBeforePlaylistClick }: { bridge: Listen1Bridge; items: { id?: string; cover_img_url?: string; title?: string }[]; onBeforePlaylistClick?: () => void }) {
+  // 根据 id 前缀判断平台来源，返回平台中文名
+  const getPlatformLabel = (id?: string): string | null => {
+    if (!id) return null
+    if (id.startsWith('ne')) return '网易云'
+    if (id.startsWith('qq')) return 'QQ音乐'
+    if (id.startsWith('mg')) return '咪咕'
+    return null
+  }
+
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 pt-2">
-      {items.map((pl, i) => (
+      {items.map((pl, i) => {
+        const platformLabel = getPlatformLabel(pl.id)
+        return (
         <button
           key={pl.id || i}
-          onClick={() => pl.id && bridge.nav.showPlaylist(pl.id)}
+          onClick={() => {
+            // 在调用 bridge.nav.showPlaylist 之前保存滚动位置
+            onBeforePlaylistClick?.()
+            pl.id && bridge.nav.showPlaylist(pl.id)
+          }}
           className="group flex flex-col gap-2 text-left"
         >
           <div className="relative aspect-square rounded-xl overflow-hidden shadow-md bg-primary/10">
@@ -156,6 +212,11 @@ function PlaylistGrid({ bridge, items }: { bridge: Listen1Bridge; items: { id?: 
               <img src={proxyImg(pl.cover_img_url)} alt={pl.title || ''} loading="lazy" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110" />
             ) : (
               <div className="w-full h-full grid place-items-center text-primary/30"><ImageOff size={24} /></div>
+            )}
+            {platformLabel && (
+              <div className="absolute top-2 left-2 px-1.5 py-0.5 rounded text-[10px] font-medium text-white bg-black/50 backdrop-blur-sm">
+                {platformLabel}
+              </div>
             )}
             <div className="absolute inset-0 grid place-items-center bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity">
               <span className="grid place-items-center w-10 h-10 rounded-full bg-white/90 text-primary">
@@ -167,7 +228,8 @@ function PlaylistGrid({ bridge, items }: { bridge: Listen1Bridge; items: { id?: 
             {pl.title || '未命名歌单'}
           </span>
         </button>
-      ))}
+        )
+      })}
     </div>
   )
 }

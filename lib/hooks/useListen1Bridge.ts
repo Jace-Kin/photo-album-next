@@ -51,6 +51,8 @@ interface BridgeNav {
   forward: () => void
   switchPlatform: (platform: string) => void
   changeFilter: (filterId: string) => void
+  /** 仅设置 PlayListController 的 tab 属性，不触发 changeTab（避免加载歌单数据） */
+  setPlatformTab: (platform: string) => void
 }
 
 export interface WindowData {
@@ -518,6 +520,26 @@ export function useListen1Bridge(): Listen1Bridge {
           // ignore
         }
       }, 50)
+    },
+    /** 仅设置 PlayListController 的 tab 属性，不触发 changeTab（避免加载歌单数据） */
+    setPlatformTab: (platform: string) => {
+      const doc = getDoc()
+      const angular = getAngular()
+      if (!doc || !angular) return
+      try {
+        doc.querySelectorAll('[ng-controller="PlayListController"]').forEach((el) => {
+          const scope = angular.element(el).scope() as Record<string, unknown>
+          if (!scope) return
+          scope.tab = platform
+          try {
+            ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+          } catch {
+            // ignore
+          }
+        })
+      } catch {
+        // ignore
+      }
     },
     changeFilter: (filterId: string) => {
       // 调用 PlayListController.changeFilter 加载指定分类资源（如 toplist 排行榜）

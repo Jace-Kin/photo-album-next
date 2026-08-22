@@ -9,6 +9,9 @@ import { Rnd } from 'react-rnd'
 import { Music, X, Minus, Square } from 'lucide-react'
 import { useListen1Bridge, TAG_HOME, TAG_SEARCH } from '@/lib/hooks/useListen1Bridge'
 import { Sidebar } from './Sidebar'
+
+// 支持排行榜榜单的平台的加载顺序
+const TOPLIST_PLATFORMS = ['netease', 'qq', 'migu']
 import { PlayerBar } from './PlayerBar'
 import { PlaylistPanel } from './PlaylistPanel'
 import { ContentView } from './ContentView'
@@ -47,6 +50,10 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
   const [size, setSize] = useState(() => ({ width: initialGeom().width, height: initialGeom().height }))
   const [pos, setPos] = useState(() => ({ x: initialGeom().x, y: initialGeom().y }))
   const prevGeom = useRef<{ width: number; height: number; x: number; y: number } | null>(null)
+  // 所有平台排行榜合并数据
+  const [topListData, setTopListData] = useState<{ id?: string; cover_img_url?: string; title?: string }[]>([])
+  const [topListLoading, setTopListLoading] = useState(false)
+  const topListLoadingRef = useRef(false)
 
   useEffect(() => {
     const update = () => setIsMobile(window.innerWidth < 768)
@@ -67,6 +74,47 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
       return next
     })
   }, [isMobile, size, pos])
+
+  // 加载所有支持排行榜的平台的榜单，合并后显示
+  // 注意：酷狗/酷我/B站/太合四个平台不支持排行榜过滤，只加载有排行榜支持的平台
+  const loadAllPlatformTopLists = useCallback(() => {
+    if (topListLoadingRef.current) return
+    topListLoadingRef.current = true
+    setTopListLoading(true)
+    setTopListData([])
+    const allResults: { id?: string; cover_img_url?: string; title?: string }[] = []
+    let platformIndex = 0
+
+    const loadNextPlatform = () => {
+      if (platformIndex >= TOPLIST_PLATFORMS.length) {
+        // 所有平台加载完毕，更新状态
+        setTopListData(allResults)
+        setTopListLoading(false)
+        topListLoadingRef.current = false
+        return
+      }
+      const platform = TOPLIST_PLATFORMS[platformIndex]
+      platformIndex++
+      // 直接设置平台 tab + 排行榜过滤，不经过 switchPlatform（避免 changeTab 异步加载歌单数据）
+      bridge.nav.setPlatformTab(platform)
+      bridge.nav.changeFilter('toplist')
+      // 轮询等待排行榜数据加载
+      let attempts = 0
+      const poll = setInterval(() => {
+          attempts++
+          const data = bridge.readWindow()
+          if (data.gridResult.length > 0 || attempts > 15) {
+            clearInterval(poll)
+            if (data.gridResult.length > 0) {
+              allResults.push(...data.gridResult)
+            }
+            // 延迟后加载下一个平台
+            setTimeout(loadNextPlatform, 200)
+          }
+        }, 200)
+    }
+    loadNextPlatform()
+  }, [bridge])
 
   // 最小化为悬浮迷你条
   if (isMinimized) {
@@ -134,11 +182,11 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
           onFavorites={() => { setShowFavorites(true); setActiveTag(2); setActivePlatform(null); setResourceView(null) }}
           onBack={() => bridge.nav.back()}
           onForward={() => bridge.nav.forward()}
-          onTopLists={() => { setResourceView('toplists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null); bridge.nav.changeFilter('toplist') }}
+          onTopLists={() => { setResourceView('toplists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null); loadAllPlatformTopLists() }}
           onAlbums={() => { setResourceView('albums'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null) }}
           onArtists={() => { setResourceView('artists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null) }}
         />
-        <ContentView bridge={bridge} showFavorites={showFavorites} resourceView={resourceView} />
+        <ContentView bridge={bridge} showFavorites={showFavorites} resourceView={resourceView} topListData={topListData} topListLoading={topListLoading} />
         <PlaylistPanel bridge={bridge} open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
         {nowPlayingOpen && <NowPlaying bridge={bridge} onClose={() => { setNowPlayingOpen(false); bridge.nav.closeNowPlaying() }} />}
       </div>

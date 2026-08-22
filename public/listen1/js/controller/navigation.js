@@ -72,8 +72,9 @@ angular.module('listenone').controller('NavigationController', [
       $scope.songs = [];
       $scope.window_type = 'list';
       $timeout(() => {
-        document.getElementsByClassName('browser')[0].scrollTop = offset;
-      }, 0);
+        const el = document.getElementsByClassName('browser')[0];
+        if (el) el.scrollTop = offset;
+      }, 50);
     };
 
     $scope.closeWindow = (offset) => {
@@ -101,8 +102,9 @@ angular.module('listenone').controller('NavigationController', [
         $scope.is_mine = data.info.id.slice(0, 2) === 'my';
         $scope.is_local = data.info.id.slice(0, 2) === 'lm';
         $timeout(() => {
-          document.getElementsByClassName('browser')[0].scrollTop = offset;
-        }, 0);
+          const el = document.getElementsByClassName('browser')[0];
+          if (el) el.scrollTop = offset;
+        }, 50);
       });
     }
     $scope.popWindow = () => {
