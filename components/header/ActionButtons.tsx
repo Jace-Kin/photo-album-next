@@ -5,8 +5,8 @@ import {
   Play,
   Pause,
   Music,
-  ArrowUpAz,
-  ArrowDownZa,
+  ArrowUpWideNarrow,
+  ArrowDownNarrowWide,
   Download,
   Edit3,
   Filter,
@@ -358,12 +358,6 @@ export default function ActionButtons({
         buttonClassName={buttonClass}
       />
 
-      {!isReadOnly && (
-        <button onClick={onExportClick} className={buttonClass} title="导出">
-          <Download size={18} className="sm:w-5 sm:h-5" />
-        </button>
-      )}
-
       <div className="w-px h-5 sm:h-6 bg-gray-200 dark:bg-gray-600 mx-0.5 sm:mx-1" />
 
       <button
@@ -385,9 +379,9 @@ export default function ActionButtons({
           title="排序"
         >
           {sortType === 'asc' ? (
-            <ArrowUpAz size={18} className="sm:w-5 sm:h-5" />
+            <ArrowUpWideNarrow size={18} className="sm:w-5 sm:h-5" />
           ) : (
-            <ArrowDownZa size={18} className="sm:w-5 sm:h-5" />
+            <ArrowDownNarrowWide size={18} className="sm:w-5 sm:h-5" />
           )}
         </button>
 
@@ -404,7 +398,7 @@ export default function ActionButtons({
                   sortType === 'asc' ? 'text-primary bg-primary/5' : 'text-gray-700 dark:text-gray-200'
                 }`}
               >
-                <ArrowUpAz size={16} />
+                <ArrowUpWideNarrow size={16} />
                 升序排列
               </button>
               <button
@@ -416,13 +410,30 @@ export default function ActionButtons({
                   sortType === 'desc' ? 'text-primary bg-primary/5' : 'text-gray-700 dark:text-gray-200'
                 }`}
               >
-                <ArrowDownZa size={16} />
+                <ArrowDownNarrowWide size={16} />
                 降序
               </button>
             </div>
           </>
         )}
       </div>
+
+      <div className="w-px h-5 sm:h-6 bg-gray-200 dark:bg-gray-600 mx-0.5 sm:mx-1" />
+
+      <MoreMenu
+        isAutoPlaying={isAutoPlaying}
+        isEditMode={isEditMode}
+        sortType={sortType}
+        isDark={isDark}
+        onAutoPlayToggle={onAutoPlayToggle}
+        onShareClick={onShareClick}
+        onSortChange={onSortChange}
+        onEditToggle={onEditToggle}
+        onExportClick={onExportClick}
+        onThemeToggle={handleThemeToggle}
+        isReadOnly={isReadOnly}
+        hideItems={['edit', 'export', 'autoplay', 'sort']}
+      />
     </div>
   )
 }

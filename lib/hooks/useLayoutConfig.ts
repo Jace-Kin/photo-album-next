@@ -1,7 +1,8 @@
 'use client'
 
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { useResponsive, BREAKPOINTS, type Breakpoint } from './useBreakpoint'
+import { useMounted } from './useMounted'
 
 export interface SpacingConfig {
   column: number
@@ -25,9 +26,8 @@ export function useSpacing(): SpacingConfig {
 }
 
 export function useSpacingSafe(): SpacingConfig {
-  const [mounted, setMounted] = useState(false)
+  const mounted = useMounted()
   const spacing = useSpacing()
-  useEffect(() => { setMounted(true) }, [])
   return useMemo(() => {
     if (!mounted) return SPACING_CONFIG['xs']
     return spacing
@@ -47,9 +47,7 @@ function getOrientation(): 'portrait' | 'landscape' {
 export function useMasonryConfig(): MasonryConfig {
   const { breakpoint } = useResponsive()
   const isLandscape = getOrientation() === 'landscape'
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => { setMounted(true) }, [])
+  const mounted = useMounted()
 
   return useMemo(() => {
     const baseColumns: Record<Breakpoint, number> = {
@@ -62,9 +60,8 @@ export function useMasonryConfig(): MasonryConfig {
 }
 
 export function useMasonryConfigSafe() {
-  const [mounted, setMounted] = useState(false)
+  const mounted = useMounted()
   const masonryConfig = useMasonryConfig()
-  useEffect(() => { setMounted(true) }, [])
   return useMemo(() => {
     if (!mounted) return { columns: 2, gap: 4 }
     return masonryConfig

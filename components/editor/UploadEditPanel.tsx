@@ -5,6 +5,8 @@ import { X, Video, Image, File, Upload, Sparkles, Loader2, Download, AlertCircle
 import DropZone, { isSupportedFileType } from './DropZone'
 import { generateVideoThumbnail, isVideoFile } from '@/lib/utils/thumbnail'
 import { uploadPhoto } from '@/lib/actions/upload'
+import { friendlyAIError } from '@/lib/ai/friendly-error'
+import { confirmCloudAIFirstTime, setCloudAIEnabled } from '@/lib/ai/client'
 
 interface UploadEditPanelProps {
   file: File | null
@@ -17,6 +19,8 @@ interface AIStatus {
   available: boolean
   loading: boolean
   progress: number
+  enableCloudAI: boolean
+  error?: string
 }
 
 export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplete }: UploadEditPanelProps) {
@@ -27,12 +31,13 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
   const [hasExifDate, setHasExifDate] = useState(false)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
-  const [aiStatus, setAiStatus] = useState<AIStatus>({ available: false, loading: true, progress: 0 })
+  const [aiStatus, setAiStatus] = useState<AIStatus>({ available: false, loading: true, progress: 0, enableCloudAI: false })
   const [isGeneratingDescription, setIsGeneratingDescription] = useState(false)
   const [isGeneratingTags, setIsGeneratingTags] = useState(false)
   const [isGeneratingThumbnail, setIsGeneratingThumbnail] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [currentFile, setCurrentFile] = useState<File | null>(file)
+  const [aiError, setAiError] = useState<{ type: 'description' | 'tags'; msg: string } | null>(null)
 
   const getTodayDate = () => {
     const today = new Date()
@@ -108,11 +113,11 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
         if (data.success) {
           setAiStatus(data.status)
         } else {
-          setAiStatus({ available: false, loading: false, progress: 0 })
+          setAiStatus({ available: false, loading: false, progress: 0, enableCloudAI: false })
         }
       })
       .catch(() => {
-        setAiStatus({ available: false, loading: false, progress: 0 })
+        setAiStatus({ available: false, loading: false, progress: 0, enableCloudAI: false })
       })
   }, [])
 
@@ -215,68 +220,80 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
 
   const handleAIGenerateDescription = async () => {
     if (!previewUrl || isGeneratingDescription) return
-    
+    // 单次触发:点 AI 生成才临时开 云端 AI 开关,生成完立即关回默认关(用完即关)。
+    if (!confirmCloudAIFirstTime()) return
     setIsGeneratingDescription(true)
+    setAiError(null)
+    let opened = false
     try {
+      opened = await setCloudAIEnabled(true)
       const response = await fetch(previewUrl!)
       const blob = await response.blob()
-      const reader = new FileReader()
-      
-      reader.onload = async () => {
-        const base64 = reader.result as string
-        const result = await fetch('/api/ai/describe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageBase64: base64 }),
-        })
-        const data = await result.json()
-        
-        if (data.success && data.content) {
-          setDescription(data.content)
-        } else {
-          console.error('AI 生成描述失败', data.error)
-        }
+      const base64: string = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(blob)
+      })
+      const result = await fetch('/api/ai/describe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64 }),
+      })
+      const data = await result.json()
+      if (data.success && data.content) {
+        setDescription(data.content)
+      } else {
+        setAiError({ type: 'description', msg: friendlyAIError(data.error) })
+        setTimeout(() => setAiError(null), 5000)
       }
-      
-      reader.readAsDataURL(blob)
     } catch (error) {
-      console.error('AI 生成描述失败', error)
+      setAiError({ type: 'description', msg: friendlyAIError(error instanceof Error ? error.message : String(error)) })
+      setTimeout(() => setAiError(null), 5000)
     } finally {
+      // 用完即关:无论生成成功失败都立即关回默认关,避免开关残留导致后续静默上传。
+      if (opened) await setCloudAIEnabled(false)
+      setAiStatus(prev => ({ ...prev, enableCloudAI: false, available: false }))
       setIsGeneratingDescription(false)
     }
   }
 
   const handleAIGenerateTags = async () => {
     if (!previewUrl || isGeneratingTags) return
-    
+    if (!confirmCloudAIFirstTime()) return
     setIsGeneratingTags(true)
+    setAiError(null)
+    let opened = false
     try {
+      opened = await setCloudAIEnabled(true)
       const response = await fetch(previewUrl!)
       const blob = await response.blob()
-      const reader = new FileReader()
-      
-      reader.onload = async () => {
-        const base64 = reader.result as string
-        const result = await fetch('/api/ai/tags', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ imageBase64: base64 }),
-        })
-        const data = await result.json()
-        
-        if (data.success && data.content) {
-          const newTags = data.content.split(/[,\s]/).map((t: string) => t.trim()).filter((t: string) => t)
-          const uniqueTags = [...new Set([...tags, ...newTags])]
-          setTags(uniqueTags)
-        } else {
-          console.error('AI 生成标签失败', data.error)
-        }
+      const base64: string = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(reader.result as string)
+        reader.onerror = () => reject(reader.error)
+        reader.readAsDataURL(blob)
+      })
+      const result = await fetch('/api/ai/tags', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64 }),
+      })
+      const data = await result.json()
+      if (data.success && data.content) {
+        const newTags = data.content.split(/[,，\s]/).map((t: string) => t.trim()).filter((t: string) => t)
+        const uniqueTags = [...new Set([...tags, ...newTags])]
+        setTags(uniqueTags)
+      } else {
+        setAiError({ type: 'tags', msg: friendlyAIError(data.error) })
+        setTimeout(() => setAiError(null), 5000)
       }
-      
-      reader.readAsDataURL(blob)
     } catch (error) {
-      console.error('AI 生成标签失败', error)
+      setAiError({ type: 'tags', msg: friendlyAIError(error instanceof Error ? error.message : String(error)) })
+      setTimeout(() => setAiError(null), 5000)
     } finally {
+      if (opened) await setCloudAIEnabled(false)
+      setAiStatus(prev => ({ ...prev, enableCloudAI: false, available: false }))
       setIsGeneratingTags(false)
     }
   }
@@ -312,6 +329,7 @@ export default function UploadEditPanel({ file, isOpen, onClose, onUploadComplet
     if (!currentFile) return <File size={48} className="text-gray-400" />
     
     if (currentFile.type.startsWith('image/')) {
+      // eslint-disable-next-line jsx-a11y/alt-text -- lucide Image 图标组件(SVG),非 HTML <img>,规则误报
       return <Image size={48} className="text-blue-500" />
     }
     if (isVideoFile(currentFile)) {
@@ -350,30 +368,40 @@ const getFileTypeName = () => {
       )
     }
     
-    if (!aiStatus.available) {
+    if (aiStatus.error) {
       return (
         <button
           type="button"
-          disabled={isLoading}
-          title="AI 功能未启用"
-          className="flex items-center gap-1 px-2 py-1 text-xs text-primary hover:bg-primary/10 rounded-md transition-colors disabled:opacity-50"
+          disabled
+          className="flex items-center gap-1 px-2 py-1 text-xs text-gray-400 rounded-md"
+          title={aiStatus.error}
         >
-          {isLoading ? (
-            <>
-              <Loader2 size={12} className="animate-spin" />
-              {'AI 生成中...'}
-            </>
-          ) : (
-            <>
-              <Sparkles size={12} />
-              AI {type === 'description' ? '生成描述' : '生成标签'}
-            </>
-          )}
+          <Download size={12} />
+          AI 未配置
         </button>
       )
     }
-    
-    return null
+    // key 已配置即显示"AI 生成":点击走单次触发开关(临时开 → 生成 → 立即关)。
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={isLoading}
+        className="flex items-center gap-1 px-2 py-1 text-xs text-primary hover:bg-primary/10 rounded-md transition-colors disabled:opacity-50"
+      >
+        {isLoading ? (
+          <>
+            <Loader2 size={12} className="animate-spin" />
+            生成中..
+          </>
+        ) : (
+          <>
+            <Sparkles size={12} />
+            AI {type === 'description' ? '生成' : '推荐'}
+          </>
+        )}
+      </button>
+    )
   }
 
   const canShowAI = currentFile?.type.startsWith('image/')
@@ -410,6 +438,7 @@ const getFileTypeName = () => {
                       <span className="text-sm text-gray-500 dark:text-gray-400">AI 正在分析图片内容...</span>
                     </div>
                   ) : previewUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- 上传前预览(blob/object URL),next/image 对动态 URL 优化无益且需固定尺寸,原生 img 更合适
                     <img
                       src={previewUrl}
                       alt="Preview"
@@ -480,6 +509,12 @@ const getFileTypeName = () => {
                   </label>
                   {canShowAI && getAIButton('description', handleAIGenerateDescription, isGeneratingDescription)}
                 </div>
+                {aiError?.type === 'description' && (
+                  <p className="text-xs text-red-500 dark:text-red-400 mt-1 flex items-center gap-1">
+                    <AlertCircle size={12} />
+                    {aiError.msg}
+                  </p>
+                )}
                 <textarea
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
@@ -496,6 +531,12 @@ const getFileTypeName = () => {
                   </label>
                   {canShowAI && getAIButton('tags', handleAIGenerateTags, isGeneratingTags)}
                 </div>
+                {aiError?.type === 'tags' && (
+                  <p className="text-xs text-red-500 dark:text-red-400 mt-1 flex items-center gap-1">
+                    <AlertCircle size={12} />
+                    {aiError.msg}
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-1 mb-2">
                   {tags.map((tag) => (
                     <span

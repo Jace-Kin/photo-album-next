@@ -1,5 +1,6 @@
 export const APP_NAME = '溪溪成长影集'
 
+// 自动播放间隔:前端唯一来源。DB Settings.autoPlayInterval 是遗留未消费字段(supa 检验前后端零引用),勿双写。
 export const AUTO_PLAY_INTERVAL = 2700
 
 export const BANNER_INTERVAL = 3000

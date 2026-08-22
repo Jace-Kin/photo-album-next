@@ -1,8 +1,0 @@
-- [x] next.config.ts 已启用图片优化
-- [x] PhotoGrid.tsx 已使用 Image 组件
-- [x] PhotoModal.tsx 已使用 Image 组件
-- [x] BannerSlider.tsx 保持原生 img（需要 ref 提取颜色）
-- [x] MasonryLayout.tsx 已使用 Image 组件
-- [x] 图片加载性能已优化（懒加载、占位符）
-- [x] 响应式图片正常工作
-- [x] 构建成功无错误

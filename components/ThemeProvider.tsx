@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
+import { useMounted } from '@/lib/hooks'
 import { usePhotoStore } from '@/lib/store'
 
 const getSystemTheme = (): 'light' | 'dark' => {
@@ -12,7 +13,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   const theme = usePhotoStore((state) => state.theme)
   const themeSource = usePhotoStore((state) => state.themeSource)
   const setThemeFromSystem = usePhotoStore((state) => state.setThemeFromSystem)
-  const [mounted, setMounted] = useState(false)
+  const mounted = useMounted()
 
   // On mount, sync with store theme immediately to avoid flash
   useLayoutEffect(() => {
@@ -29,10 +30,6 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     
     return () => clearTimeout(timeout)
   }, [theme])
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
 
   useEffect(() => {
     if (themeSource !== 'system') return

@@ -4,7 +4,7 @@ import path from 'path'
 import { promisify } from 'util'
 import { prisma } from '@/lib/db'
 import { revalidateGallery } from '@/lib/actions/revalidation'
-import { isAuthenticated } from '@/lib/auth'
+import { requireAdmin } from '@/lib/auth'
 import {
   compressImageBuffer,
   sanitizeFilename,
@@ -27,7 +27,7 @@ async function getImageMetadata(filePath: string): Promise<{ date?: string; widt
     let date: string | undefined
     if (metadata.exif) {
       const exifString = metadata.exif.toString('utf8')
-      const match = exifString.match(/DateTimeOriginal[^\\x00]*?(\\d{4}:\\d{2}:\\d{2})/)
+      const match = exifString.match(/DateTimeOriginal[^\x00]*?(\d{4}:\d{2}:\d{2})/)
       if (match?.[1]) {
         const [year, month, day] = match[1].split(':')
         date = `${year}-${month}-${day}`
@@ -41,9 +41,10 @@ async function getImageMetadata(filePath: string): Promise<{ date?: string; widt
 
 export async function POST(request: NextRequest) {
   try {
-  if (!isAuthenticated(request)) {
-    return NextResponse.json({ error: '???,????' }, { status: 401 })
-  }
+    const _auth = requireAdmin(request)
+    if (!_auth.ok) {
+      return NextResponse.json({ success: false, error: _auth.error }, { status: _auth.status })
+    }
     const formData = await request.formData()
     const file = formData.get('file') as File | null
     const description = formData.get('description') as string | null
@@ -76,7 +77,7 @@ export async function POST(request: NextRequest) {
     const buffer = Buffer.from(bytes)
     
     // Use shared compression utility
-    const { buffer: finalBuffer, width, height } = await compressImageBuffer(buffer, sanitizedName)
+    const { buffer: finalBuffer } = await compressImageBuffer(buffer, sanitizedName)
     const filePath = path.join(PHOTOS_DIR, sanitizedName)
     await promisify(writeFile)(filePath, finalBuffer)
 
@@ -117,31 +118,13 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function PUT(request: NextRequest) {
-  try {
-  if (!isAuthenticated(request)) {
-    return NextResponse.json({ error: '???,????' }, { status: 401 })
-  }
-    const body = await request.json()
-    const { photos } = body
-
-    if (!Array.isArray(photos)) {
-      return NextResponse.json({ error: 'Invalid data: photos must be an array' }, { status: 400 })
-    }
-
-    await revalidateGallery()
-    return NextResponse.json({ success: true })
-  } catch {
-    return NextResponse.json({ error: 'Failed to save photos' }, { status: 500 })
-  }
-}
-
-export async function OPTIONS() {
+export async function OPTIONS(request: NextRequest) {
   return new NextResponse(null, {
     status: 204,
     headers: {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+      // 生产环境从 '通配符 *' 收紧为请求来源 origin
+      'Access-Control-Allow-Origin': process.env.NODE_ENV === 'development' ? '*' : (request.headers.get('origin') || ''),
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type',
     },
   })

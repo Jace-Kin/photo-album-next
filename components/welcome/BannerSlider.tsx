@@ -1,10 +1,12 @@
 'use client'
 
 import { useState, useEffect, useRef, forwardRef, useImperativeHandle, useCallback, useMemo } from 'react'
+import { useIsMobile } from '@/lib/hooks'
 import Image from 'next/image'
-import { BANNER_MEDIA, type MediaItem } from '@/lib/constants/bannerMedia'
+import type { CarouselItem } from '@/lib/services/carousel'
 
 interface BannerSliderProps {
+  items: CarouselItem[]
   interval?: number
   onIndexChange?: (index: number, mediaElement: HTMLImageElement | HTMLVideoElement | null, mediaType: 'image' | 'video') => void
 }
@@ -18,28 +20,17 @@ export interface BannerSliderRef {
 const SWIPE_THRESHOLD = 50
 
 const BannerSlider = forwardRef<BannerSliderRef, BannerSliderProps>(
-  ({ interval = 2000, onIndexChange }, ref) => {
+  ({ items, interval = 2000, onIndexChange }, ref) => {
+    const mediaItems: CarouselItem[] = items
     const [currentIndex, setCurrentIndex] = useState(0)
-    const [mediaItems, setMediaItems] = useState<MediaItem[]>([])
     const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null)
     const [isSwiping, setIsSwiping] = useState(false)
     const [isPaused, setIsPaused] = useState(false)
     const [loadedImages, setLoadedImages] = useState<Set<number>>(new Set())
-    const [isMobile, setIsMobile] = useState(false)
+    const isMobile = useIsMobile()
     const mediaRefs = useRef<Map<string, HTMLImageElement | HTMLVideoElement>>(new Map())
     const intervalRef = useRef<NodeJS.Timeout | null>(null)
     const isPinchingRef = useRef(false)
-
-    useEffect(() => {
-      setMediaItems(BANNER_MEDIA)
-      
-      const checkMobile = () => {
-        setIsMobile(window.innerWidth < 768)
-      }
-      checkMobile()
-      window.addEventListener('resize', checkMobile)
-      return () => window.removeEventListener('resize', checkMobile)
-    }, [])
 
     const effectiveInterval = useMemo(() => {
       if (typeof navigator !== 'undefined' && 'connection' in navigator) {
@@ -205,7 +196,7 @@ const BannerSlider = forwardRef<BannerSliderRef, BannerSliderProps>(
         {mediaItems.map((media, index) => (
           <div
             key={media.src}
-            className={`absolute inset-0 transition-opacity duration-1000 ${
+            className={`absolute inset-0 transition-opacity duration-300 ${
               index === currentIndex ? 'opacity-100' : 'opacity-0'
             }`}
           >

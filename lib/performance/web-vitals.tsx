@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 
 export type MetricName = 'lcp' | 'fid' | 'cls' | 'ttfb' | 'fcp' | 'inp'
 
@@ -85,7 +85,7 @@ export interface UseWebVitalsReturn {
 export function useWebVitals(options: UseWebVitalsOptions = {}): UseWebVitalsReturn {
   const { onMetric: externalOnMetric, reportAllChanges = false, thresholds: customThresholds } = options
 
-  const thresholds = { ...DEFAULT_THRESHOLDS, ...customThresholds }
+  const thresholds = useMemo(() => ({ ...DEFAULT_THRESHOLDS, ...customThresholds }), [customThresholds])
 
   const [metrics, setMetrics] = useState<PerformanceMetrics>({
     lcp: null,
@@ -369,44 +369,29 @@ export function usePerformanceBudget(
 ): UsePerformanceBudgetReturn {
   const { budget, warningThreshold = 0.8, onViolation } = options
   const { metrics } = useWebVitals()
-  const [violations, setViolations] = useState<BudgetViolation[]>([])
-
-  useEffect(() => {
-    const newViolations: BudgetViolation[] = []
-
+  // P2: violations 改派生(useMemo)消除 set-state-in-effect;reference 稳定,warnings/errors 直接 filter。
+  const violations = useMemo<BudgetViolation[]>(() => {
+    const result: BudgetViolation[] = []
     Object.entries(budget).forEach(([name, budgetValue]) => {
       const metricName = name as MetricName
       const currentValue = metrics[metricName]
-
       if (currentValue !== null && budgetValue !== undefined) {
         const warningLevel = budgetValue * warningThreshold
-
         if (currentValue > budgetValue) {
-          const violation: BudgetViolation = {
-            metric: metricName,
-            value: currentValue,
-            budget: budgetValue,
-            type: 'error',
-            message: `${metricName.toUpperCase()} exceeds budget: ${currentValue.toFixed(2)} > ${budgetValue}`,
-          }
-          newViolations.push(violation)
-          if (onViolation) onViolation(violation)
+          result.push({ metric: metricName, value: currentValue, budget: budgetValue, type: 'error', message: `${metricName.toUpperCase()} exceeds budget: ${currentValue.toFixed(2)} > ${budgetValue}` })
         } else if (currentValue > warningLevel) {
-          const violation: BudgetViolation = {
-            metric: metricName,
-            value: currentValue,
-            budget: budgetValue,
-            type: 'warning',
-            message: `${metricName.toUpperCase()} approaching budget limit: ${currentValue.toFixed(2)} / ${budgetValue} (${Math.round((currentValue / budgetValue) * 100)}%)`,
-          }
-          newViolations.push(violation)
-          if (onViolation) onViolation(violation)
+          result.push({ metric: metricName, value: currentValue, budget: budgetValue, type: 'warning', message: `${metricName.toUpperCase()} approaching budget limit: ${currentValue.toFixed(2)} / ${budgetValue} (${Math.round((currentValue / budgetValue) * 100)}%)` })
         }
       }
     })
+    return result
+  }, [metrics, budget, warningThreshold])
 
-    setViolations(newViolations)
-  }, [metrics, budget, warningThreshold, onViolation])
+  // onViolation 外部通知用独立 effect:metrics 变化导致 violations 变化时触发,保持原"每次 metrics 变即通知"语义。
+  useEffect(() => {
+    if (!onViolation) return
+    violations.forEach((v) => onViolation(v))
+  }, [violations, onViolation])
 
   const warnings = violations.filter((v) => v.type === 'warning')
   const errors = violations.filter((v) => v.type === 'error')

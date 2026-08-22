@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db'
-
-import { isAuthenticated } from '@/lib/auth'
+import { requireAdmin } from '@/lib/auth'
 
 export async function GET() {
   try {
@@ -21,9 +20,10 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
-  if (!isAuthenticated(request)) {
-    return NextResponse.json({ error: '???,????' }, { status: 401 })
-  }
+    const _auth = requireAdmin(request)
+    if (!_auth.ok) {
+      return NextResponse.json({ success: false, error: _auth.error }, { status: _auth.status })
+    }
     const { welcomeMessage } = await request.json()
     
     const settings = await prisma.settings.upsert({

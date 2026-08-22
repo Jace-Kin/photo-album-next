@@ -18,9 +18,10 @@ export function ContentView({ bridge, showFavorites, resourceView }: ContentView
   const [data, setData] = useState<WindowData>(EMPTY)
   const [showSearch, setShowSearch] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const [viewKey, setViewKey] = useState(0)
+  const [viewKey, setViewKey] = useState(0) // 强制重新渲染的 key
 
   // 轮询读取 Listen1 scope 的当前窗口数据(600ms)。
+  // Angular 数据变化后下次采样即反映。第一版用轮询,后续可改 $rootScope.$on 事件。
   useEffect(() => {
     const sample = () => setData(bridge.readWindow())
     const id = setInterval(sample, 600)
@@ -42,11 +43,12 @@ export function ContentView({ bridge, showFavorites, resourceView }: ContentView
   useEffect(() => {
     const checkBack = () => {
       const d = bridge.readWindow()
+      // 如果 Angular scope 已被重置(playlistTitle 为空)，强制更新视图
       if (!d.playlistTitle && data.playlistTitle) {
         setData(d)
       }
     }
-    const id = setInterval(checkBack, 200)
+    const id = setInterval(checkBack, 200) // 更高频率检查返回状态
     return () => clearInterval(id)
   }, [bridge, data.playlistTitle])
 
@@ -56,8 +58,8 @@ export function ContentView({ bridge, showFavorites, resourceView }: ContentView
 
   return (
     <div className="relative flex-1 flex flex-col min-w-0">
-      {/* 搜索栏:搜索视图或主动点击搜索按钮时显示 */}
-      {(isSearchView || showSearch) && (
+      {/* 搜索栏:仅在搜索视图显示 */}
+      {isSearchView && (
         <SearchBar onSearch={(kw) => { bridge.search(kw); setShowSearch(false) }} />
       )}
       {/* 顶部条:标题 + 搜索触发 */}
@@ -69,12 +71,12 @@ export function ContentView({ bridge, showFavorites, resourceView }: ContentView
             </button>
           )}
           <h2 className="text-base font-semibold text-gray-800 dark:text-gray-100 truncate">
-            {showFavorites ? '收藏歌曲' : showSearch ? '搜索' : isSearchView ? '搜索结果' : data.playlistTitle || '发现音乐'}
+            {showFavorites ? '收藏歌曲' : isSearchView ? '搜索结果' : data.playlistTitle || '发现音乐'}
           </h2>
         </div>
-        {!isSearchView && !showFavorites && !showSearch && (
+        {!isSearchView && !showFavorites && (
           <button
-            onClick={() => { setShowSearch(true) }}
+            onClick={() => { bridge.nav.showTag(3); setShowSearch(true) }}
             className="grid place-items-center w-9 h-9 rounded-full text-gray-500 hover:bg-primary/10 hover:text-primary transition-colors"
             title="搜索"
           >

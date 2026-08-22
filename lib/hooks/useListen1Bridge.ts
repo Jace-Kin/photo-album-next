@@ -1,6 +1,15 @@
 'use client'
+// react-hooks/refs:本 hook 内部用 useRef 持有 iframe 元素(onLoad 时 ref.current 已就绪),
+// 不在渲染期访问 .current,仅在事件回调/effect/定时器内访问。规则误报,文件级降级。
 /* eslint-disable react-hooks/refs */
 
+// Listen1 iframe 桥接:把 iframe 内的 AngularJS Listen1 降级为"无头播放引擎"。
+// 控制:转发 window.l1Player(togglePlayPause/next/prev/seek/setVolume/setLoopMode)。
+// 导航:取 NavigationController/InstantSearchController scope 调 showPlaylist/showTag/
+//   toggleNowPlaying/openUrl,搜索设 searchScope.keywords + $apply。
+// 状态:订阅 win.addPlayerListener('front', cb) 的 FRAME_UPDATE/LOAD/PLAYLIST/PLAY_STATE
+//   事件流,转成 React state,免轮询。
+// 主题:依赖 listen1.html 既有 500ms 轮询把父窗口 .dark 同步到 iframe,React 侧不参与。
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 export interface Listen1Song {
@@ -81,6 +90,7 @@ export interface Listen1Bridge {
   removeFavorite: (id: string) => void
 }
 
+// 标签:2=首页推荐,3=搜索,4=设置,5=打开URL,6=平台用户歌单
 export const TAG_HOME = 2
 export const TAG_SEARCH = 3
 
@@ -116,6 +126,8 @@ type IframeWindow = Window & {
 }
 
 export function useListen1Bridge(): Listen1Bridge {
+  // 用 useRef 持有 iframe:DOM 挂载时 React 同步设 ref.current(先于 onLoad 事件),
+  // 避免 onLoad 触发时 useState 的 state 更新尚未提交导致 getDoc/getWin 返回 null。
   const iframeEl = useRef<HTMLIFrameElement | null>(null)
   const localMusicTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const [ready, setReady] = useState(false)
@@ -126,6 +138,7 @@ export function useListen1Bridge(): Listen1Bridge {
   const [loopMode, setLoopModeState] = useState(0)
   const [playlist, setPlaylist] = useState<Listen1Song[]>([])
   
+  // ---------- 收藏功能(持久化到 localStorage + 服务端文件) ----------
   const FAVORITES_KEY = 'music_player_favorites'
   const [favorites, setFavorites] = useState<Listen1Song[]>(() => {
     if (typeof window === 'undefined') return []
@@ -137,6 +150,7 @@ export function useListen1Bridge(): Listen1Bridge {
     }
   })
 
+  // 同步收藏数据到服务端文件(确保重启服务器后数据不丢失)
   const syncFavoritesToServer = useCallback(async (favs: Listen1Song[]) => {
     try {
       await fetch('/api/music-data', {
@@ -145,10 +159,11 @@ export function useListen1Bridge(): Listen1Bridge {
         body: JSON.stringify({ key: FAVORITES_KEY, value: favs }),
       })
     } catch {
-      // ignore
+      // ignore - 服务端同步失败不影响本地使用
     }
   }, [])
 
+  // 启动时从服务端加载收藏数据
   const loadFavoritesFromServer = useCallback(async () => {
     try {
       const res = await fetch('/api/music-data')
@@ -156,12 +171,14 @@ export function useListen1Bridge(): Listen1Bridge {
         const data = await res.json()
         const serverFavs = data[FAVORITES_KEY] as Listen1Song[] | undefined
         if (serverFavs && Array.isArray(serverFavs) && serverFavs.length > 0) {
+          // 如果服务端有数据且本地没有，使用服务端数据
           const local = localStorage.getItem(FAVORITES_KEY)
           const localFavs = local ? JSON.parse(local) : []
           if (localFavs.length === 0) {
             setFavorites(serverFavs)
             localStorage.setItem(FAVORITES_KEY, JSON.stringify(serverFavs))
           } else {
+            // 合并本地和服务端数据，以本地为准并同步到服务端
             await syncFavoritesToServer(localFavs)
           }
         }
@@ -178,6 +195,7 @@ export function useListen1Bridge(): Listen1Bridge {
     } catch {
       // ignore
     }
+    // 异步同步到服务端
     syncFavoritesToServer(favs)
   }, [syncFavoritesToServer])
 
@@ -204,8 +222,10 @@ export function useListen1Bridge(): Listen1Bridge {
 
   const getDoc = useCallback(() => iframeEl.current?.contentDocument ?? null, [])
 
+  // ---------- 本地音乐数据(持久化到 iframe localStorage + 服务端文件) ----------
   const LOCAL_MUSIC_KEY = 'lmplaylist_reserve'
 
+  // 读取 iframe localStorage 中的本地音乐数据
   const readLocalMusicFromIframe = useCallback((): unknown | null => {
     try {
       const doc = getDoc()
@@ -220,6 +240,7 @@ export function useListen1Bridge(): Listen1Bridge {
     }
   }, [getDoc])
 
+  // 写入本地音乐数据到 iframe localStorage
   const writeLocalMusicToIframe = useCallback((data: unknown): void => {
     try {
       const doc = getDoc()
@@ -232,10 +253,12 @@ export function useListen1Bridge(): Listen1Bridge {
     }
   }, [getDoc])
 
+  // 同步本地音乐数据到服务端(定期调用)
   const syncLocalMusicToServer = useCallback(async () => {
     try {
       const data = readLocalMusicFromIframe()
       if (data == null) return
+      // 仅同步有实质数据的本地音乐，避免把空默认值覆盖服务端
       const objData = data as { tracks?: unknown[] }
       const hasTracks = Array.isArray(objData?.tracks) && objData.tracks.length > 0
       if (!hasTracks) return
@@ -249,6 +272,7 @@ export function useListen1Bridge(): Listen1Bridge {
     }
   }, [readLocalMusicFromIframe])
 
+  // 启动时从服务端恢复本地音乐数据
   const loadLocalMusicFromServer = useCallback(async () => {
     try {
       const res = await fetch('/api/music-data')
@@ -256,6 +280,7 @@ export function useListen1Bridge(): Listen1Bridge {
       const data = await res.json()
       const serverData = data[LOCAL_MUSIC_KEY] as { tracks?: unknown[] } | null
       if (!serverData || !Array.isArray(serverData.tracks) || serverData.tracks.length === 0) return
+      // 如果 iframe 本地没有数据，从服务端恢复
       const localData = readLocalMusicFromIframe()
       const localHasTracks = localData != null && Array.isArray((localData as { tracks?: unknown[] })?.tracks) 
         ? (localData as { tracks: unknown[] }).tracks.length > 0 
@@ -272,6 +297,7 @@ export function useListen1Bridge(): Listen1Bridge {
 
   const getAngular = useCallback((): AngularLike | null => getWin()?.angular ?? null, [getWin])
 
+  // 安全调 scope 方法:取 ng-controller 元素 scope，先尝试 $apply，失败则 $evalAsync
   const withScope = useCallback(
     <T,>(controllerAttr: string, fn: (scope: Record<string, unknown>) => T): T | undefined => {
       const doc = getDoc()
@@ -288,6 +314,7 @@ export function useListen1Bridge(): Listen1Bridge {
             result = fn(scope as Record<string, unknown>)
           })
         } catch {
+          // $apply 失败时用 $evalAsync 兜底
           ;(scope as unknown as { $evalAsync: (fn: () => void) => void }).$evalAsync(() => {
             result = fn(scope as Record<string, unknown>)
           })
@@ -300,6 +327,7 @@ export function useListen1Bridge(): Listen1Bridge {
     [getDoc, getAngular],
   )
 
+  // ---------- 播放控制 ----------
   const playerControl: BridgePlayerControl = {
     play: () => getPlayer()?.play(),
     pause: () => getPlayer()?.pause(),
@@ -327,33 +355,26 @@ export function useListen1Bridge(): Listen1Bridge {
     clearPlaylist: () => getPlayer()?.clearPlaylist(),
   }
 
+  // ---------- 导航 ----------
   const nav: BridgeNav = {
     showPlaylist: (listId: string) => {
-      // 同时直接操作所有 NavigationController 实例的 $scope，确保调用执行
+      // 直接操作 $scope，不依赖 $apply/$evalAsync
+      // ContentView 轮询会检测变化
       try {
         const doc = getDoc()
         const angular = getAngular()
         if (!doc || !angular) return
-        doc.querySelectorAll('[ng-controller="NavigationController"], [ng-controller^="NavigationController"]').forEach((el) => {
-          try {
-            const scope = angular.element(el).scope() as Record<string, unknown>
-            if (!scope) return
-            const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
-            if (fn) fn.call(scope, listId)
-            // 先尝试 $apply，失败则用 $digest 兜底
-            try {
-              ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
-            } catch {
-              try {
-                ;(scope as unknown as { $digest: () => void }).$digest()
-              } catch {
-                // ignore
-              }
-            }
-          } catch {
-            // ignore
-          }
-        })
+        const el = doc.querySelector('[ng-controller="NavigationController"]')
+        if (!el) return
+        const scope = angular.element(el).scope() as Record<string, unknown>
+        if (!scope) return
+        const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
+        if (fn) fn.call(scope, listId)
+        try {
+          ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+        } catch {
+          // ignore
+        }
       } catch {
         // ignore
       }
@@ -365,16 +386,18 @@ export function useListen1Bridge(): Listen1Bridge {
       })
     },
     toggleNowPlaying: () => {
+      // 直接操作 $scope，不依赖 Angular 脏检查
       const doc = getDoc()
       const angular = getAngular()
       if (!doc || !angular) return
       try {
-        const el = doc.querySelector('[ng-controller="NavigationController"]') || doc.querySelector('[ng-controller^="NavigationController"]')
+        const el = doc.querySelector('[ng-controller="NavigationController"]')
         if (!el) return
         const scope = angular.element(el).scope() as Record<string, unknown>
         if (!scope) return
         scope.is_window_hidden = 0
         scope.window_type = 'track'
+        // 尝试触发 Angular 脏检查（不保证成功）
         try {
           ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
         } catch {
@@ -385,15 +408,17 @@ export function useListen1Bridge(): Listen1Bridge {
       }
     },
     closeNowPlaying: () => {
+      // 关闭 NowPlaying 窗口，仅隐藏窗口，不清空导航栈
       const doc = getDoc()
       const angular = getAngular()
       if (!doc || !angular) return
       try {
-        const el = doc.querySelector('[ng-controller="NavigationController"]') || doc.querySelector('[ng-controller^="NavigationController"]')
+        const el = doc.querySelector('[ng-controller="NavigationController"]')
         if (!el) return
         const scope = angular.element(el).scope() as Record<string, unknown>
         if (!scope) return
         scope.is_window_hidden = 1
+        // 尝试触发 Angular 脏检查
         try {
           ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
         } catch {
@@ -409,14 +434,17 @@ export function useListen1Bridge(): Listen1Bridge {
       })
     },
     back: () => {
+      // 直接操作 $scope 属性，不依赖 Angular 脏检查($apply/$evalAsync 可能在 $digest 中断后失效)。
+      // ContentView 每 600ms 轮询 readWindow() 检测变化，无需 Angular 视图更新。
       const doc = getDoc()
       const angular = getAngular()
       if (!doc || !angular) return
       try {
-        const el = doc.querySelector('[ng-controller="NavigationController"]') || doc.querySelector('[ng-controller^="NavigationController"]')
+        const el = doc.querySelector('[ng-controller="NavigationController"]')
         if (!el) return
         const scope = angular.element(el).scope() as Record<string, unknown>
         if (!scope) return
+        // 重置所有导航状态，回到首页
         scope.current_tag = 2
         scope.is_window_hidden = 1
         scope.songs = []
@@ -424,6 +452,7 @@ export function useListen1Bridge(): Listen1Bridge {
         scope.cover_img_url = ''
         scope.window_url_stack = []
         scope.window_poped_url_stack = []
+        // 尝试触发 Angular 脏检查（不保证成功，但 ContentView 轮询会兜底）
         try {
           ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
         } catch {
@@ -439,11 +468,12 @@ export function useListen1Bridge(): Listen1Bridge {
       })
     },
     switchPlatform: (platform: string) => {
+      // 直接操作 NavigationController scope 切换到首页
       const doc = getDoc()
       const angular = getAngular()
       if (!doc || !angular) return
       try {
-        const navEl = doc.querySelector('[ng-controller="NavigationController"]') || doc.querySelector('[ng-controller^="NavigationController"]')
+        const navEl = doc.querySelector('[ng-controller="NavigationController"]')
         if (navEl) {
           const navScope = angular.element(navEl).scope() as Record<string, unknown>
           if (navScope) {
@@ -464,6 +494,9 @@ export function useListen1Bridge(): Listen1Bridge {
       } catch {
         // ignore
       }
+      // 延迟到下一 tick 调 changeTab:确保 showTag 的 current_tag/is_window_hidden
+      // 同步赋值已被 Angular 评估。对全部 PlayListController 实例(桌面/移动两分支)都切。
+      // 直接调用 changeTab，不通过 $apply/$evalAsync，ContentView 轮询会检测变化。
       setTimeout(() => {
         const doc2 = getDoc()
         const angular2 = getAngular()
@@ -474,6 +507,7 @@ export function useListen1Bridge(): Listen1Bridge {
             if (!scope) return
             const fn = scope.changeTab as ((name: string) => void) | undefined
             if (fn) fn.call(scope, platform)
+            // 触发 Angular 脏检查确保 PlayListController 模板重新渲染
             try {
               ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
             } catch {
@@ -486,6 +520,7 @@ export function useListen1Bridge(): Listen1Bridge {
       }, 50)
     },
     changeFilter: (filterId: string) => {
+      // 调用 PlayListController.changeFilter 加载指定分类资源（如 toplist 排行榜）
       const doc = getDoc()
       const angular = getAngular()
       if (!doc || !angular) return
@@ -509,14 +544,16 @@ export function useListen1Bridge(): Listen1Bridge {
 
   const search = useCallback(
     (keyword: string) => {
+      // 先用 withScope 设置 keywords（触发 Angular 脏检查）
       withScope('InstantSearchController', (scope) => {
         scope.keywords = keyword
       })
+      // 同时直接操作 $scope 确保 keywords 被设置并触发脏检查
       try {
         const doc = getDoc()
         const angular = getAngular()
         if (!doc || !angular) return
-        const el = doc.querySelector('[ng-controller="InstantSearchController"]') || doc.querySelector('[ng-controller^="InstantSearchController"]')
+        const el = doc.querySelector('[ng-controller="InstantSearchController"]')
         if (!el) return
         const scope = angular.element(el).scope() as Record<string, unknown>
         if (!scope) return
@@ -533,15 +570,18 @@ export function useListen1Bridge(): Listen1Bridge {
     [withScope, getDoc, getAngular],
   )
 
+  // ---------- 读取 scope 数据(供 ContentView/NowPlaying 在 effect 内调用) ----------
   const readWindow = useCallback((): WindowData => {
     const doc = getDoc()
     const angular = getAngular()
     if (!doc || !angular) return { songs: [], playlistTitle: '', coverImg: '', currentTag: 2, searchKeywords: '', gridResult: [] }
     try {
-      const navEl = doc.querySelector('[ng-controller="NavigationController"]') || doc.querySelector('[ng-controller^="NavigationController"]')
+      const navEl = doc.querySelector('[ng-controller="NavigationController"]')
       const navScope = navEl ? angular.element(navEl).scope() : null
-      const searchEl = doc.querySelector('[ng-controller="InstantSearchController"]') || doc.querySelector('[ng-controller^="InstantSearchController"]')
+      const searchEl = doc.querySelector('[ng-controller="InstantSearchController"]')
       const searchScope = searchEl ? angular.element(searchEl).scope() : null
+      // PlayListController 有多个实例(桌面/移动两布局分支),取当前有数据的那个。
+      // querySelector 只返回第一个,可能不是用户可见分支,故遍历全部取非空 result。
       const playlistEls = doc.querySelectorAll('[ng-controller="PlayListController"]')
       let gridResult: { id?: string; cover_img_url?: string; title?: string }[] = []
       playlistEls.forEach((el) => {
@@ -551,10 +591,12 @@ export function useListen1Bridge(): Listen1Bridge {
         if (Array.isArray(r) && r.length > 0) gridResult = r
       })
       const songs = (navScope?.songs as Listen1Song[] | undefined) || (searchScope?.result as Listen1Song[] | undefined) || []
+      // 直接访问 $$value_ 属性，这是 AngularJS 存储实际值的地方
       const getScopeValue = (scope: unknown, prop: string): string => {
         if (!scope || typeof scope !== 'object') return ''
         const rawValue = (scope as Record<string, unknown>)[prop]
         if (rawValue == null) return ''
+        // 如果是对象，尝试访问 $$value_ 属性
         const obj = rawValue as unknown as { $$value_: unknown }
         if (obj && obj.$$value_ !== undefined) {
           return String(obj.$$value_)
@@ -565,6 +607,7 @@ export function useListen1Bridge(): Listen1Bridge {
       const coverImg = getScopeValue(navScope, 'cover_img_url')
       const currentTag = getScopeValue(navScope, 'current_tag')
       const searchKeywords = getScopeValue(searchScope, 'keywords')
+      // gridResult 中的对象可能包含模板字符串，直接访问 $$value_
       const processedGridResult = gridResult.map((item) => ({
         id: item.id,
         cover_img_url: getScopeValue(item, 'cover_img_url'),
@@ -593,6 +636,10 @@ export function useListen1Bridge(): Listen1Bridge {
       const rawArray = scope?.lyricArray as { seconds: number; content: string; translationFlag: boolean; lineNumber: number }[] | undefined
       const line = scope?.lyricLineNumber as number | undefined
       if (!Array.isArray(rawArray)) return { lines: [], lineNumber: -1 }
+
+      // Angular 的 lyricArray 包含原文和翻译行混合在一起。
+      // translationFlag=false 为原文, translationFlag=true 为翻译。
+      // 合并翻译到对应的原文行,输出 { time: 秒, text: 内容, tr: 翻译 }。
       const originals: { time: number; text: string; tr?: string }[] = []
       const translations: { time: number; text: string }[] = []
       rawArray.forEach((item) => {
@@ -603,8 +650,11 @@ export function useListen1Bridge(): Listen1Bridge {
           originals.push(entry)
         }
       })
+
+      // 将翻译合并到对应的原文行
       let transIdx = 0
       const merged = originals.map((orig) => {
+        // 找到时间匹配或最接近的翻译
         while (transIdx < translations.length && translations[transIdx].time < orig.time) {
           transIdx++
         }
@@ -613,17 +663,23 @@ export function useListen1Bridge(): Listen1Bridge {
         }
         return orig
       })
+
       return { lines: merged, lineNumber: typeof line === 'number' ? line : -1 }
     } catch {
       return { lines: [], lineNumber: -1 }
     }
   }, [getDoc, getAngular])
 
+  // ---------- iframe 加载后:注入隐藏样式 + 订阅事件 ----------
+  // onLoad 触发时 iframe HTML 已加载,但 AngularJS bootstrap 和 l1Player 初始化可能
+  // 尚未完成(子脚本异步执行)。故:注入隐藏样式立即做;player listener 注册
+  // 需等 angular+l1Player+addPlayerListener 就绪,用轮询重试。
   const onIframeLoad = useCallback(() => {
     const doc = getDoc()
     const win = getWin()
     if (!doc || !win) return
 
+    // 注入隐藏样式:立即执行,不依赖 Angular。
     const styleId = '__l1_hide_shell__'
     if (!doc.getElementById(styleId)) {
       const style = doc.createElement('style')
@@ -633,13 +689,14 @@ export function useListen1Bridge(): Listen1Bridge {
     }
 
     let tries = 0
-    const maxTries = 40
+    const maxTries = 40 // 最多重试 40 次 × 200ms = 8s
     const tryInit = () => {
       tries++
       const w = getWin()
       if (!w) return
       const p = w.l1Player
       const hasListener = typeof w.addPlayerListener === 'function'
+      // 等 l1Player 和 addPlayerListener 都就绪
       if (p?.status && hasListener) {
         setVolumeState(p.status.volume ?? 80)
         setLoopModeState(p.status.loop_mode ?? 0)
@@ -666,11 +723,14 @@ export function useListen1Bridge(): Listen1Bridge {
           }
         })
         setReady(true)
+        // 从服务端加载收藏数据(确保跨端口重启后数据不丢失)
         loadFavoritesFromServer()
+        // 从服务端恢复本地音乐数据 + 定期同步
         loadLocalMusicFromServer()
         const localMusicTimer = setInterval(() => {
           syncLocalMusicToServer()
-        }, 3000)
+        }, 3000) // 每 3 秒同步一次本地音乐数据到服务端
+        // 组件卸载时清理定时器(用 ref 保存引用,避免闭包问题)
         localMusicTimerRef.current = localMusicTimer
         return
       }
@@ -679,16 +739,18 @@ export function useListen1Bridge(): Listen1Bridge {
     tryInit()
   }, [getDoc, getWin, loadFavoritesFromServer, loadLocalMusicFromServer, syncLocalMusicToServer])
 
+  // ref 回调:DOM 挂载时同步设 ref.current(先于 onLoad 事件),供内部 getWin/getDoc 使用。
   const attachIframe = useCallback((el: HTMLIFrameElement | null) => {
     iframeEl.current = el
   }, [])
 
+  // 在 NowPlaying 关闭时重置导航状态，直接操作 $scope 确保状态回到首页
   const resetNav = useCallback(() => {
     const doc = getDoc()
     const angular = getAngular()
     if (!doc || !angular) return
     try {
-      const el = doc.querySelector('[ng-controller="NavigationController"]') || doc.querySelector('[ng-controller^="NavigationController"]')
+      const el = doc.querySelector('[ng-controller="NavigationController"]')
       if (!el) return
       const scope = angular.element(el).scope() as Record<string, unknown>
       if (!scope) return
@@ -709,6 +771,7 @@ export function useListen1Bridge(): Listen1Bridge {
     }
   }, [getDoc, getAngular])
 
+  // 组件卸载时清理本地音乐同步定时器
   useEffect(() => {
     return () => {
       if (localMusicTimerRef.current) {
@@ -734,6 +797,7 @@ export function useListen1Bridge(): Listen1Bridge {
     readWindow,
     readLyrics,
     resetNav,
+    // 收藏功能
     favorites,
     isFavorite,
     toggleFavorite,

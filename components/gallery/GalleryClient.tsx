@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { usePhotoStore } from '@/lib/store'
+import { useShallow } from 'zustand/react/shallow'
 import { useUrlFilterState } from '@/lib/hooks/useUrlFilterState'
 import { useAutoPlay, useKeyboard, useWelcomeTextHeight, useGalleryEdit, usePhotoModal, useDragUpload } from '@/lib/hooks'
 import GalleryHeader from '@/components/header/GalleryHeader'
@@ -13,37 +14,50 @@ import UploadEditPanel from '@/components/editor/UploadEditPanel'
 import ShareModal from '@/components/share/ShareModal'
 import MusicPlayer from '@/components/music/MusicPlayer'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import ExportPanel from '@/components/export/ExportPanel'
 import TypingAnimation from '@/components/welcome/TypingAnimation'
 import type { TypingAnimationRef } from '@/components/welcome/TypingAnimation'
 import GalleryWelcomeBackground from '@/components/gallery/GalleryWelcomeBackground'
+import CarouselEditor from '@/components/gallery/CarouselEditor'
+import WelcomeTextEditor from '@/components/gallery/WelcomeTextEditor'
+import type { CarouselItem } from '@/lib/services/carousel'
 import { WELCOME_MESSAGE, AUTO_PLAY_INTERVAL } from '@/lib/constants'
 import { isReadOnlyMode } from '@/lib/share-mode'
 import { 
   updatePhoto, 
   deletePhoto,
-  reorderPhotos,
   saveAllPhotos
 } from '@/lib/actions/photos'
 import { uploadPhoto } from '@/lib/actions/upload'
-import { Upload } from 'lucide-react'
+import { setCarouselPhotoIds } from '@/lib/actions/carousel'
+import { saveWelcomeMessage } from '@/lib/actions/welcome'
+import { Upload, Images, Pencil } from 'lucide-react'
 import type { Photo } from '@/types'
 
 interface GalleryClientProps {
   initialPhotos: Photo[]
+  initialCarouselItems: CarouselItem[]
 }
 
-export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
+export default function GalleryClient({ initialPhotos, initialCarouselItems }: GalleryClientProps) {
   const router = useRouter()
   const {
     isWelcomePage,
     isEditMode,
     setIsWelcomePage,
-    setIsGalleryVisible,
     toggleEditMode,
     setIsEditMode,
     showExportPanel,
     setShowExportPanel,
-  } = usePhotoStore()
+  } = usePhotoStore(useShallow((s) => ({
+    isWelcomePage: s.isWelcomePage,
+    isEditMode: s.isEditMode,
+    setIsWelcomePage: s.setIsWelcomePage,
+    toggleEditMode: s.toggleEditMode,
+    setIsEditMode: s.setIsEditMode,
+    showExportPanel: s.showExportPanel,
+    setShowExportPanel: s.setShowExportPanel,
+  })))
   
   const {
     sortType,
@@ -90,10 +104,14 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
   const welcomeContainerHeight = useWelcomeTextHeight(typingAnimationRef, { padding: 24, minHeight: 120 })
   const [isShareModalOpen, setIsShareModalOpen] = useState(false)
   const [isMusicPlayerOpen, setIsMusicPlayerOpen] = useState(false)
-  const [editingPhoto, setEditingPhoto] = useState<string | null>(null)
+  const [editingPhoto, setEditingPhoto] = useState<string | null>(null)
+
   const [pendingUploadFile, setPendingUploadFile] = useState<File | null>(null)
   const [showUploadPanel, setShowUploadPanel] = useState(false)
   const [showExitConfirm, setShowExitConfirm] = useState(false)
+  const [carouselItems, setCarouselItems] = useState<CarouselItem[]>(initialCarouselItems)
+  const [isCarouselEditorOpen, setIsCarouselEditorOpen] = useState(false)
+  const [isWelcomeEditorOpen, setIsWelcomeEditorOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const filteredPhotos = useMemo(() => {
@@ -125,11 +143,15 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
       result = result.filter((p) => new Date(p.exifDate || p.date) <= end)
     }
 
-    return result.sort((a, b) => {
-      const dateA = new Date(a.exifDate || a.date)
-      const dateB = new Date(b.exifDate || b.date)
-      return sortType === 'asc' ? dateA.getTime() - dateB.getTime() : dateB.getTime() - dateA.getTime()
+    // 主排序:拍摄日期降序(默认);同日期内按用户手动调整的 order 自定义顺序。
+    // 升序 = 在此综合结果上整体倒转(日期方向 + 组内顺序一并反转)。
+    const sorted = [...result].sort((a, b) => {
+      const dateA = new Date(a.exifDate || a.date).getTime()
+      const dateB = new Date(b.exifDate || b.date).getTime()
+      if (dateB !== dateA) return dateB - dateA
+      return a.order - b.order
     })
+    return sortType === 'asc' ? sorted.reverse() : sorted
   }, [isEditMode, editState.localPhotos, photos, searchQuery, sortType, filter])
 
   const { isAutoPlaying, toggleAutoPlay, stopAutoPlay } = useAutoPlay(filteredPhotos.length)
@@ -137,9 +159,8 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
   useEffect(() => {
     if (isWelcomePage) {
       setIsWelcomePage(false)
-      setIsGalleryVisible(true)
     }
-  }, [isWelcomePage, setIsWelcomePage, setIsGalleryVisible])
+  }, [isWelcomePage, setIsWelcomePage, ])
 
   useEffect(() => {
     setIsReadOnly(isReadOnlyMode())
@@ -239,6 +260,7 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
       ))
     }
     setEditingPhoto(null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- setPhotos 用 prev updater 有意不依赖 photos,避免每次 photos 变重建回调
   }, [editingPhoto, isEditMode, updateLocalPhoto, updatePhoto, setPhotos])
 
   const handleDeletePhoto = useCallback(async (photoId: string) => {
@@ -253,7 +275,7 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
   }, [photos, isModalOpen, filteredPhotos, currentPhotoIndex, closeModal])
 
   const handleReturnToWelcome = useCallback(() => {
-    router.push('/')
+    router.push('/home')
   }, [router])
 
   const handleEditToggle = useCallback(() => {
@@ -315,6 +337,7 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
       }))
 
       await saveAllPhotos({ photos: photosToSave })
+
       
       clearEditState()
       setIsEditMode(false)
@@ -388,6 +411,26 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
     setShowUploadPanel(true)
   }, [])
 
+  // 保存轮播照片:调用 server action 整体替换并更新本地状态
+  const handleSaveCarousel = useCallback(async (photoIds: string[]) => {
+    const result = await setCarouselPhotoIds(photoIds)
+    if (result.success && result.data) {
+      setCarouselItems(result.data)
+    } else {
+      console.error('Failed to save carousel:', result.error)
+    }
+  }, [])
+
+  // 保存欢迎语:调用 server action 更新 settings.welcomeMessage 并刷新本地 TypingAnimation
+  const handleSaveWelcome = useCallback(async (message: string) => {
+    const result = await saveWelcomeMessage(message)
+    if (result.success && result.welcomeMessage !== undefined) {
+      setCustomWelcomeMessage(result.welcomeMessage)
+    } else {
+      console.error('Failed to save welcome message:', result.error)
+    }
+  }, [])
+
   useKeyboard({
     onEscape: () => {
       if (showExportPanel) setShowExportPanel(false)
@@ -411,13 +454,13 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
       onDrop={(e) => handleDrop(e, handleFileDrop)}
     >
       {isPageDragging && isEditMode && (
-        <div className="fixed inset-0 bg-primary/10 dark:bg-primary/5 border-4 border-dashed border-primary z-50 flex items-center justify-center pointer-events-none">
-          <div className="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm rounded-2xl p-8 shadow-xl">
+        <div className="fixed inset-0 bg-primary/10 dark:bg-primary/5 border-[3px] border-dashed border-primary/70 dark:border-primary/50 animate-pulse z-50 flex items-center justify-center pointer-events-none">
+          <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-md rounded-3xl p-8 shadow-2xl ring-1 ring-black/5 dark:ring-white/10">
             <div className="text-center">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary/20 flex items-center justify-center">
+              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-primary/15 ring-4 ring-primary/10 flex items-center justify-center">
                 <Upload size={32} className="text-primary" />
               </div>
-              <p className="text-lg font-medium text-gray-900 dark:text-gray-100">释放文件以上传</p>
+              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">释放文件以上传</p>
               <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">支持图片和视频格式</p>
             </div>
           </div>
@@ -433,11 +476,13 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
         onReturnToWelcome={handleReturnToWelcome}
         photosCount={filteredPhotos.length}
         onEditToggle={handleEditToggle}
-        photos={photos}
+        photos={photos}
+
         hasUnsavedChanges={editState.hasUnsavedChanges}
         onSave={handleSaveChanges}
         onUndo={undoChanges}
         onUpload={handleUploadClick}
+        onExportClick={() => setShowExportPanel(true)}
         isReadOnly={isReadOnly}
         sortType={sortType}
         onSortChange={setSortType}
@@ -460,10 +505,30 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
         <div className="bg-white dark:bg-gray-800 py-2 w-full">
           <div className="container-main">
             <div 
-              className="w-full text-center relative overflow-hidden rounded-xl"
+              className="w-full text-center relative overflow-hidden rounded-xl group/carousel"
               style={{ height: `${welcomeContainerHeight}px` }}
             >
-              <GalleryWelcomeBackground />
+              <GalleryWelcomeBackground items={carouselItems} />
+              {isEditMode && (
+                <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 opacity-0 group-hover/carousel:opacity-100 transition-opacity duration-300">
+                  <button
+                    onClick={() => setIsWelcomeEditorOpen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 ring-1 ring-white/15 text-white text-xs font-semibold backdrop-blur-md shadow-lg hover:bg-black/65 hover:ring-white/40 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 active:scale-95 transition-all"
+                    title="编辑欢迎语"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    编辑欢迎语
+                  </button>
+                  <button
+                    onClick={() => setIsCarouselEditorOpen(true)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/45 ring-1 ring-white/15 text-white text-xs font-semibold backdrop-blur-md shadow-lg hover:bg-black/65 hover:ring-white/40 hover:-translate-y-0.5 hover:shadow-xl active:translate-y-0 active:scale-95 transition-all"
+                    title="管理轮播照片"
+                  >
+                    <Images className="w-3.5 h-3.5" />
+                    管理轮播
+                  </button>
+                </div>
+              )}
               <div className="relative z-10 py-3">
                 <TypingAnimation ref={typingAnimationRef} text={customWelcomeMessage || WELCOME_MESSAGE} />
               </div>
@@ -516,18 +581,7 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
       )}
 
       {showExportPanel && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
-          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full mx-4">
-            <h3 className="text-lg font-semibold mb-4">导出影集</h3>
-            <p className="text-gray-600 dark:text-gray-400 mb-4">导出功能正在开发中...</p>
-            <button
-              onClick={() => setShowExportPanel(false)}
-              className="px-4 py-2 bg-primary text-white rounded-lg"
-            >
-              关闭
-            </button>
-          </div>
-        </div>
+        <ExportPanel photos={filteredPhotos} onClose={() => setShowExportPanel(false)} />
       )}
 
       {showUploadPanel && (
@@ -545,6 +599,22 @@ export default function GalleryClient({ initialPhotos }: GalleryClientProps) {
           }}
         />
       )}
+
+      <CarouselEditor
+        isOpen={isCarouselEditorOpen}
+        onClose={() => setIsCarouselEditorOpen(false)}
+        carouselItems={carouselItems}
+        allPhotos={photos}
+        onSave={handleSaveCarousel}
+      />
+
+      <WelcomeTextEditor
+        isOpen={isWelcomeEditorOpen}
+        onClose={() => setIsWelcomeEditorOpen(false)}
+        currentMessage={customWelcomeMessage}
+        defaultMessage={WELCOME_MESSAGE}
+        onSave={handleSaveWelcome}
+      />
 
       <ConfirmDialog
         isOpen={showExitConfirm}

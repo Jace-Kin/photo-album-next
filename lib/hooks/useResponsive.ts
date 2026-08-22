@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useSyncExternalStore } from 'react'
 
 // Orientation hook - kept in useResponsive for convenience
+
 export type Orientation = 'portrait' | 'landscape'
 
 export interface OrientationInfo {
@@ -11,42 +12,59 @@ export interface OrientationInfo {
   isLandscape: boolean
 }
 
-export function useOrientation(): OrientationInfo {
-  const [info, setInfo] = useState<OrientationInfo>({
-    orientation: 'landscape', isPortrait: false, isLandscape: true,
-  })
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const mountedRef = useRef(false)
+// SSR-safe default and module-level cache for stable snapshot reference.
+const SSR_ORIENTATION_INFO: OrientationInfo = {
+  orientation: 'landscape', isPortrait: false, isLandscape: true,
+}
+let cachedOrientation = SSR_ORIENTATION_INFO
 
-  function getOrientationInfo(): OrientationInfo {
-    if (typeof window === 'undefined') {
-      return { orientation: 'landscape', isPortrait: false, isLandscape: true }
-    }
-    const isPortrait = window.innerHeight > window.innerWidth
-    return { orientation: isPortrait ? 'portrait' : 'landscape', isPortrait, isLandscape: !isPortrait }
+function computeOrientation(): OrientationInfo {
+  if (typeof window === 'undefined') return SSR_ORIENTATION_INFO
+  const isPortrait = window.innerHeight > window.innerWidth
+  return { orientation: isPortrait ? 'portrait' : 'landscape', isPortrait, isLandscape: !isPortrait }
+}
+
+let debounceTimer: ReturnType<typeof setTimeout> | null = null
+function subscribeOrientation(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  // refresh cached snapshot at subscribe time so the first getSnapshot after
+  // hydration returns the real client value (triggers the hydration rerender).
+  cachedOrientation = computeOrientation()
+  const handle = () => {
+    if (debounceTimer) clearTimeout(debounceTimer)
+    debounceTimer = setTimeout(() => {
+      cachedOrientation = computeOrientation()
+      callback()
+    }, 150)
   }
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const handleOrientationChange = () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current)
-      timeoutRef.current = setTimeout(() => setInfo(getOrientationInfo()), 150)
-    }
-    if (!mountedRef.current) { setInfo(getOrientationInfo()); mountedRef.current = true }
-    window.addEventListener('orientationchange', handleOrientationChange)
-    window.addEventListener('resize', handleOrientationChange, { passive: true })
+  window.addEventListener('orientationchange', handle)
+  window.addEventListener('resize', handle, { passive: true })
+  if (window.screen?.orientation) {
+    window.screen.orientation.addEventListener('change', handle)
+  }
+  return () => {
+    window.removeEventListener('orientationchange', handle)
+    window.removeEventListener('resize', handle)
     if (window.screen?.orientation) {
-      window.screen.orientation.addEventListener('change', handleOrientationChange)
+      window.screen.orientation.removeEventListener('change', handle)
     }
-    return () => {
-      window.removeEventListener('orientationchange', handleOrientationChange)
-      window.removeEventListener('resize', handleOrientationChange)
-      if (timeoutRef.current) clearTimeout(timeoutRef.current)
-      if (window.screen?.orientation) {
-        window.screen.orientation.removeEventListener('change', handleOrientationChange)
-      }
-    }
-  }, [])
+    if (debounceTimer) clearTimeout(debounceTimer)
+  }
+}
 
-  return info
+function getOrientationSnapshot(): OrientationInfo {
+  // lazy compute once on client to keep ref stable across renders until a change
+  if (cachedOrientation === SSR_ORIENTATION_INFO && typeof window !== 'undefined') {
+    cachedOrientation = computeOrientation()
+  }
+  return cachedOrientation
+}
+
+/** 控件方向信息:portrait / landscape。SSR 与首帧返回 landscape 默认,避免 hydration mismatch。 */
+export function useOrientation(): OrientationInfo {
+  return useSyncExternalStore(
+    subscribeOrientation,
+    getOrientationSnapshot,
+    () => SSR_ORIENTATION_INFO,
+  )
 }

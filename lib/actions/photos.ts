@@ -1,12 +1,25 @@
 'use server'
 
-import { prisma } from '@/lib/db'
+import { prisma, checkpointDb } from '@/lib/db'
 import { unlink } from 'fs/promises'
 import { existsSync } from 'fs'
-import { join } from 'path'
+import { join, resolve, sep } from 'path'
 import { revalidateGallery } from './revalidation'
 import type { Photo } from '@/types'
 import { requireAdminOrThrow } from '@/lib/auth-guard'
+import { sanitizeDescription, sanitizeTagNames } from '@/lib/utils/sanitize'
+import { tagReplaceCreate } from '@/lib/services/photos'
+
+// P2: 安全删除 public 下的元素材文件(web 路径如 /_videothumbs/x.jpg -> public/_videothumbs/x.jpg)。
+// 防路径穿越:必须以 / 开头、不含 ..、resolve 后仍在 public 目录内。删除失败静默,不阻断删除流程。
+async function safeUnlinkPublicWebPath(webPath: string | null | undefined): Promise<void> {
+  if (!webPath || !webPath.startsWith('/') || webPath.includes('..')) return
+  const publicRoot = resolve(process.cwd(), 'public')
+  const abs = resolve(publicRoot, webPath.slice(1))
+  if (abs !== publicRoot && !abs.startsWith(publicRoot + sep)) return
+  try { if (existsSync(abs)) await unlink(abs) } catch { /* ignore: 文件占用/权限,不阻断 */ }
+}
+
 
 export interface ActionResult<T = void> {
   success: boolean
@@ -43,21 +56,18 @@ export async function updatePhoto(input: UpdatePhotoInput): Promise<PhotoActionR
     const row = await prisma.photo.update({
       where: { id },
       data: {
-        ...(data.description !== undefined && { description: data.description }),
+        ...(data.description !== undefined && { description: sanitizeDescription(data.description) }),
         ...(data.date && { date: new Date(data.date) }),
-        ...(data.tags && data.tags.length > 0 && {
-          tags: {
-            deleteMany: {},
-            create: data.tags.map((t) => ({
-              tag: { connectOrCreate: { where: { name: t.name }, create: { id: crypto.randomUUID(), name: t.name } } },
-            })),
-          },
+        // 空数组即清空标签;tagReplaceCreate 无条件 deleteMany + connectOrCreate。
+        ...(data.tags !== undefined && {
+          tags: tagReplaceCreate(sanitizeTagNames(data.tags)),
         }),
       },
       include: { tags: { include: { tag: true } } },
     })
 
     await revalidateGallery()
+    await checkpointDb()
 
     return {
       success: true,
@@ -72,16 +82,25 @@ export async function updatePhoto(input: UpdatePhotoInput): Promise<PhotoActionR
 export async function deletePhoto(input: DeletePhotoInput): Promise<ActionResult> {
   try {
     await requireAdminOrThrow('deletePhoto')
+    // 先查行元数据:删 DB 后再清文件,三类元素材(原图/视频缩略图/motion 剪辑)一并清理,防孤儿。
+    const row = await prisma.photo.findUnique({
+      where: { id: input.id },
+      select: { filename: true, thumbnailPath: true, livePhotoVideoPath: true },
+    })
     await prisma.photo.delete({ where: { id: input.id } })
-    
-    if (input.filename) {
-      const filePath = join(process.cwd(), 'public', 'photos', input.filename)
-      if (existsSync(filePath)) {
-        await unlink(filePath)
-      }
+
+    const filename = row?.filename ?? input.filename
+    if (filename) {
+      const filePath = join(process.cwd(), 'public', 'photos', filename)
+      try { if (existsSync(filePath)) await unlink(filePath) } catch { /* ignore */ }
     }
-    
+    // 视频缩略图(/_videothumbs/...)
+    await safeUnlinkPublicWebPath(row?.thumbnailPath)
+    // 实况动态剪辑(/_motionclips/...)
+    await safeUnlinkPublicWebPath(row?.livePhotoVideoPath)
+
     await revalidateGallery()
+    await checkpointDb()
     return { success: true }
   } catch (error) {
     console.error('Error deleting photo:', error)
@@ -99,6 +118,7 @@ export async function reorderPhotos(input: ReorderPhotosInput): Promise<ActionRe
       )
     )
     await revalidateGallery()
+    await checkpointDb()
     return { success: true }
   } catch (error) {
     console.error('Error reordering photos:', error)
@@ -131,16 +151,20 @@ export async function saveAllPhotos(input: SaveAllPhotosInput): Promise<ActionRe
           filename: p.filename,
           path: p.path,
           date: new Date(typeof p.date === 'string' ? p.date : p.date.toISOString()),
-          description: p.description,
+          exifDate: p.exifDate ? new Date(p.exifDate) : null,
+          description: sanitizeDescription(p.description),
           order: p.order,
           type: p.type || 'image',
+          ...(p.tags && {
+            tags: tagReplaceCreate(sanitizeTagNames(p.tags)),
+          }),
         },
         create: {
           id: p.id,
           filename: p.filename,
           path: p.path,
           date: new Date(typeof p.date === 'string' ? p.date : p.date.toISOString()),
-          description: p.description,
+          description: sanitizeDescription(p.description),
           order: p.order,
           type: p.type || 'image',
         },
@@ -148,6 +172,7 @@ export async function saveAllPhotos(input: SaveAllPhotosInput): Promise<ActionRe
     )
     await prisma.$transaction(ops)
     await revalidateGallery()
+    await checkpointDb()
     return { success: true }
   } catch (error) {
     console.error('Error saving photos:', error)

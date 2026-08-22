@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from 'next'
-import { Inter } from 'next/font/google'
+// import { Inter } from 'next/font/google'  // 暂时禁用，避免 Google Fonts 连接失败
 import './globals.css'
 import { fontVariables, ziqumiaowu } from '@/lib/fonts'
 import ThemeProvider from '@/components/ThemeProvider'
+import CursorLightFollow from '@/components/CursorLightFollow'
 
-const inter = Inter({ subsets: ['latin'] })
+// const inter = Inter({ subsets: ['latin'] })
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -70,14 +71,18 @@ export default function RootLayout({
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font -- Dancing Script 花体字 next/font 不提供,App Router head link 是官方支持的字体加载方式 */}
         <link
           href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
         <script dangerouslySetInnerHTML={{ __html: spacingScript }} />
       </head>
-      <body className={inter.className}>
-        <ThemeProvider>{children}</ThemeProvider>
+      <body className="">
+        <ThemeProvider>
+        <CursorLightFollow />
+        {children}
+      </ThemeProvider>
       </body>
     </html>
   )

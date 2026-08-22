@@ -181,31 +181,44 @@ class kugou {
     return {
       success: (fn) => {
         const list_id = getParameterByName('list_id', url).split('_').pop();
-        const target_url = `https://m.kugou.com/plist/list/${list_id}?json=true`;
+        // 先获取歌单信息（封面、标题），再获取歌曲列表
+        const infoUrl = `http://mobilecdnbj.kugou.com/api/v3/special/info?specialid=${list_id}`;
+        const songUrl = `http://mobilecdnbj.kugou.com/api/v3/special/song?specialid=${list_id}`;
 
-        axios.get(target_url).then((response) => {
-          const { data } = response;
-
-          const info = {
-            cover_img_url: data.info.list.imgurl
-              ? data.info.list.imgurl.replace('{size}', '400')
-              : '',
-            title: data.info.list.specialname,
-            id: `kgplaylist_${data.info.list.specialid}`,
-            source_url:
-              'https://www.kugou.com/yy/special/single/{size}.html'.replace(
-                '{size}',
-                data.info.list.specialid
-              ),
-          };
-
+        Promise.all([
+          new Promise((resolve) => {
+            axios.get(infoUrl).then((resp) => {
+              const d = resp.data;
+              if (d && d.data) {
+                resolve({
+                  cover_img_url: d.data.imgurl ? d.data.imgurl.replace('{size}', '400') : '',
+                  title: d.data.specialname || '',
+                  id: `kgplaylist_${list_id}`,
+                  source_url: `https://www.kugou.com/yy/special/single/${list_id}.html`,
+                });
+              } else {
+                resolve({ cover_img_url: '', title: '', id: `kgplaylist_${list_id}`, source_url: '' });
+              }
+            }).catch(() => resolve({ cover_img_url: '', title: '', id: `kgplaylist_${list_id}`, source_url: '' }));
+          }),
+          new Promise((resolve) => {
+            axios.get(songUrl).then((resp) => {
+              const d = resp.data;
+              if (d && d.data && d.data.info && Array.isArray(d.data.info)) {
+                resolve(d.data.info);
+              } else {
+                resolve([]);
+              }
+            }).catch(() => resolve([]));
+          })
+        ]).then(([info, trackList]) => {
           this.async_process_list(
-            data.list.list.info,
+            trackList,
             this.kg_render_playlist_result_item,
             [],
             (err, tracks) =>
               fn({
-                tracks,
+                tracks: tracks || [],
                 info,
               })
           );
@@ -337,11 +350,18 @@ class kugou {
       success: (fn) => {
         axios.get(lyric_url).then((response) => {
           const { data } = response;
-          const jsonString = data.slice('jQuery('.length, data.length - 1 - 1);
-          const info = JSON.parse(jsonString);
-          return fn({
-            lyric: info.data.lyrics,
-          });
+          if (typeof data === 'string' && data.length > 0) {
+            try {
+              const jsonString = data.slice('jQuery('.length, data.length - 1 - 1);
+              const info = JSON.parse(jsonString);
+              return fn({
+                lyric: info.data.lyrics,
+              });
+            } catch {
+              return fn({ lyric: '' });
+            }
+          }
+          return fn({ lyric: '' });
         });
       },
     };
@@ -427,7 +447,9 @@ class kugou {
       success: (fn) => {
         axios.get(target_url).then((response) => {
           const { data } = response;
-          // const total = data.plist.total;
+          if (!data || !data.plist || !data.plist.list || !data.plist.list.info) {
+            return fn({ result: [] });
+          }
           const result = data.plist.list.info.map((item) => ({
             cover_img_url: item.imgurl
               ? item.imgurl.replace('{size}', '400')

@@ -1,11 +1,13 @@
 'use client'
 
-import { useEffect, useState, useRef, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { usePhotoStore } from '@/lib/store'
+import { useShallow } from 'zustand/react/shallow'
 import { useKeyboard } from '@/lib/hooks'
 import { generateGridPhotoIndices } from '@/lib/utils/gridPhotos'
-import BannerSlider, { type BannerSliderRef } from '@/components/welcome/BannerSlider'
+import BannerSlider from '@/components/welcome/BannerSlider'
+import type { CarouselItem } from '@/lib/services/carousel'
 import DynamicColorTitle from '@/components/welcome/DynamicColorTitle'
 import StatsDisplay from '@/components/welcome/StatsDisplay'
 import ParticleOverlay from '@/components/welcome/ParticleOverlay'
@@ -20,36 +22,36 @@ interface WelcomeClientProps {
     height: number
     orientation: 'landscape' | 'portrait' | 'square'
   }[]
+  initialCarouselItems: CarouselItem[]
 }
 
 export default function WelcomeClient({ 
   initialStats, 
-  initialCollagePhotos 
+  initialCollagePhotos, 
+  initialCarouselItems 
 }: WelcomeClientProps) {
   const router = useRouter()
-  const { 
-    enterGallery, 
-    isWelcomePage, 
-    setGridPhotoIndices, 
-    gridPhotoIndicesLoaded, 
-    setWelcomePageReady, 
-    welcomePageReady 
-  } = usePhotoStore()
+  const {
+    enterGallery,
+    isWelcomePage,
+    setGridPhotoIndices,
+    gridPhotoIndicesLoaded,
+    setWelcomePageReady,
+    welcomePageReady
+  } = usePhotoStore(useShallow((s) => ({
+    enterGallery: s.enterGallery,
+    isWelcomePage: s.isWelcomePage,
+    setGridPhotoIndices: s.setGridPhotoIndices,
+    gridPhotoIndicesLoaded: s.gridPhotoIndicesLoaded,
+    setWelcomePageReady: s.setWelcomePageReady,
+    welcomePageReady: s.welcomePageReady,
+  })))
   
   const [photosCount] = useState(initialStats.count)
   const [growthMonths] = useState(initialStats.growthMonths)
-  const bannerRef = useRef<BannerSliderRef>(null)
-  const [currentMedia, setCurrentMedia] = useState<HTMLImageElement | HTMLVideoElement | null>(null)
-  const [mediaType, setMediaType] = useState<'image' | 'video'>('image')
   const [titleFontSize, setTitleFontSize] = useState<number | null>(null)
   const [subtitleFontSize, setSubtitleFontSize] = useState<number | null>(null)
   const [heightBreakpoint, setHeightBreakpoint] = useState<'short' | 'medium' | 'tall'>('tall')
-
-  const overlayGradient = [
-    { position: 0, opacity: 0.6 },
-    { position: 0.5, opacity: 0.4 },
-    { position: 1, opacity: 0.8 },
-  ]
 
   useEffect(() => {
     setWelcomePageReady(true)
@@ -61,22 +63,6 @@ export default function WelcomeClient({
       setGridPhotoIndices(indices)
     }
   }, [welcomePageReady, initialCollagePhotos, gridPhotoIndicesLoaded, setGridPhotoIndices])
-
-  const handleIndexChange = useCallback((_index: number, mediaElement: HTMLImageElement | HTMLVideoElement | null, mediaType: 'image' | 'video') => {
-    if (mediaElement) {
-      setCurrentMedia(mediaElement)
-      setMediaType(mediaType)
-    }
-  }, [])
-
-  useEffect(() => {
-    const media = bannerRef.current?.getCurrentMediaElement()
-    const type = bannerRef.current?.getCurrentMediaType()
-    if (media) {
-      setCurrentMedia(media)
-      setMediaType(type || 'image')
-    }
-  }, [])
 
   useEffect(() => {
     const calculateAndSetSpacing = () => {
@@ -128,22 +114,19 @@ export default function WelcomeClient({
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">
-      <BannerSlider ref={bannerRef} onIndexChange={handleIndexChange} />
+      <BannerSlider items={initialCarouselItems} />
       
-      <div className="absolute inset-0 bg-gradient-welcome z-10" />
+      <div className="absolute inset-0 bg-gradient-welcome" />
       
-      <ParticleOverlay count={20} minSize={2} maxSize={5} minOpacity={0.08} maxOpacity={0.2} />
+      <ParticleOverlay count={52} minSize={1.2} maxSize={3.6} minOpacity={0.14} maxOpacity={0.62} />
       
-      <div className="welcome-content-wrapper absolute inset-0 z-20">
+      <div className="welcome-content-wrapper absolute inset-0">
         <div className="welcome-title-section">
           <DynamicColorTitle
             text="XI XI'S GROWTH JOURNEY"
             as="h1"
-            mediaElement={currentMedia}
-            mediaType={mediaType}
             fontSize="var(--font-size-hero-title)"
             fontFamily="Gilroy, sans-serif"
-            overlayGradient={overlayGradient}
             fullScreen
             allowWrap
             lineSpacing={titleFontSize ? titleFontSize * 0.1 : undefined}
@@ -153,12 +136,10 @@ export default function WelcomeClient({
             <DynamicColorTitle
               text="成长影集 · 珍贵瞬间 · 永恒回忆"
               as="p"
-              mediaElement={currentMedia}
-              mediaType={mediaType}
               fontSize="var(--font-size-hero-subtitle)"
               className="text-sm text-gray-600 dark:text-gray-400"
-              overlayGradient={overlayGradient}
               fullWidth
+            allowWrap
             />
           </div>
         </div>

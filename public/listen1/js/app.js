@@ -67,6 +67,7 @@ const main = () => {
     '$q',
     ($q) => {
       // app.js 拦截器已由 loweb.js 中的 axios 拦截器替代
+      // loweb.js 拦截器覆盖所有音乐平台域名，更可靠
       window.notyf = new Notyf({
         duration: 5000,
         ripple: true,

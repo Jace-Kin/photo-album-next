@@ -176,12 +176,9 @@ export async function updatePhoto(
   if (rest.description !== undefined) data.description = rest.description
   if (rest.date !== undefined) data.date = new Date(rest.date)
 
-  if (tagNames !== undefined && tagNames.length > 0) {
-    data.tags = {
-      create: tagNames.map((t) => ({
-        tag: { connectOrCreate: { where: { name: t.name }, create: { id: crypto.randomUUID(), name: t.name } } },
-      })),
-    }
+  // 无条件替换标签:空数组即清空(修复此前仅追加、删不掉旧标签的缺陷)。
+  if (tagNames !== undefined) {
+    data.tags = tagReplaceCreate(tagNames) as Record<string, unknown>
   }
 
   const row = await prisma.photo.update({
@@ -228,5 +225,19 @@ function toPhotoDTO(row: RawPhotoRow): Photo {
     tags: row.tags.map((rt) => ({ id: rt.tag.id, name: rt.tag.name })),
     createdAt: new Date(row.createdAt),
     updatedAt: new Date(row.updatedAt),
+  }
+}
+
+/**
+ * 构造「无条件替换标签」的 Prisma 嵌套数据对象:先 deleteMany 清空旧标签,
+ * 再按名字 connectOrCreate 新标签。空数组 => 只 deleteMany,即清空。
+ * 供 services 和 actions 的 photo update 复用,杜绝「只追加不删除」「空数组不清空」两类语义缺陷。
+ */
+export function tagReplaceCreate(tagNames: { name: string }[]) {
+  return {
+    deleteMany: {},
+    create: tagNames.map((t) => ({
+      tag: { connectOrCreate: { where: { name: t.name }, create: { id: crypto.randomUUID(), name: t.name } } },
+    })),
   }
 }

@@ -1,0 +1,433 @@
+/* =============================================================================
+   override.css — 溪溪成长影集 · 音乐播放器贴皮
+   覆盖 Listen1 原主题(iparanoid/origin + common),将冷灰系重塑为
+   与主应用一致的珊瑚粉暖系玻璃质感。明暗双主题通过轮询脚本加到
+   iframe <html> 的 .dark/.light 自动联动。
+   此 link 在 listen1.html 中位于所有主题 link 之后,优先级天然压过原文件。
+   ========================================================================== */
+
+/* ---------------- 亮色(默认,:root) ---------------- */
+:root {
+  /* 图标 */
+  --icon-default-color: #b06a6a;
+  --icon-highlight-color: #c25b5a;
+
+  /* 文字 */
+  --text-default-color: #3a2a2b;
+  --text-subtitle-color: #9a7878;
+  --text-disable-color: #c4adad;
+
+  /* 歌词 */
+  --lyric-default-color: #9a7878;
+  --lyric-on-cover-color: rgba(255,255,255,0.92);
+  --lyric-important-color: #c25b5a;
+  --lyric-important-on-cover-color: #ffffff;
+
+  /* 链接 */
+  --link-default-color: #b06a6a;
+  --link-highlight-color: #c25b5a;
+  --link-active-color: #c25b5a;
+  --link-inactive-color: #c4adad;
+
+  --line-default-color: #f0dede;
+
+  /* 侧边栏:半透粉白玻璃 */
+  --sidebar-background-color: rgba(252, 244, 244, 0.72);
+  --sidebar-highlight-background-color: #c25b5a;
+  --sidebar-highlight-text-color: #ffffff;
+  --sidebar-hover-background-color: rgba(245, 184, 183, 0.45);
+  --sidebar-hover-text-color: #3a2a2b;
+
+  --content-background-color: #fdf6f6;
+
+  /* 底部播放条 */
+  --foot-background-color: rgba(255, 250, 250, 0.88);
+  --foot-border-color: #f0dede;
+  --footer-main-background-color: rgba(245, 240, 240, 0.6);
+  --footer-player-bar-background-color: #f0d6d6;
+  --footer-player-bar-cur-background-color: #c25b5a;
+  --footer-header-background-color: rgba(245, 235, 235, 0.8);
+  --footer-menu-even-background-color: rgba(252, 244, 244, 0.5);
+  --footer-menu-hover-background-color: rgba(245, 184, 183, 0.3);
+  --search-input-background-color: rgba(245, 235, 235, 0.7);
+  --footer-player-bar-cur-button-color: #c25b5a;
+
+  --window-control-border-color: #f0dede;
+
+  --important-color: #c25b5a;
+
+  --button-background-color: #f5e8e8;
+  --button-border-color: #e8c5c5;
+  --button-hover-background-color: #f5b8b7;
+
+  --now-playing-page-background-color: #fdf6f6;
+  --now-playing-close-icon-color: #9a7878;
+
+  --disable-song-title-color: #c4adad;
+  --windows-border-color: #f0dede;
+
+  /* 圆角与字号 */
+  --default-border-radius: 10px;
+  --text-default-size: 13px;
+  --h2-title-font-size: 24px;
+
+  /* 徽章:主色系 */
+  --badge-font-size: 11px;
+  --badge-font-color: #c25b5a;
+  --badge-border-color: #e89998;
+
+  /* 歌曲列表:斑马纹淡粉 */
+  --songlist-odd-background-color: rgba(245, 232, 232, 0.5);
+  --songlist-border-color: #f0dede;
+  --songlist-hover-background-color: rgba(245, 184, 183, 0.28);
+
+  /* 播放器图标 */
+  --player-left-icon-color: #b06a6a;
+  --player-icon-color: #9a7878;
+  --player-icon-hover-color: #c25b5a;
+  --player-right-icon-color: #c25b5a;
+  --player-right-icon-hover-color: #a83f3e;
+  --player-icon-hightlight-color: #c25b5a;
+
+  /* 弹窗 */
+  --dialog-highlight-color: rgba(245, 184, 183, 0.35);
+  --dialog-background-color: #fff8f8;
+  --dialog-text-color: #3a2a2b;
+
+  /* 音量 */
+  --volume-icon-color: #9a7878;
+  --volume-bar-background-color: #f0d6d6;
+  --volume-bar-current-background-color: #c25b5a;
+
+  --scroll-color: #e8c5c5;
+
+  --lyric-icon-background-color: #fff8f8;
+  --lyric-font-size: 15px;
+  --lyric-line-margin: 20px;
+
+  /* theme-adapter 补充变量(亮色赋值) */
+  --footer-background-color: rgba(255, 250, 250, 0.92);
+  --nav-background-color: rgba(252, 244, 244, 0.85);
+  --color-body-bg: #fdf6f6;
+  --white--black: #fdf6f6;
+  --black--white: #9a7878;
+  --white--black-background: #9a7878;
+
+  --theme-color: #c25b5a;
+  --theme-color-ope: rgba(194, 91, 90, 0.4);
+  --theme-color-hover: #a83f3e;
+
+  --sidebar-background: rgba(252, 244, 244, 0.72);
+  --sidebar-button-background: #f5e8e8;
+  --sidebar-splitter: #e8c5c5;
+
+  --shadow-mask: rgba(58, 42, 43, 0.45);
+}
+
+/* ---------------- 暗色(.dark) ---------------- */
+.dark {
+  --icon-default-color: #c9a6a6;
+  --icon-highlight-color: #f5b8b7;
+
+  --text-default-color: #f5e8e8;
+  --text-subtitle-color: #a08585;
+  --text-disable-color: #6a5050;
+
+  --lyric-default-color: #a08585;
+  --lyric-on-cover-color: rgba(245, 232, 232, 0.92);
+  --lyric-important-color: #f5b8b7;
+  --lyric-important-on-cover-color: #ffffff;
+
+  --link-default-color: #c9a6a6;
+  --link-highlight-color: #f5b8b7;
+  --link-active-color: #f5b8b7;
+  --link-inactive-color: rgba(245, 232, 232, 0.55);
+
+  --line-default-color: #3a2828;
+
+  /* 侧边栏:深酒红玻璃 */
+  --sidebar-background-color: rgba(38, 22, 24, 0.82);
+  --sidebar-highlight-background-color: #c25b5a;
+  --sidebar-highlight-text-color: #ffffff;
+  --sidebar-hover-background-color: rgba(194, 91, 90, 0.32);
+  --sidebar-hover-text-color: #f5e8e8;
+
+  --content-background-color: #1f1416;
+
+  --foot-background-color: rgba(31, 20, 22, 0.92);
+  --foot-border-color: #3a2828;
+  --footer-main-background-color: rgba(38, 22, 24, 0.7);
+  --footer-player-bar-background-color: #4a3030;
+  --footer-player-bar-cur-background-color: #f5b8b7;
+  --footer-header-background-color: rgba(48, 30, 32, 0.85);
+  --footer-menu-even-background-color: rgba(38, 22, 24, 0.5);
+  --footer-menu-hover-background-color: rgba(194, 91, 90, 0.28);
+  --search-input-background-color: rgba(48, 30, 32, 0.8);
+  --footer-player-bar-cur-button-color: #f5b8b7;
+
+  --window-control-border-color: #3a2828;
+
+  --important-color: #f5b8b7;
+
+  --button-background-color: #3a2828;
+  --button-border-color: #4a3030;
+  --button-hover-background-color: #5a3838;
+
+  --now-playing-page-background-color: #1f1416;
+  --now-playing-close-icon-color: #c9a6a6;
+
+  --disable-song-title-color: #6a5050;
+  --windows-border-color: #3a2828;
+
+  --songlist-odd-background-color: rgba(38, 22, 24, 0.5);
+  --songlist-border-color: transparent;
+  --songlist-hover-background-color: rgba(194, 91, 90, 0.22);
+
+  --player-left-icon-color: #c9a6a6;
+  --player-icon-color: #c9a6a6;
+  --player-icon-hover-color: #f5b8b7;
+  --player-right-icon-color: #f5b8b7;
+  --player-right-icon-hover-color: #ffd5d5;
+  --player-icon-hightlight-color: #f5b8b7;
+
+  --dialog-highlight-color: rgba(194, 91, 90, 0.32);
+  --dialog-background-color: #2a181a;
+  --dialog-text-color: #f5e8e8;
+
+  --volume-icon-color: #c9a6a6;
+  --volume-bar-background-color: #4a3030;
+  --volume-bar-current-background-color: #f5b8b7;
+
+  --scroll-color: #5a3838;
+
+  --lyric-icon-background-color: #2a181a;
+
+  --footer-background-color: rgba(31, 20, 22, 0.95);
+  --nav-background-color: rgba(38, 22, 24, 0.88);
+  --color-body-bg: #1f1416;
+  --white--black: #1f1416;
+  --black--white: #c9a6a6;
+  --white--black-background: #c9a6a6;
+
+  --theme-color: #f5b8b7;
+  --theme-color-ope: rgba(245, 184, 183, 0.4);
+  --theme-color-hover: #c25b5a;
+
+  --sidebar-background: rgba(38, 22, 24, 0.82);
+  --sidebar-button-background: #3a2828;
+  --sidebar-splitter: #4a3030;
+
+  --shadow-mask: rgba(0, 0, 0, 0.65);
+}
+
+/* =============================================================================
+   选择器补强:变量覆盖不到的布局细节
+   ========================================================================== */
+
+/* 根容器:玻璃质感底 + 字体平滑 */
+.body,
+.wrap {
+  background: var(--color-body-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 侧边栏:毛玻璃 + 右侧细分隔高光 */
+.sidebar,
+.sidebar-content {
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  border-right: 1px solid var(--sidebar-splitter);
+}
+
+.sidebar-content {
+  box-shadow: inset -1px 0 0 rgba(255,255,255,0.04);
+}
+
+/* 侧边栏导航项:圆角胶囊化 */
+.sidebar-block {
+  border-radius: 10px;
+  transition: background 0.18s ease, color 0.18s ease;
+  margin: 2px 6px;
+  padding: 8px 10px;
+}
+
+/* 选中态:主色渐变填充 */
+.nav li.active .sidebar-block,
+.sidebar-content .nav li.active {
+  background: linear-gradient(135deg, var(--theme-color) 0%, var(--theme-color-hover) 100%);
+  color: #fff;
+  box-shadow: 0 4px 14px var(--theme-color-ope);
+}
+
+.nav li.active .sidebar-block a,
+.nav li.active .sidebar-block .icon {
+  color: #fff;
+}
+
+/* logo 区:留出空间(图标已隐藏),轻分割 */
+.logo-content {
+  min-height: 44px;
+}
+
+/* 主内容区 */
+.main {
+  background: var(--content-background-color);
+}
+
+/* 歌曲列表行:更大行高、圆角 hover */
+.songlist-row,
+.dialog-playlist li,
+.dialog-backuplist li,
+.dialog-merge-playlist li {
+  border-radius: 8px;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* hover 加左边主色条 */
+.songlist-row:hover,
+.dialog-playlist li:hover,
+.dialog-backuplist li:hover,
+.dialog-merge-playlist li:hover {
+  box-shadow: inset 3px 0 0 var(--theme-color);
+}
+
+/* 标题:更柔和 */
+h2 {
+  letter-spacing: 0.01em;
+}
+
+/* 徽章:圆角胶囊 */
+.badge {
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-weight: 600;
+}
+
+/* ---------------- 底部播放条 ---------------- */
+.footer {
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  border-top: 1px solid var(--foot-border-color);
+}
+
+/* 封面:圆角 + 阴影 */
+.cover,
+.detail-head-cover img,
+.dialog-playlist img,
+.dialog-backuplist img,
+.dialog-merge-playlist li img {
+  border-radius: 8px;
+}
+
+.cover {
+  box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+}
+
+/* 播放控制图标:hover 放大 */
+.left-control .icon,
+.detail .ctrl .icon {
+  transition: transform 0.15s ease, color 0.15s ease;
+  cursor: pointer;
+}
+
+.left-control .icon:hover,
+.detail .ctrl .icon:hover {
+  transform: scale(1.15);
+}
+
+/* ---------------- 弹窗 ---------------- */
+.dialog {
+  border-radius: 14px;
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  box-shadow: 0 24px 70px -12px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.06) inset;
+}
+
+.dialog-header {
+  border-bottom: 1px solid var(--line-default-color);
+}
+
+/* 按钮:圆角 + 主色 hover */
+.btn,
+button.btn {
+  border-radius: 10px;
+  transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, var(--theme-color) 0%, var(--theme-color-hover) 100%);
+  border: none;
+  color: #fff;
+  box-shadow: 0 4px 14px var(--theme-color-ope);
+}
+
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px var(--theme-color-ope);
+}
+
+.btn-default {
+  background: var(--button-background-color);
+  border: 1px solid var(--button-border-color);
+}
+
+/* 输入框:圆角 + focus 主色光环 */
+.form-control {
+  border-radius: 10px;
+  border: 1px solid var(--button-border-color);
+  background: var(--search-input-background-color);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.form-control:focus {
+  border-color: var(--theme-color);
+  box-shadow: 0 0 0 3px var(--theme-color-ope);
+  outline: none;
+}
+
+/* ---------------- now playing 详情面板 ---------------- */
+.songdetail-wrapper {
+  backdrop-filter: blur(24px) saturate(1.4);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+}
+
+/* ---------------- 滚动条:细窄 + 主色 ---------------- */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-color);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--theme-color);
+}
+
+/* ---------------- 筛选标签(.l1-button) ---------------- */
+.l1-button {
+  border-radius: 999px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+/* ---------------- 链接 hover 过渡 ---------------- */
+a {
+  transition: color 0.15s ease;
+}
+
+/* ---------------- 移动端微调 ---------------- */
+@media (max-width: 768px) {
+  .sidebar-block {
+    margin: 1px 4px;
+  }
+  .dialog {
+    border-radius: 12px;
+  }
+}

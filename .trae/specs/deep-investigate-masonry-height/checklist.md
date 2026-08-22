@@ -1,5 +1,0 @@
-- [x] 调试日志已添加
-- [x] aspectRatio 值已确认正确
-- [x] 全局 CSS 已检查，发现 `.photo-card img { height: 100% }` 问题
-- [x] 高度问题已修复（移除 height: 100%）
-- [x] 瀑布流视觉效果已验证

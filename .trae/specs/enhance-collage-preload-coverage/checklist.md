@@ -1,4 +1,0 @@
-- [x] PhotoCollageBackground PRELOAD_COUNT 增加到 20
-- [x] 首页预加载数量覆盖第一轮轮播
-- [x] 进入 Gallery 页面后背景网格照片直接显示
-- [x] 第一轮轮播无延迟

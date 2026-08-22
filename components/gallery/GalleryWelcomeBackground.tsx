@@ -1,20 +1,17 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { BANNER_MEDIA, type MediaItem } from '@/lib/constants/bannerMedia'
+import type { CarouselItem } from '@/lib/services/carousel'
 
 interface GalleryWelcomeBackgroundProps {
+  items: CarouselItem[]
   interval?: number
 }
 
-export default function GalleryWelcomeBackground({ interval = 2000 }: GalleryWelcomeBackgroundProps) {
+export default function GalleryWelcomeBackground({ items, interval = 2000 }: GalleryWelcomeBackgroundProps) {
+  const mediaItems: CarouselItem[] = items
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [mediaItems, setMediaItems] = useState<MediaItem[]>([])
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
-
-  useEffect(() => {
-    setMediaItems(BANNER_MEDIA)
-  }, [])
 
   const goToNext = useCallback(() => {
     setCurrentIndex((prev) => (prev + 1) % mediaItems.length)
@@ -48,7 +45,9 @@ export default function GalleryWelcomeBackground({ interval = 2000 }: GalleryWel
           }`}
         >
           {media.type === 'image' ? (
-            <img
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
               src={media.src}
               alt={`Background ${index + 1}`}
               className="w-full h-full object-cover select-none"
@@ -57,7 +56,8 @@ export default function GalleryWelcomeBackground({ interval = 2000 }: GalleryWel
               onError={(e) => {
                 e.currentTarget.style.display = 'none'
               }}
-            />
+              />
+            </>
           ) : (
             <video
               src={media.src}

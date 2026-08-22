@@ -152,6 +152,7 @@ export default function DropZone({ onFileDrop, onError, className = '' }: DropZo
         
         <div className="flex flex-wrap justify-center gap-2">
           <div className="flex items-center gap-1 text-xs text-gray-400">
+            {/* eslint-disable-next-line jsx-a11y/alt-text -- lucide Image 图标组件(SVG),非 next/image,规则误报 */}
             <Image size={14} />
             <span>JPG, PNG, GIF, WEBP, HEIC</span>
           </div>

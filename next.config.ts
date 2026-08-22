@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   images: {
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
-    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
+    imageSizes: [16, 32, 48, 96, 128, 256, 384],
     qualities: [75, 80, 85, 90],
     minimumCacheTTL: 60 * 60 * 24 * 365,
     dangerouslyAllowSVG: true,
@@ -18,16 +18,20 @@ const nextConfig: NextConfig = {
         hostname: '**',
       },
     ],
+    localPatterns: [
+      // video thumbnails: search 留 undefined，让 Next.js 跳过 query 安全校验（match-local-pattern 对 search 做精确匹配非 glob）
+      { pathname: '/_videothumbs/**' },
+      // other local images only allow no query, retain Next.js default safety strategy
+      { pathname: '**', search: '' },
+    ],
   },
   
   experimental: {
     optimizePackageImports: [
       'lucide-react',
-      'framer-motion',
       '@dnd-kit/core',
       '@dnd-kit/sortable',
       '@dnd-kit/utilities',
-      'date-fns',
       'zod',
     ],
   },
@@ -65,7 +69,7 @@ const nextConfig: NextConfig = {
       ],
     },
     {
-      source: '/',
+      source: '/home',
       headers: [
         {
           key: 'Cache-Control',
@@ -78,12 +82,9 @@ const nextConfig: NextConfig = {
       headers: [
         {
           key: 'Cache-Control',
-          // dev 下关闭 immutable：Turbopack 的 chunk URL 是稳定 ID 不带内容哈希，
-          // immutable 会让浏览器永久缓存旧 chunk，源码改了也看不到。生产保留 immutable。
-          value:
-            process.env.NODE_ENV === 'production'
-              ? 'public, max-age=31536000, immutable'
-              : 'no-cache, no-store, must-revalidate',
+          value: process.env.NODE_ENV === 'production'
+            ? 'public, max-age=31536000, immutable'
+            : 'no-cache, no-store, must-revalidate',
         },
       ],
     },
@@ -91,11 +92,11 @@ const nextConfig: NextConfig = {
   
   redirects: async () => [
     {
-      source: '/home',
-      destination: '/',
+      source: '/',
+      destination: '/home',
       permanent: true,
     },
-  ],
+  ]
 }
 
 export default nextConfig

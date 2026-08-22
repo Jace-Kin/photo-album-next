@@ -45,6 +45,9 @@ export function createRateLimiter(options: RateLimiterOptions = {}) {
 // Pre-configured limiters
 export const uploadLimiter = createRateLimiter({ windowMs: 60000, maxRequests: 10 }) // 10 uploads/min
 export const aiLimiter = createRateLimiter({ windowMs: 60000, maxRequests: 20 }) // 20 AI requests/min
+// P0-3 修复:登录失败爆破防护。同一 IP 15 分钟最多 10 次登录尝试(无论成功失败),
+// 远低于在线爆破所需频率,内网自用正常登录不会触发。
+export const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: 10 })
 
 /**
  * Clean up expired entries periodically

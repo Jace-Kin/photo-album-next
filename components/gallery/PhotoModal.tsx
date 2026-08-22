@@ -68,11 +68,15 @@ export default function PhotoModal({
   }, [animationOrigin])
 
   // 切换照片时重置加载态；加载完成后联动描述/日期同步淡入。
+  // reset-on-prop-change:photo?.path 变化时把加载/直播态归零。功能正确,改用 key remount
+  // 需在调用方传 key 并未观察到 UI 行为变化,作为本机自用项目保留此显式 effect 同步语义。
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     setImageLoaded(false)
     setIsLivePlaying(false)
     setLiveVideoReady(false)
   }, [photo?.path])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   // 预取接下来的几张模态尺寸图。复用同样的 sizes="90vw"，命中 next/image 的精确优化缓存，
   // 自动播放切换时图片已就绪，避免“前几张加载慢”且与文字同步。

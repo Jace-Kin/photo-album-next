@@ -21,8 +21,34 @@ function isChromeExtension() {
   return typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id;
 }
 
+// Cookie 存储在 iframe 环境下的备用方案
+function getCookieFromStorage(name) {
+  const cookies = localStorage.getItem('iframe_cookies') || '{}';
+  try {
+    const cookieMap = JSON.parse(cookies);
+    return cookieMap[name] || null;
+  } catch {
+    return null;
+  }
+}
+
+function setCookieToStorage(name, value, expirationDate) {
+  const cookies = localStorage.getItem('iframe_cookies') || '{}';
+  try {
+    const cookieMap = JSON.parse(cookies);
+    cookieMap[name] = value;
+    if (expirationDate) {
+      cookieMap[name + '_expires'] = expirationDate;
+    }
+    localStorage.setItem('iframe_cookies', JSON.stringify(cookieMap));
+  } catch (error) {
+    console.error('Failed to set cookie to storage:', error);
+  }
+}
+
 function cookieGet(cookieRequest, callback) {
   if (!isElectron() && !isChromeExtension()) {
+    // 尝试从 document.cookie 读取
     const cookies = document.cookie.split(';');
     let foundCookie = null;
     for (let i = 0; i < cookies.length; i++) {
@@ -38,6 +64,20 @@ function cookieGet(cookieRequest, callback) {
         break;
       }
     }
+
+    // 如果 iframe 环境下无法读取 cookie，使用 localStorage 作为备用
+    if (!foundCookie) {
+      const storageValue = getCookieFromStorage(cookieRequest.name);
+      if (storageValue) {
+        foundCookie = {
+          name: cookieRequest.name,
+          value: storageValue,
+          domain: cookieRequest.domain || window.location.hostname,
+          path: cookieRequest.path || '/',
+        };
+      }
+    }
+
     callback(foundCookie);
     return;
   }
@@ -60,14 +100,18 @@ function cookieGet(cookieRequest, callback) {
 
 function cookieSet(cookie, callback) {
   if (!isElectron() && !isChromeExtension()) {
-    const expires = cookie.expirationDate 
-      ? '; expires=' + new Date(cookie.expirationDate * 1000).toUTCString() 
+    const expires = cookie.expirationDate
+      ? '; expires=' + new Date(cookie.expirationDate * 1000).toUTCString()
       : '';
     const path = cookie.path ? '; path=' + cookie.path : '';
     const domain = cookie.domain ? '; domain=' + cookie.domain : '';
     const secure = cookie.secure ? '; secure' : '';
     const httpOnly = cookie.httpOnly ? '; httponly' : '';
     document.cookie = cookie.name + '=' + (cookie.value || '') + expires + path + domain + secure + httpOnly;
+
+    // 在 iframe 环境下，同时写入 localStorage 作为备用
+    setCookieToStorage(cookie.name, cookie.value || '', cookie.expirationDate);
+
     if (callback) callback(null, cookie);
     return;
   }
@@ -84,7 +128,19 @@ function cookieSet(cookie, callback) {
 
 function cookieRemove(cookie, callback) {
   if (!isElectron() && !isChromeExtension()) {
-    document.cookie = cookie.name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=' + (cookie.path || '/');
+    document.cookie = cookie.name + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=' + (cookie.path || '');
+
+    // 在 iframe 环境下，同时从 localStorage 中删除 cookie
+    const cookies = localStorage.getItem('iframe_cookies') || '{}';
+    try {
+      const cookieMap = JSON.parse(cookies);
+      delete cookieMap[cookie.name];
+      delete cookieMap[cookie.name + '_expires'];
+      localStorage.setItem('iframe_cookies', JSON.stringify(cookieMap));
+    } catch (error) {
+      console.error('Failed to remove cookie from storage:', error);
+    }
+
     if (callback) callback(null, true);
     return;
   }

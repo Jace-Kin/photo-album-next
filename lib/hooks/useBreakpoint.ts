@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useSyncExternalStore, useMemo } from 'react'
+import { useMounted } from './useMounted'
 
 export type Breakpoint = 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl'
 
@@ -21,7 +22,9 @@ export interface ResponsiveInfo {
   config: typeof BREAKPOINTS[Breakpoint]
 }
 
-const DEBOUNCE_MS = 150
+const SSR_RESPONSIVE_INFO: ResponsiveInfo = {
+  breakpoint: 'xs', width: 0, height: 0, config: BREAKPOINTS.xs,
+}
 
 function getBreakpointFromWidth(width: number): Breakpoint {
   if (width >= 1536) return '3xl'
@@ -33,38 +36,47 @@ function getBreakpointFromWidth(width: number): Breakpoint {
   return 'xs'
 }
 
-function getResponsiveInfo(): ResponsiveInfo {
-  if (typeof window === 'undefined') {
-    return { breakpoint: 'xs', width: 0, height: 0, config: BREAKPOINTS.xs }
-  }
+function computeResponsiveInfo(): ResponsiveInfo {
+  if (typeof window === 'undefined') return SSR_RESPONSIVE_INFO
   const width = window.innerWidth
   const height = window.innerHeight
   const breakpoint = getBreakpointFromWidth(width)
   return { breakpoint, width, height, config: BREAKPOINTS[breakpoint] }
 }
 
+let cachedResponsive = SSR_RESPONSIVE_INFO
+let resizeTimer: ReturnType<typeof setTimeout> | null = null
+
+function subscribeResponsive(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {}
+  cachedResponsive = computeResponsiveInfo()
+  const handle = () => {
+    if (resizeTimer) clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => {
+      cachedResponsive = computeResponsiveInfo()
+      callback()
+    }, 150)
+  }
+  window.addEventListener('resize', handle, { passive: true })
+  return () => {
+    window.removeEventListener('resize', handle)
+    if (resizeTimer) clearTimeout(resizeTimer)
+  }
+}
+
+function getResponsiveSnapshot(): ResponsiveInfo {
+  if (cachedResponsive === SSR_RESPONSIVE_INFO && typeof window !== 'undefined') {
+    cachedResponsive = computeResponsiveInfo()
+  }
+  return cachedResponsive
+}
+
 export function useResponsive(): ResponsiveInfo {
-  const [info, setInfo] = useState<ResponsiveInfo>({
-    breakpoint: 'xs', width: 0, height: 0, config: BREAKPOINTS.xs,
-  })
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null)
-  const mountedRef = useRef(false)
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const handleResize = () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current)
-      timeoutRef.current = setTimeout(() => setInfo(getResponsiveInfo()), DEBOUNCE_MS)
-    }
-    if (!mountedRef.current) { setInfo(getResponsiveInfo()); mountedRef.current = true }
-    window.addEventListener('resize', handleResize, { passive: true })
-    return () => {
-      window.removeEventListener('resize', handleResize)
-      if (timeoutRef.current) clearTimeout(timeoutRef.current)
-    }
-  }, [])
-
-  return info
+  return useSyncExternalStore(
+    subscribeResponsive,
+    getResponsiveSnapshot,
+    () => SSR_RESPONSIVE_INFO,
+  )
 }
 
 export function useBreakpoint(): Breakpoint {
@@ -78,11 +90,10 @@ export function useWindowSize(): { width: number; height: number } {
 }
 
 export function useResponsiveSafe(): ResponsiveInfo {
-  const [mounted, setMounted] = useState(false)
+  const mounted = useMounted()
   const responsive = useResponsive()
-  useEffect(() => { setMounted(true) }, [])
   return useMemo(() => {
-    if (!mounted) return { breakpoint: 'xs', width: 0, height: 0, config: BREAKPOINTS['xs'] }
+    if (!mounted) return SSR_RESPONSIVE_INFO
     return responsive
   }, [mounted, responsive])
 }
@@ -111,17 +122,17 @@ export function useDeviceType(): DeviceType {
   return 'desktop'
 }
 
+// useMediaQuery via useSyncExternalStore: 订阅 matchMedia change,hydration 期间返回 false。
 export function useMediaQuery(query: string): boolean {
-  const [matches, setMatches] = useState(false)
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const mql = window.matchMedia(query)
-    const handler = (e: MediaQueryListEvent) => setMatches(e.matches)
-    mql.addEventListener('change', handler)
-    setMatches(mql.matches)
-    return () => mql.removeEventListener('change', handler)
-  }, [query])
-
-  return matches
+  return useSyncExternalStore(
+    (callback) => {
+      if (typeof window === 'undefined') return () => {}
+      const mql = window.matchMedia(query)
+      const handler = () => callback()
+      mql.addEventListener('change', handler)
+      return () => mql.removeEventListener('change', handler)
+    },
+    () => (typeof window !== 'undefined' ? window.matchMedia(query).matches : false),
+    () => false,
+  )
 }

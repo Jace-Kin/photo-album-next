@@ -10,6 +10,7 @@
 (function() {
   axios.interceptors.request.use(function (config) {
     var url = config.url || '';
+    // 只拦截外部请求，不拦截已代理的 URL（/api/listen1）
     if (url.indexOf('http://') === 0 || url.indexOf('https://') === 0) {
       if (url.match(/music\.163\.com|interface3\.music\.163\.com|y\.qq\.com|gtimg\.cn|qpic\.cn|kugou\.com|kuwo\.cn|bilibili\.com|migu\.cn|taihe\.com|dmhmusic\.com|xiami\.com|kgimg\.com|hdslb\.com/)) {
         config.url = '/api/listen1?url=' + encodeURIComponent(url);
@@ -120,9 +121,10 @@ function getProviderByItemId(itemId) {
 }
 
 /* cache for all playlist request except myplaylist and localmusic */
+// 缩短缓存时间到 5 分钟，确保歌单内容能跟随主站实时更新
 const playlistCache = new LRUCache({
   max: 100,
-  maxAge: 60 * 60 * 1000, // 1 hour cache expire
+  maxAge: 5 * 60 * 1000, // 5 minutes cache expire
 });
 
 function queryStringify(options) {
@@ -226,8 +228,14 @@ const MediaService = {
     return {
       success: (fn) =>
         provider.get_playlist(url).success((playlist) => {
+          // 只缓存有实际数据的歌单，避免空数据被缓存导致后续永远显示空白
           if (provider !== myplaylist && provider !== localmusic) {
-            playlistCache.set(listId, playlist);
+            const hasData = playlist && playlist.info && (playlist.info.title || playlist.info.cover_img_url || (playlist.tracks && playlist.tracks.length > 0));
+            if (hasData) {
+              playlistCache.set(listId, playlist);
+            } else {
+              playlistCache.delete(listId);
+            }
           }
           fn(playlist);
         }),

@@ -54,19 +54,29 @@ class qq {
 
     return {
       success: (fn) => {
+        var self = this;
+        // 先获取分类歌单（基础功能，保证资源可用）
         axios.get(target_url).then((response) => {
           const { data } = response;
-
-          const playlists = data.data.list.map((item) => ({
+          const categoryItems = data.data.list.map((item) => ({
             cover_img_url: item.imgurl,
-            title: this.htmlDecode(item.dissname),
-            id: `qqplaylist_${item.dissid}`,
-            source_url: `https://y.qq.com/n/ryqq/playlist/${item.dissid}`,
+            title: self.htmlDecode(item.dissname),
+            id: 'qqplaylist_' + item.dissid,
+            source_url: 'https://y.qq.com/n/ryqq/playlist/' + item.dissid,
           }));
-
-          return fn({
-            result: playlists,
-          });
+          // 先返回分类歌单
+          fn({ result: categoryItems });
+          // 异步加载排行榜（不阻塞，失败不影响已有结果）
+          try {
+            this.qq_show_toplist(0).success(function(toplistResult) {
+              var toplistItems = toplistResult.result || [];
+              if (toplistItems.length > 0) {
+                fn({ result: toplistItems.concat(categoryItems) });
+              }
+            });
+          } catch(e) {}
+        }).catch(function() {
+          return fn({ result: [] });
         });
       },
     };
@@ -354,7 +364,7 @@ class qq {
 
     return {
       success: (fn) => {
-        const limit = 50;
+        const limit = 100;
         const page = curpage;
         const query = {
           comm: {

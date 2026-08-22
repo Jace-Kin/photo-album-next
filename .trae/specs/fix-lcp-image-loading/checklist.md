@@ -1,3 +1,0 @@
-- [x] LCP 图片加载警告已修复
-- [x] 首屏图片使用 loading="eager"
-- [x] 非首屏图片使用 loading="lazy"

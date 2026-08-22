@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react'
 import Image from 'next/image'
@@ -20,13 +20,17 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Play, Aperture, Loader2 } from 'lucide-react'
+import { GripVertical, Play, Aperture, Loader2, Pencil, Trash2 } from 'lucide-react'
 import type { Photo } from '@/types'
-import { useMasonryConfig, useImageQuality, useSpacing } from '@/lib/hooks'
+import { useMasonryConfig, useImageQuality, useSpacing, useResponsive } from '@/lib/hooks'
 
 const LOAD_MORE_THRESHOLD = 500
 const MIN_HEIGHT_RATIO = 0.5
 const MAX_HEIGHT_RATIO = 2.0
+
+const CARD_BASE_HEIGHT: Record<string, number> = {
+  xs: 180, sm: 200, md: 240, lg: 280, xl: 300, '2xl': 320, '3xl': 350,
+}
 
 function seededRandom(seed: string): number {
   let hash = 0
@@ -90,6 +94,30 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
   } = useSortable({ id: photo.id })
 
   const [hasError, setHasError] = useState(false)
+  // 实况长按预览:按住含动态的 tile 叠加播放 motion mp4,松开停止,不影响普通点击。
+  const [isLiveActive, setIsLiveActive] = useState(false)
+  const liveVideoRef = useRef<HTMLVideoElement>(null)
+  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const didLongPressRef = useRef(false)
+  const hasLivePhoto = photo.type !== 'video' && !!photo.livePhotoVideoPath
+
+  useEffect(() => () => { if (pressTimerRef.current) clearTimeout(pressTimerRef.current) }, [])
+
+  useEffect(() => {
+    const v = liveVideoRef.current; if (!v) return
+    if (isLiveActive) { v.muted = true; v.loop = true; try { v.currentTime = 0 } catch {} v.play().catch(() => {}) }
+    else v.pause()
+  }, [isLiveActive, photo.id])
+
+  const startPress = (e: React.PointerEvent) => {
+    if (!hasLivePhoto || isEditMode) return
+    if (e.button !== 0 && e.pointerType !== 'touch') return
+    pressTimerRef.current = setTimeout(() => { setIsLiveActive(true); didLongPressRef.current = true }, 400)
+  }
+  const endPress = () => {
+    if (pressTimerRef.current) { clearTimeout(pressTimerRef.current); pressTimerRef.current = null }
+    setIsLiveActive(false); setTimeout(() => { didLongPressRef.current = false }, 50)
+  }
   const imageQuality = useImageQuality()
   // 视频封面两阶段升级:阶段2覆盖成 4K 后靠 updatedAt 变化破浏览器缓存重拉。
   const thumbSrc =
@@ -109,31 +137,61 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
     zIndex: isDragging ? 50 : undefined,
   }
 
+  const { breakpoint } = useResponsive()
   const heightStyle = useMemo(() => {
-    const baseHeight = typeof window !== 'undefined' && window.innerWidth < 414 ? 180 : typeof window !== 'undefined' && window.innerWidth < 640 ? 200 : typeof window !== 'undefined' && window.innerWidth < 768 ? 240 : typeof window !== 'undefined' && window.innerWidth < 1024 ? 280 : typeof window !== 'undefined' && window.innerWidth < 1280 ? 300 : typeof window !== 'undefined' && window.innerWidth < 1536 ? 320 : 350
-    const height = baseHeight / photo.aspectRatio
+    const baseHeight = CARD_BASE_HEIGHT[breakpoint] ?? CARD_BASE_HEIGHT.xs
+    // 取整像素，避免 SSR/CSR 浮点字符串化精度差异触发 hydration mismatch（与 PhotoGrid.tsx 一致）。
+    const height = Math.round(baseHeight / photo.aspectRatio)
     return { 
       height: `${height}px`,
       minHeight: `${height}px`,
       maxHeight: `${height}px`,
     }
-  }, [photo.aspectRatio])
+  }, [photo.aspectRatio, breakpoint])
 
   return (
     <div
       ref={setRefs}
       style={{
-        ...style,
-        height: `${(typeof window !== 'undefined' && window.innerWidth < 414 ? 180 : typeof window !== 'undefined' && window.innerWidth < 640 ? 200 : typeof window !== 'undefined' && window.innerWidth < 768 ? 240 : typeof window !== 'undefined' && window.innerWidth < 1024 ? 280 : typeof window !== 'undefined' && window.innerWidth < 1280 ? 300 : typeof window !== 'undefined' && window.innerWidth < 1536 ? 320 : 350) / photo.aspectRatio}px`,
+        // 非编辑态不摊 dnd-kit 的 transform/transition/zIndex：无 DndContext 祖先时 useSortable
+        // 在 SSR/CSR 返回的 shape 不一致（服务端省略 undefined 键、客户端保留），会再叠一层 hydration diff。
+        ...(isEditMode ? style : {}),
+        height: heightStyle.height,
       }}
       className={`photo-card relative w-full bg-gray-100 dark:bg-gray-800 overflow-hidden rounded-lg group ${
         isDragging ? 'shadow-2xl scale-105 opacity-90' : ''
       } ${
         highlighted ? 'ring-4 ring-primary ring-offset-2 ring-offset-background shadow-lg scale-[1.02]' : ''
       }`}
-      onClick={() => !isEditMode && onPhotoClick(index)}
+      onClick={() => {
+        if (didLongPressRef.current) { didLongPressRef.current = false; return }
+        if (!isEditMode) onPhotoClick(index)
+      }}
+      onPointerDown={startPress}
+      onPointerUp={endPress}
+      onPointerLeave={endPress}
+      onPointerCancel={endPress}
+      onContextMenu={(e) => { if (hasLivePhoto) e.preventDefault() }}
     >
-      {!pendingCover && (
+      {!pendingCover && photo.type === 'video' ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={thumbSrc}
+          alt={photo.description || photo.filename}
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
+            !hasError ? 'opacity-100' : 'opacity-0'
+          }`}
+          loading={index < 12 ? 'eager' : 'lazy'}
+
+          draggable={false}
+          onError={() => {
+            console.error(`Failed to load video thumb: ${photo.path}`)
+            setHasError(true)
+          }}
+        />
+        </>
+      ) : !pendingCover && (
       <Image
         src={thumbSrc}
         alt={photo.description || photo.filename}
@@ -144,6 +202,7 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
           !hasError ? 'opacity-100' : 'opacity-0'
         }`}
         loading={index < 12 ? 'eager' : 'lazy'}
+            priority={index < 12}
         onError={() => {
           console.error(`Failed to load image: ${photo.path}`)
           setHasError(true)
@@ -162,6 +221,20 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
           <Aperture className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           实况
         </div>
+      )}
+      {/* 长按实况时叠加播放动态视频,不突破卡片范围,不拦截点击/拖拽 */}
+      {hasLivePhoto && (
+        <video
+          ref={liveVideoRef}
+          src={photo.livePhotoVideoPath!}
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 pointer-events-none ${
+            isLiveActive ? 'opacity-100' : 'opacity-0'
+          }`}
+          muted
+          playsInline
+          loop
+          preload="none"
+        />
       )}
       {(hasError || pendingCover) && (
         <div className="absolute inset-0 bg-gray-100 dark:bg-gray-800 flex flex-col items-center justify-center gap-1.5 sm:gap-2 text-center px-2">
@@ -187,14 +260,15 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
       </div>
 
       {isEditMode && (
-        <div className="absolute inset-0 bg-black/30 flex items-center justify-center gap-1 sm:gap-2">
+        <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent flex items-end justify-center gap-2.5 pb-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity duration-200">
           <button
             onClick={(e) => {
               e.stopPropagation()
               onEditPhoto(photo.id)
             }}
-            className="edit-mode-btn px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium shadow-sm"
+            className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold text-gray-900 bg-white/90 backdrop-blur-sm shadow-xl shadow-black/40 ring-1 ring-inset ring-black/10 hover:bg-white hover:scale-105 hover:shadow-black/50 hover:-translate-y-1 active:scale-95 active:translate-y-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/40"
           >
+            <Pencil className="w-4 h-4" />
             编辑
           </button>
           <button
@@ -204,8 +278,9 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
                 onDeletePhoto(photo.id)
               }
             }}
-            className="px-2 sm:px-3 py-1 sm:py-1.5 bg-red-500 text-white rounded-lg text-xs sm:text-sm font-medium hover:bg-red-600"
+            className="inline-flex items-center gap-2 px-4 sm:px-5 py-2 sm:py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white bg-rose-500 shadow-xl shadow-rose-500/40 ring-1 ring-inset ring-white/20 hover:bg-rose-600 hover:scale-105 hover:shadow-rose-500/50 hover:-translate-y-1 active:scale-95 active:translate-y-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70"
           >
+            <Trash2 className="w-4 h-4" />
             删除
           </button>
         </div>
@@ -215,10 +290,11 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
         <div
           {...attributes}
           {...listeners}
-          className="absolute top-1 left-1 sm:top-2 sm:left-2 p-1 sm:p-1.5 bg-white/90 dark:bg-gray-700/90 rounded-lg cursor-grab active:cursor-grabbing shadow-md hover:bg-white dark:hover:bg-gray-600 transition-colors"
+          className="absolute top-1 left-1 sm:top-2 sm:left-2 p-1.5 sm:p-2 rounded-xl bg-white/95 dark:bg-gray-700/90 ring-1 ring-black/10 dark:ring-white/10 shadow-lg cursor-grab active:cursor-grabbing hover:ring-primary/40 hover:scale-110 hover:bg-white dark:hover:bg-gray-600 active:scale-95 transition-all touch-none"
+          title="拖动排序"
           onClick={(e) => e.stopPropagation()}
         >
-          <GripVertical className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600 dark:text-gray-300" />
+          <GripVertical className="w-4 h-4 sm:w-5 sm:h-5 text-gray-400 dark:text-gray-200" />
         </div>
       )}
     </div>
@@ -293,10 +369,14 @@ export default function PhotoGrid({
     spacing.column
   )
 
+  /* eslint-disable react-hooks/set-state-in-effect */
+  // reset-on-prop-change:photos 变化时重置 localPhotos 与 visibleCount。
+  // 功能正确(切换筛选/相册时回到首屏初始态),重构需引入 key remount 影响外部接入,本机自用保留显式同步。
   useEffect(() => {
     setLocalPhotos(photos)
     setVisibleCount(30)
   }, [photos])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     if (!loadMoreRef.current) return
@@ -339,9 +419,19 @@ export default function PhotoGrid({
       const oldIndex = localPhotos.findIndex((p) => p.id === active.id)
       const newIndex = localPhotos.findIndex((p) => p.id === over.id)
 
-      const newPhotos = arrayMove(localPhotos, oldIndex, newIndex)
-      setLocalPhotos(newPhotos)
-      onReorder?.(newPhotos)
+      // 跨日期拖动锁死:仅允许在同一日(按 exifDate||date 取天精度)组内换序。
+      // 不同日期不调用 setLocalPhotos,dnd-kit 自动回弹到原位,提示用户此操作不被允许。
+      const dayKey = (p: Photo) => {
+        const d = new Date(p.exifDate || p.date)
+        return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate()
+      }
+      const activePhoto = localPhotos[oldIndex]
+      const overPhoto = localPhotos[newIndex]
+      if (activePhoto && overPhoto && dayKey(activePhoto) === dayKey(overPhoto)) {
+        const newPhotos = arrayMove(localPhotos, oldIndex, newIndex)
+        setLocalPhotos(newPhotos)
+        onReorder?.(newPhotos)
+      }
     }
   }, [localPhotos, onReorder])
 
@@ -449,4 +539,3 @@ export default function PhotoGrid({
 
   return content
 }
-

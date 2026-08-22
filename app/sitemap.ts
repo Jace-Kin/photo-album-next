@@ -14,7 +14,7 @@ export default async function sitemap() {
   
   return [
     {
-      url: siteUrl,
+      url: `${siteUrl}/home`,
       lastModified: new Date(),
       changeFrequency: 'weekly' as const,
       priority: 1,

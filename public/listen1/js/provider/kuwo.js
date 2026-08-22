@@ -309,6 +309,9 @@ class kuwo {
     }
     // axios.get(tracks_url).then((response) => {
     this.kw_cookie_get(tracks_url, (response) => {
+      if (!response || !response.data || !response.data.data || !response.data.data.musicList) {
+        return callback(null, []);
+      }
       const tracks = response.data.data.musicList.map((item) =>
         this.kw_convert_song2(item)
       );
@@ -640,8 +643,8 @@ class kuwo {
       success: (fn) => {
         axios.get(target_url).then((response) => {
           const { data } = response.data;
-          if (!data) {
-            return fn([]);
+          if (!data || !data.data) {
+            return fn({ result: [] });
           }
           const result = data.data.map((item) => ({
             cover_img_url: item.img,
@@ -661,41 +664,47 @@ class kuwo {
     // eslint-disable-line no-unused-vars
     const list_id = getParameterByName('list_id', url).split('_').pop();
     const target_url =
+      '/api/listen1?url=' + encodeURIComponent(
       'https://nplserver.kuwo.cn/pl.svc?' +
       'op=getlistinfo&pn=0&rn=0&encode=utf-8&keyset=pl2012&pcmp4=1' +
-      `&pid=${list_id}&vipver=MUSIC_9.0.2.0_W1&newver=1`;
+      '&pid=' + list_id + '&vipver=MUSIC_9.0.2.0_W1&newver=1');
     // https://www.kuwo.cn/api/www/playlist/playListInfo?pid=3134372426&pn=1&rn=30
     return {
       success: (fn) => {
-        axios.get(target_url).then((response) => {
-          const { data } = response;
+        var fnCalled = false;
+        var latestInfo = { id: 'kwplaylist_' + list_id, cover_img_url: '', title: '', source_url: '' };
+        function doCall(tracks, info) {
+          if (!fnCalled) { fnCalled = true; fn({ tracks: tracks || [], info: info }); }
+        }
+        // 1秒超时，用最新的 info（可能已被 API 响应更新）
+        setTimeout(function() { doCall([], latestInfo); }, 1000);
 
-          const info = {
-            cover_img_url: data.pic.replace('_150.jpg', '_400.jpg'),
-            title: data.title,
-            id: `kwplaylist_${data.id}`,
-            source_url: `https://www.kuwo.cn/playlist_detail/${data.id}`,
+        var self = this;
+        axios.get(target_url).then(function(response) {
+          var data = response.data;
+          if (!data || !data.id) { return; }
+          latestInfo = {
+            cover_img_url: data.pic ? data.pic.replace('_150.jpg', '_400.jpg') : '',
+            title: data.title || '',
+            id: 'kwplaylist_' + data.id,
+            source_url: 'https://www.kuwo.cn/playlist_detail/' + data.id
           };
-          const { total } = data;
-          const page = Math.ceil(total / 100);
-          const page_array = Array.from({ length: page }, (v, k) => k + 1);
+          // 立即调用 fn，显示封面和标题
+          doCall([], latestInfo);
+          // 异步加载 tracks（失败不影响封面和标题显示）
+          var total = data.total || 0;
+          var page = Math.ceil(total / 100);
+          var page_array = [];
+          for (var i = 1; i <= page; i++) { page_array.push(i); }
           async.concat(
             page_array,
-            (item, callback) => this.kw_render_tracks(url, item, callback),
-            (err, tracks) => {
-              fn({
-                tracks,
-                info,
-              });
+            function(item, cb) { self.kw_render_tracks(url, item, cb); },
+            function(err, tracks) {
+              if (!fnCalled) { doCall(tracks || [], latestInfo); }
             }
           );
-          /*
-          async_process_list(data.musiclist, kw_render_playlist_result_item, [],
-            (err, tracks) => fn({
-              tracks,
-              info,
-            }));
-          */
+        }).catch(function() {
+          // 超时回调会处理
         });
       },
     };

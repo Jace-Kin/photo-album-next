@@ -1187,7 +1187,7 @@ svg.searchspinner {
 .footer .main-info .logo-banner {
   text-align: center;
   flex: 1;
-  display: flex;
+  display: none;
   align-items: center;
 }
 

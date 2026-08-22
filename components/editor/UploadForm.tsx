@@ -81,6 +81,7 @@ export default function UploadForm({ isOpen, onClose, onSuccess }: UploadFormPro
           <div className="border-2 border-dashed border-gray-200 dark:border-gray-600 rounded-xl p-6 text-center">
             {previewUrl ? (
               <div className="relative">
+                {/* eslint-disable-next-line @next/next/no-img-element -- 上传前预览(blob URL),next/image 对动态 blob 优化无益且需 width/height,原生 img 更简 */}
                 <img
                   src={previewUrl}
                   alt="Preview"

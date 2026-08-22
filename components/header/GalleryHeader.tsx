@@ -29,6 +29,7 @@ interface GalleryHeaderProps {
   onSave: () => void
   onUndo: () => void
   onUpload: () => void
+  onExportClick: () => void
   isReadOnly?: boolean
   sortType: SortType
   onSortChange: (type: SortType) => void
@@ -53,6 +54,7 @@ export default function GalleryHeader({
   onSave,
   onUndo,
   onUpload,
+  onExportClick,
   isReadOnly = false,
   sortType,
   onSortChange,
@@ -76,10 +78,11 @@ export default function GalleryHeader({
             className="font-bellamy-stevenson text-sm sm:text-base md:text-lg lg:text-xl xl:text-2xl text-gray-800 dark:text-gray-100 cursor-pointer hover:text-primary transition-colors truncate"
             onClick={onReturnToWelcome}
           >
-            Xixi's Growth Journey
+            {"Xixi's Growth Journey"}
           </h1>
-          <span className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 hidden sm:inline whitespace-nowrap">
-            {`${photosCount}${PHOTOS_LABEL}`}
+          <span className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
+            {photosCount}
+            <span className="hidden sm:inline">{PHOTOS_LABEL}</span>
           </span>
         </div>
 
@@ -112,7 +115,7 @@ export default function GalleryHeader({
               onMusicClick={onMusicClick}
               onSortChange={onSortChange}
               onEditToggle={onEditToggle}
-              onExportClick={() => {}}
+              onExportClick={onExportClick}
               photos={photos}
               isReadOnly={isReadOnly}
               onMobileSearch={handleMobileSearch}

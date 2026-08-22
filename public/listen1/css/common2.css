@@ -233,6 +233,7 @@ svg {
   padding: 10px;
   padding-right: 0;
   transition: 0.2s;
+  display: none;
 }
 .sidebar-content .logo-content .logo-title {
   padding-right: 10px;
