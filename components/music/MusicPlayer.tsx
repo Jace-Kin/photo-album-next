@@ -98,20 +98,20 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
       // 直接设置平台 tab + 排行榜过滤，不经过 switchPlatform（避免 changeTab 异步加载歌单数据）
       bridge.nav.setPlatformTab(platform)
       bridge.nav.changeFilter('toplist')
-      // 轮询等待排行榜数据加载
+      // 轮询等待排行榜数据加载（最多 50 次 × 200ms = 10 秒）
       let attempts = 0
       const poll = setInterval(() => {
-          attempts++
-          const data = bridge.readWindow()
-          if (data.gridResult.length > 0 || attempts > 15) {
-            clearInterval(poll)
-            if (data.gridResult.length > 0) {
-              allResults.push(...data.gridResult)
-            }
-            // 延迟后加载下一个平台
-            setTimeout(loadNextPlatform, 200)
+        attempts++
+        const data = bridge.readWindow()
+        if (data.gridResult.length > 0 || attempts > 50) {
+          clearInterval(poll)
+          if (data.gridResult.length > 0) {
+            allResults.push(...data.gridResult)
           }
-        }, 200)
+          // 延迟后加载下一个平台
+          setTimeout(loadNextPlatform, 200)
+        }
+      }, 200)
     }
     loadNextPlatform()
   }, [bridge])

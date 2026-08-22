@@ -598,8 +598,16 @@ export function useListen1Bridge(): Listen1Bridge {
     const angular = getAngular()
     if (!doc || !angular) return { songs: [], playlistTitle: '', coverImg: '', currentTag: 2, searchKeywords: '', gridResult: [] }
     try {
-      const navEl = doc.querySelector('[ng-controller="NavigationController"]')
-      const navScope = navEl ? angular.element(navEl).scope() : null
+      // NavigationController 有多个实例(桌面/移动两布局分支)，遍历找到有数据的那个
+      const navEls = doc.querySelectorAll('[ng-controller="NavigationController"]')
+      let navScope: any = null
+      navEls.forEach((el) => {
+        if (navScope) return
+        const s = angular.element(el).scope()
+        if (s && (Array.isArray(s.songs) && s.songs.length > 0 || s.playlist_title)) {
+          navScope = s
+        }
+      })
       const searchEl = doc.querySelector('[ng-controller="InstantSearchController"]')
       const searchScope = searchEl ? angular.element(searchEl).scope() : null
       // PlayListController 有多个实例(桌面/移动两布局分支),取当前有数据的那个。
@@ -608,11 +616,31 @@ export function useListen1Bridge(): Listen1Bridge {
       let gridResult: { id?: string; cover_img_url?: string; title?: string }[] = []
       playlistEls.forEach((el) => {
         if (gridResult.length > 0) return
-        const s = angular.element(el).scope()
+        const s = angular.element(el).scope() as Record<string, unknown> | undefined
         const r = s?.result as { id?: string; cover_img_url?: string; title?: string }[] | undefined
         if (Array.isArray(r) && r.length > 0) gridResult = r
       })
-      const songs = (navScope?.songs as Listen1Song[] | undefined) || (searchScope?.result as Listen1Song[] | undefined) || []
+      // 提取 AngularJS scope 中的数组属性(如 songs)，可能是索引属性存储而非真数组
+      const extractScopeArray = <T,>(scope: any, prop: string): T[] | undefined => {
+        if (!scope || typeof scope !== 'object') return undefined
+        const raw = scope[prop]
+        if (!raw) return undefined
+        // 1. 如果有 $$value_ 属性，优先使用
+        if (raw.$$value_ !== undefined) return raw.$$value_ as T[]
+        // 2. 如果是类数组对象(有数字索引键)，转为数组
+        const keys = Object.keys(raw)
+        const numKeys = keys.filter(k => /^\d+$/.test(k))
+        if (numKeys.length > 0) {
+          return numKeys.sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).map(k => raw[k]) as T[]
+        }
+        // 3. 已经是数组
+        if (Array.isArray(raw)) return raw as T[]
+        return undefined
+      }
+      const rawSongs = extractScopeArray<Listen1Song>(navScope, 'songs') ||
+                       extractScopeArray<Listen1Song>(searchScope, 'result') ||
+                       []
+      const songs = Array.isArray(rawSongs) ? rawSongs : []
       // 直接访问 $$value_ 属性，这是 AngularJS 存储实际值的地方
       const getScopeValue = (scope: unknown, prop: string): string => {
         if (!scope || typeof scope !== 'object') return ''
@@ -636,7 +664,7 @@ export function useListen1Bridge(): Listen1Bridge {
         title: getScopeValue(item, 'title')
       }))
       return {
-        songs: Array.isArray(songs) ? songs : [],
+        songs,
         playlistTitle,
         coverImg,
         currentTag: parseInt(currentTag, 10) || 2,
