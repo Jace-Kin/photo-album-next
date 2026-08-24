@@ -15,7 +15,7 @@ export function SearchBar({ onSearch }: SearchBarProps) {
   }, [value, onSearch])
 
   return (
-    <div className="flex items-center gap-2 px-4 h-14 shrink-0 border-b border-primary/15 bg-gradient-to-r from-primary/15 via-primary/5 to-transparent dark:from-primary/20 dark:via-primary/10 dark:to-transparent backdrop-blur-md">
+    <div className="flex items-center gap-2 px-4 h-14 shrink-0 border-b border-primary/15 bg-white/85 dark:bg-gray-900/85 backdrop-blur-md">
       <div className="relative flex-1 max-w-md">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-primary/70 pointer-events-none" />
         <input
