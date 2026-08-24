@@ -382,10 +382,25 @@ export function useListen1Bridge(): Listen1Bridge {
       }
     },
     showTag: (tag: number, params?: unknown) => {
-      withScope('NavigationController', (scope) => {
-        const fn = scope.showTag as ((t: number, p?: unknown) => void) | undefined
-        fn?.call(scope, tag, params)
-      })
+      // 遍历所有 NavigationController 实例(桌面/移动两分支)
+      const doc = getDoc()
+      const angular = getAngular()
+      if (!doc || !angular) return
+      try {
+        doc.querySelectorAll('[ng-controller="NavigationController"]').forEach((el) => {
+          const scope = angular.element(el).scope() as Record<string, unknown>
+          if (!scope) return
+          const fn = scope.showTag as ((t: number, p?: unknown) => void) | undefined
+          if (fn) fn.call(scope, tag, params)
+          try {
+            ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+          } catch {
+            // ignore
+          }
+        })
+      } catch {
+        // ignore
+      }
     },
     toggleNowPlaying: () => {
       // 直接操作 $scope，不依赖 Angular 脏检查
