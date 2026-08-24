@@ -445,18 +445,18 @@ class netease {
     };
     return {
       success: (fn) => {
-        this.ne_ensure_cookie(() => {
-          axios
-            .post(target_url, new URLSearchParams(req_data))
-            .then((response) => {
-              const { data } = response;
-              let result = [];
-              let total = 0;
-              if (searchType === '0') {
-                result = data.result.songs.map((song_info) => ({
-                  id: `netrack_${song_info.id}`,
-                  title: song_info.name,
-                  artist: song_info.artists[0].name,
+        // 直接请求，不依赖 ne_ensure_cookie（loweb.js 拦截器已处理代理 + cookie）
+        axios
+          .post(target_url, new URLSearchParams(req_data))
+          .then((response) => {
+            const { data } = response;
+            let result = [];
+            let total = 0;
+            if (searchType === '0') {
+              result = data.result.songs.map((song_info) => ({
+                id: `netrack_${song_info.id}`,
+                title: song_info.name,
+                artist: song_info.artists[0].name,
                   artist_id: `neartist_${song_info.artists[0].id}`,
                   album: song_info.album.name,
                   album_id: `nealbum_${song_info.album.id}`,
@@ -494,10 +494,9 @@ class netease {
                 type: searchType,
               })
             );
-        });
-      },
-    };
-  }
+        },
+      };
+    }
 
   static ne_album(url) {
     const album_id = getParameterByName('list_id', url).split('_').pop();
