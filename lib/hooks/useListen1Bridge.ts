@@ -617,7 +617,12 @@ export function useListen1Bridge(): Listen1Bridge {
       navEls.forEach((el) => {
         if (navScope) return
         const s = angular.element(el).scope()
-        if (s && (Array.isArray(s.songs) && s.songs.length > 0 || s.playlist_title)) {
+        if (!s) return
+        // 优先选有 songs/playlist_title 的实例（详情视图），
+        // 否则选 current_tag 非空的实例（搜索/首页等视图）
+        if (Array.isArray(s.songs) && s.songs.length > 0 || s.playlist_title) {
+          navScope = s
+        } else if (s.current_tag != null) {
           navScope = s
         }
       })
