@@ -667,10 +667,12 @@ export function useListen1Bridge(): Listen1Bridge {
         if (Array.isArray(raw)) return raw as T[]
         return undefined
       }
-      const rawSongs = extractScopeArray<Listen1Song>(navScope, 'songs') ||
-                       extractScopeArray<Listen1Song>(searchScope, 'result') ||
-                       []
-      const songs = Array.isArray(rawSongs) ? rawSongs : []
+const navSongs = extractScopeArray<Listen1Song>(navScope, 'songs') || []
+      const searchSongs = extractScopeArray<Listen1Song>(searchScope, 'result') || []
+      // 关键修复：navScope.songs 在搜索视图下是 []（空数组是 truthy），
+      // 之前的 `||` 链会短路，永远不会读取 searchScope.result。
+      // 改为按长度判断——navScope 有歌单时用它，否则用搜索结果。
+      const songs = navSongs.length > 0 ? navSongs : searchSongs
       // 直接访问 $$value_ 属性，这是 AngularJS 存储实际值的地方
       const getScopeValue = (scope: unknown, prop: string): string => {
         if (!scope || typeof scope !== 'object') return ''
