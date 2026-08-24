@@ -566,30 +566,28 @@ export function useListen1Bridge(): Listen1Bridge {
 
   const search = useCallback(
     (keyword: string) => {
-      // 先用 withScope 设置 keywords（触发 Angular 脏检查）
-      withScope('InstantSearchController', (scope) => {
-        scope.keywords = keyword
-      })
-      // 同时直接操作 $scope 确保 keywords 被设置并触发脏检查
+      // 遍历所有 InstantSearchController 实例(桌面/移动两分支)，都设置 keywords
+      const doc = getDoc()
+      const angular = getAngular()
+      if (!doc || !angular) return
       try {
-        const doc = getDoc()
-        const angular = getAngular()
-        if (!doc || !angular) return
-        const el = doc.querySelector('[ng-controller="InstantSearchController"]')
-        if (!el) return
-        const scope = angular.element(el).scope() as Record<string, unknown>
-        if (!scope) return
-        scope.keywords = keyword
-        try {
-          ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
-        } catch {
-          // ignore
-        }
+        doc.querySelectorAll('[ng-controller="InstantSearchController"]').forEach((el) => {
+          const scope = angular.element(el).scope() as Record<string, unknown>
+          if (!scope) return
+          scope.keywords = keyword
+          try {
+            ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+          } catch {
+            ;(scope as unknown as { $evalAsync: (fn: () => void) => void }).$evalAsync(() => {
+              scope.keywords = keyword
+            })
+          }
+        })
       } catch {
         // ignore
       }
     },
-    [withScope, getDoc, getAngular],
+    [getDoc, getAngular],
   )
 
   // ---------- 读取 scope 数据(供 ContentView/NowPlaying 在 effect 内调用) ----------
@@ -608,8 +606,16 @@ export function useListen1Bridge(): Listen1Bridge {
           navScope = s
         }
       })
-      const searchEl = doc.querySelector('[ng-controller="InstantSearchController"]')
-      const searchScope = searchEl ? angular.element(searchEl).scope() : null
+      // InstantSearchController 有多个实例(桌面/移动两布局分支)，遍历找到有数据的那个
+      const searchEls = doc.querySelectorAll('[ng-controller="InstantSearchController"]')
+      let searchScope: any = null
+      searchEls.forEach((el) => {
+        if (searchScope) return
+        const s = angular.element(el).scope()
+        if (s && (Array.isArray(s.result) && s.result.length > 0 || s.keywords)) {
+          searchScope = s
+        }
+      })
       // PlayListController 有多个实例(桌面/移动两布局分支),取当前有数据的那个。
       // querySelector 只返回第一个,可能不是用户可见分支,故遍历全部取非空 result。
       const playlistEls = doc.querySelectorAll('[ng-controller="PlayListController"]')
