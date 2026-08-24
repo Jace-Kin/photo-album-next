@@ -182,9 +182,9 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
           onFavorites={() => { setShowFavorites(true); setActiveTag(2); setActivePlatform(null); setResourceView(null) }}
           onBack={() => bridge.nav.back()}
           onForward={() => bridge.nav.forward()}
-          onTopLists={() => { setResourceView('toplists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null); loadAllPlatformTopLists() }}
-          onAlbums={() => { setResourceView('albums'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null) }}
-          onArtists={() => { setResourceView('artists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null) }}
+          onTopLists={() => { setResourceView('toplists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null); bridge.nav.showTag(TAG_HOME); loadAllPlatformTopLists() }}
+          onAlbums={() => { setResourceView('albums'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null); bridge.nav.showTag(TAG_HOME) }}
+          onArtists={() => { setResourceView('artists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null); bridge.nav.showTag(TAG_HOME) }}
         />
         <ContentView bridge={bridge} showFavorites={showFavorites} resourceView={resourceView} topListData={topListData} topListLoading={topListLoading} />
         <PlaylistPanel bridge={bridge} open={playlistOpen} onClose={() => setPlaylistOpen(false)} />

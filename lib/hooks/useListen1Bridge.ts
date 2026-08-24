@@ -669,10 +669,6 @@ export function useListen1Bridge(): Listen1Bridge {
       }
 const navSongs = extractScopeArray<Listen1Song>(navScope, 'songs') || []
       const searchSongs = extractScopeArray<Listen1Song>(searchScope, 'result') || []
-      // 关键修复：navScope.songs 在搜索视图下是 []（空数组是 truthy），
-      // 之前的 `||` 链会短路，永远不会读取 searchScope.result。
-      // 改为按长度判断——navScope 有歌单时用它，否则用搜索结果。
-      const songs = navSongs.length > 0 ? navSongs : searchSongs
       // 直接访问 $$value_ 属性，这是 AngularJS 存储实际值的地方
       const getScopeValue = (scope: unknown, prop: string): string => {
         if (!scope || typeof scope !== 'object') return ''
@@ -685,6 +681,12 @@ const navSongs = extractScopeArray<Listen1Song>(navScope, 'songs') || []
         }
         return String(rawValue)
       }
+      // 关键：仅搜索视图(currentTag===3)才用搜索结果；
+      // 切换平台/排行榜后 currentTag 回到 2，必须忽略残留的搜索结果，
+      // 否则 Songs 恒非空导致视图永远停留在搜索结果页。
+      const rawCurrentTag = getScopeValue(navScope, 'current_tag')
+      const isSearchView = parseInt(rawCurrentTag, 10) === 3
+      const songs = isSearchView ? (searchSongs.length > 0 ? searchSongs : navSongs) : navSongs
       const playlistTitle = getScopeValue(navScope, 'playlist_title')
       const coverImg = getScopeValue(navScope, 'cover_img_url')
       const currentTag = getScopeValue(navScope, 'current_tag')
