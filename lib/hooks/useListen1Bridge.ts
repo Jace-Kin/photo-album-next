@@ -360,23 +360,26 @@ export function useListen1Bridge(): Listen1Bridge {
   // ---------- 导航 ----------
   const nav: BridgeNav = {
     showPlaylist: (listId: string) => {
-      // 直接操作 $scope，不依赖 $apply/$evalAsync
-      // ContentView 轮询会检测变化
+      // 遍历所有 NavigationController 实例(桌面/移动两分支)
       try {
         const doc = getDoc()
         const angular = getAngular()
         if (!doc || !angular) return
-        const el = doc.querySelector('[ng-controller="NavigationController"]')
-        if (!el) return
-        const scope = angular.element(el).scope() as Record<string, unknown>
-        if (!scope) return
-        const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
-        if (fn) fn.call(scope, listId)
-        try {
-          ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
-        } catch {
-          // ignore
-        }
+        doc.querySelectorAll('[ng-controller="NavigationController"]').forEach((el) => {
+          const scope = angular.element(el).scope() as Record<string, unknown>
+          if (!scope) return
+          const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
+          if (fn) fn.call(scope, listId)
+          try {
+            ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+          } catch {
+            try {
+              ;(scope as unknown as { $digest: () => void }).$digest()
+            } catch {
+              // ignore
+            }
+          }
+        })
       } catch {
         // ignore
       }
@@ -395,7 +398,11 @@ export function useListen1Bridge(): Listen1Bridge {
           try {
             ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
           } catch {
-            // ignore
+            try {
+              ;(scope as unknown as { $digest: () => void }).$digest()
+            } catch {
+              // ignore
+            }
           }
         })
       } catch {
@@ -593,9 +600,13 @@ export function useListen1Bridge(): Listen1Bridge {
           try {
             ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
           } catch {
-            ;(scope as unknown as { $evalAsync: (fn: () => void) => void }).$evalAsync(() => {
-              scope.keywords = keyword
-            })
+            // $apply 失败时直接用 $digest 触发脏检查
+            // $digest 不会因 "digest already in progress" 抛异常
+            try {
+              ;(scope as unknown as { $digest: () => void }).$digest()
+            } catch {
+              // ignore
+            }
           }
         })
       } catch {

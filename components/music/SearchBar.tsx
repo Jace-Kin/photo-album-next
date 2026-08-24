@@ -35,6 +35,14 @@ export function SearchBar({ onSearch }: SearchBarProps) {
           </button>
         )}
       </div>
+      <button
+        onClick={submit}
+        className="grid place-items-center w-8 h-8 rounded-full text-white shadow-md transition-transform hover:scale-105 active:scale-95 shrink-0"
+        style={{ background: 'linear-gradient(135deg,#f5b8b7,#c25b5a)' }}
+        title="搜索"
+      >
+        <Search size={15} />
+      </button>
     </div>
   )
 }
