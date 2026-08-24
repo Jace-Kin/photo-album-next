@@ -365,22 +365,18 @@ export function useListen1Bridge(): Listen1Bridge {
         const doc = getDoc()
         const angular = getAngular()
         if (!doc || !angular) return
-        let $timeout: any = null
-        try {
-          const ngApp = doc.querySelector('[ng-app]') || doc.documentElement
-          const $injector = (angular.element(ngApp) as any).injector()
-          $timeout = $injector ? $injector.get('$timeout') : null
-        } catch { /* ignore */ }
         doc.querySelectorAll('[ng-controller="NavigationController"]').forEach((el) => {
           const scope = angular.element(el).scope() as Record<string, unknown>
           if (!scope) return
           const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
           if (fn) fn.call(scope, listId)
-          try {
-            ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
-          } catch {
-            if ($timeout) $timeout(() => {}, 0)
-          }
+          setTimeout(() => {
+            try {
+              ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+            } catch {
+              // ignore
+            }
+          }, 0)
         })
       } catch {
         // ignore
@@ -391,23 +387,19 @@ export function useListen1Bridge(): Listen1Bridge {
       const doc = getDoc()
       const angular = getAngular()
       if (!doc || !angular) return
-      let $timeout: any = null
-      try {
-        const ngApp = doc.querySelector('[ng-app]') || doc.documentElement
-        const $injector = (angular.element(ngApp) as any).injector()
-        $timeout = $injector ? $injector.get('$timeout') : null
-      } catch { /* ignore */ }
       try {
         doc.querySelectorAll('[ng-controller="NavigationController"]').forEach((el) => {
           const scope = angular.element(el).scope() as Record<string, unknown>
           if (!scope) return
           const fn = scope.showTag as ((t: number, p?: unknown) => void) | undefined
           if (fn) fn.call(scope, tag, params)
-          try {
-            ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
-          } catch {
-            if ($timeout) $timeout(() => {}, 0)
-          }
+          setTimeout(() => {
+            try {
+              ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+            } catch {
+              // ignore
+            }
+          }, 0)
         })
       } catch {
         // ignore
@@ -597,27 +589,18 @@ export function useListen1Bridge(): Listen1Bridge {
       const angular = getAngular()
       if (!doc || !angular) return
       try {
-        // 获取 AngularJS $timeout 服务，用于 $apply 失败时触发脏检查
-        let $timeout: any = null
-        try {
-          const ngApp = doc.querySelector('[ng-app]') || doc.documentElement
-          const $injector = (angular.element(ngApp) as any).injector()
-          $timeout = $injector ? $injector.get('$timeout') : null
-        } catch {
-          // injector 不可用时忽略
-        }
         doc.querySelectorAll('[ng-controller="InstantSearchController"]').forEach((el) => {
           const scope = angular.element(el).scope() as Record<string, unknown>
           if (!scope) return
           scope.keywords = keyword
-          try {
-            ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
-          } catch {
-            // $apply 失败时用 $timeout 触发脏检查（$timeout 总是会触发 $digest）
-            if ($timeout) {
-              $timeout(() => { scope.keywords = keyword }, 0)
+          // 用 setTimeout 延迟 $apply 到下一事件循环，避免 "digest already in progress"
+          setTimeout(() => {
+            try {
+              ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
+            } catch {
+              // ignore
             }
-          }
+          }, 0)
         })
       } catch {
         // ignore
