@@ -313,10 +313,10 @@ class kuwo {
     }
     axios.get(tracks_url).then((response) => {
       const data = response.data;
-      if (!data || !data.musicList) {
+      if (!data || !data.musiclist) {
         return callback(null, []);
       }
-      const tracks = data.musicList.map((item) =>
+      const tracks = data.musiclist.map((item) =>
         this.kw_convert_song2(item)
       );
       return callback(null, tracks);
@@ -692,11 +692,11 @@ class kuwo {
             '&pid=' + data.id + '&vipver=MUSIC_9.0.2.0_W1&newver=1');
           axios.get(tracksUrl).then(function(tracksResponse) {
             var tracksData = tracksResponse.data;
-            if (!tracksData || !tracksData.musicList) {
+            if (!tracksData || !tracksData.musiclist) {
               fn({ tracks: [], info: latestInfo });
               return;
             }
-            var tracks = tracksData.musicList.map(function(item) {
+            var tracks = tracksData.musiclist.map(function(item) {
               return {
                 id: 'kwtrack_' + (item.rid || item.id),
                 title: self.html_decode(item.name),
