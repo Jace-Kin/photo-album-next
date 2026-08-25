@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, master]
   pull_request:
-    branches: [main]
+    branches: [main, master]
 
 jobs:
   build:
@@ -29,3 +29,8 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      # E2E 冒烟:webServer 配置会自行 next start(复用前置 build 产物);
+      # runner 预装 Chrome,playwright.config 用 channel:'chrome' 免下载浏览器
+      - name: E2E smoke
+        run: npm run test:e2e
