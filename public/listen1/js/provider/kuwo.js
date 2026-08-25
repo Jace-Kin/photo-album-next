@@ -297,26 +297,30 @@ class kuwo {
     let tracks_url = '';
     switch (playlist_type) {
       case 'kwplaylist':
-        // tracks_url = `https://m.kuwo.cn/newh5app/api/mobile/v1/music/playlist/${list_id}?pn=${page}&rn=1000`
-        tracks_url = `https://www.kuwo.cn/api/www/playlist/playListInfo?pid=${list_id}&pn=${page}&rn=100&httpsStatus=1`;
+        // 使用 nplserver.kuwo.cn 通过代理获取（无需 Secret 头）
+        tracks_url = '/api/listen1?url=' + encodeURIComponent(
+          'https://nplserver.kuwo.cn/pl.svc?' +
+          'op=getlistinfo&pn=0&rn=100&encode=utf-8&keyset=pl2012&pcmp4=1' +
+          '&pid=' + list_id + '&vipver=MUSIC_9.0.2.0_W1&newver=1');
         break;
       case 'kwalbum':
         // tracks_url = `https://m.kuwo.cn/newh5app/api/mobile/v1/music/album/${list_id}?rn=1000`
-        tracks_url = `https://www.kuwo.cn/api/www/album/albumInfo?albumId=${list_id}&pn=${page}&rn=100&httpsStatus=1`;
+        tracks_url = `/api/listen1?url=${encodeURIComponent(
+          `https://www.kuwo.cn/api/www/album/albumInfo?albumId=${list_id}&pn=${page}&rn=100&httpsStatus=1`)}`;
         break;
       default:
         break;
     }
-    // axios.get(tracks_url).then((response) => {
-    this.kw_cookie_get(tracks_url, (response) => {
-      if (!response || !response.data || !response.data.data || !response.data.data.musicList) {
+    axios.get(tracks_url).then((response) => {
+      const data = response.data;
+      if (!data || !data.musicList) {
         return callback(null, []);
       }
-      const tracks = response.data.data.musicList.map((item) =>
+      const tracks = data.musicList.map((item) =>
         this.kw_convert_song2(item)
       );
       return callback(null, tracks);
-    });
+    }).catch(() => callback(null, []));
   }
 
   static search(url) {
@@ -672,13 +676,10 @@ class kuwo {
     // https://www.kuwo.cn/api/www/playlist/playListInfo?pid=3134372426&pn=1&rn=30
     return {
       success: (fn) => {
-        var fnCalled = false;
         var latestInfo = { id: 'kwplaylist_' + list_id, cover_img_url: '', title: '', source_url: '' };
         function doCall(tracks, info) {
-          if (!fnCalled) { fnCalled = true; fn({ tracks: tracks || [], info: info }); }
+          fn({ tracks: tracks || [], info: info });
         }
-        // 1秒超时，用最新的 info（可能已被 API 响应更新）
-        setTimeout(function() { doCall([], latestInfo); }, 1000);
 
         var self = this;
         axios.get(target_url).then(function(response) {
@@ -693,20 +694,20 @@ class kuwo {
           // 立即调用 fn，显示封面和标题
           doCall([], latestInfo);
           // 异步加载 tracks（失败不影响封面和标题显示）
-          var total = data.total || 0;
-          var page = Math.ceil(total / 100);
-          var page_array = [];
-          for (var i = 1; i <= page; i++) { page_array.push(i); }
-          async.concat(
-            page_array,
-            function(item, cb) { self.kw_render_tracks(url, item, cb); },
-            function(err, tracks) {
-              if (!fnCalled) { doCall(tracks || [], latestInfo); }
-            }
-          );
-        }).catch(function() {
-          // 超时回调会处理
-        });
+          // 直接从 nplserver API 获取全部歌曲（rn=1000 获取全部）
+          var tracksUrl = '/api/listen1?url=' + encodeURIComponent(
+            'https://nplserver.kuwo.cn/pl.svc?' +
+            'op=getlistinfo&pn=0&rn=1000&encode=utf-8&keyset=pl2012&pcmp4=1' +
+            '&pid=' + data.id + '&vipver=MUSIC_9.0.2.0_W1&newver=1');
+          axios.get(tracksUrl).then(function(tracksResponse) {
+            var tracksData = tracksResponse.data;
+            if (!tracksData || !tracksData.musicList) { return; }
+            var tracks = tracksData.musicList.map(function(item) {
+              return self.kw_convert_song2(item);
+            });
+            doCall(tracks, latestInfo);
+          }).catch(function() {});
+        }).catch(function() {});
       },
     };
   }
