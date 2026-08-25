@@ -4,7 +4,6 @@ import { exec } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
-import { fileURLToPath } from 'url'
 
 const execAsync = promisify(exec)
 
@@ -42,39 +41,14 @@ let cloudflaredProcess: ChildProcess | null = null
 const CONFIG_DIR = path.join(os.homedir(), '.photo-album')
 const CONFIG_FILE = path.join(CONFIG_DIR, 'tunnel-config.json')
 
-function getProjectRoot(): string {
-  const possiblePaths = [
-    process.cwd(),
-    path.resolve(process.cwd(), '..'),
-    path.resolve(process.cwd(), '../..'),
-  ]
-  
-  if (typeof __dirname !== 'undefined') {
-    possiblePaths.push(
-      path.resolve(__dirname, '..'),
-      path.resolve(__dirname, '../..'),
-      path.resolve(__dirname, '../../..')
-    )
-  }
-  
-  for (const p of possiblePaths) {
-    const binDir = path.join(p, 'bin')
-    if (fs.existsSync(binDir)) {
-      return p
-    }
-    const publicDir = path.join(p, 'public')
-    if (fs.existsSync(publicDir)) {
-      return p
-    }
-  }
-  
-  return process.cwd()
-}
-
+// 内置 cloudflared 只认项目根的 bin/ 子目录。路径必须静态圈定在 process.cwd() 的子目录内:
+// 向上遍历父目录(__dirname/.. 等)会让 Turbopack NFT 追踪器把整个项目(乃至更上层)圈进构建
+// 产物追踪清单,拖慢构建、膨胀产物(next build 的 "Encountered unexpected file in NFT list" 警告)。
+// next start 与 electron 打包场景 spawn 时都把 cwd 设为项目根,cwd/bin 探测已覆盖全部场景。
 function getBuiltinCloudflaredPath(): string | null {
   const platform = process.platform
   const arch = process.arch
-  
+
   let filename: string
   if (platform === 'win32') {
     filename = 'cloudflared-windows-amd64.exe'
@@ -85,40 +59,33 @@ function getBuiltinCloudflaredPath(): string | null {
   } else {
     return null
   }
-  
-  const projectRoot = getProjectRoot()
-  const possibleBinDirs = [
-    path.join(projectRoot, 'bin'),
-    path.join(process.cwd(), 'bin'),
-    path.resolve('./bin'),
-  ]
-  
-  for (const binDir of possibleBinDirs) {
-    const binaryPath = path.join(binDir, filename)
-    if (fs.existsSync(binaryPath)) {
-      const stats = fs.statSync(binaryPath)
-      if (stats.size > 1000000) {
-        console.log('Found builtin cloudflared at:', binaryPath)
-        return binaryPath
-      }
+
+  const binaryPath = path.join(process.cwd(), 'bin', filename)
+  try {
+    const stats = fs.statSync(/* turbopackIgnore: true */ binaryPath)
+    if (stats.size > 1000000) {
+      console.log('Found builtin cloudflared at:', binaryPath)
+      return binaryPath
     }
+  } catch {
+    // 不存在或不可访问 => 视作未内置
   }
-  
-  console.log('Builtin cloudflared not found. Checked paths:', possibleBinDirs)
+
+  console.log('Builtin cloudflared not found. Checked:', binaryPath)
   return null
 }
 
 function ensureConfigDir(): void {
-  if (!fs.existsSync(CONFIG_DIR)) {
-    fs.mkdirSync(CONFIG_DIR, { recursive: true })
+  if (!fs.existsSync(/* turbopackIgnore: true */ CONFIG_DIR)) {
+    fs.mkdirSync(/* turbopackIgnore: true */ CONFIG_DIR, { recursive: true })
   }
 }
 
 export function getConfig(): TunnelConfig {
   try {
     ensureConfigDir()
-    if (fs.existsSync(CONFIG_FILE)) {
-      const content = fs.readFileSync(CONFIG_FILE, 'utf-8')
+    if (fs.existsSync(/* turbopackIgnore: true */ CONFIG_FILE)) {
+      const content = fs.readFileSync(/* turbopackIgnore: true */ CONFIG_FILE, 'utf-8')
       return JSON.parse(content)
     }
   } catch (error) {
@@ -130,7 +97,7 @@ export function getConfig(): TunnelConfig {
 export function saveConfig(config: TunnelConfig): void {
   try {
     ensureConfigDir()
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2))
+    fs.writeFileSync(/* turbopackIgnore: true */ CONFIG_FILE, JSON.stringify(config, null, 2))
   } catch (error) {
     console.error('Failed to save tunnel config:', error)
   }
@@ -163,7 +130,7 @@ async function checkCommandExists(command: string): Promise<{ exists: boolean; p
     ]
     
     for (const p of commonPaths) {
-      if (fs.existsSync(p)) {
+      if (fs.existsSync(/* turbopackIgnore: true */ p)) {
         return { exists: true, path: p }
       }
     }

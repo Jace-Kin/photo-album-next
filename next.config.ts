@@ -1,7 +1,17 @@
 import type { NextConfig } from 'next'
+import path from 'path'
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+
+  // 圈定产物追踪根:tunnel-service 会探测项目外路径(用户主目录下的 ngrok/cloudflared),
+  // 不设此项时 Turbopack 追踪器会沿引用链把整个项目(含 next.config.ts)圈进 NFT 清单,
+  // 触发 "Encountered unexpected file in NFT list" 警告(参考 vercel/next.js#92639)。
+  outputFileTracingRoot: path.join(process.cwd()),
+  turbopack: {
+    // 显式声明工作区根,避免追踪器自行向上探测(配合 outputFileTracingRoot 圈定 NFT 范围)。
+    root: path.join(process.cwd()),
+  },
   
   images: {
     formats: ['image/avif', 'image/webp'],
@@ -9,15 +19,11 @@ const nextConfig: NextConfig = {
     imageSizes: [16, 32, 48, 96, 128, 256, 384],
     qualities: [75, 80, 85, 90],
     minimumCacheTTL: 60 * 60 * 24 * 365,
-    dangerouslyAllowSVG: true,
+    // 安全收紧:全站 <Image> 只用本地 /photos 路径(音乐封面走 listen1 白名单代理 + 原生 img),
+    // 不配置 remotePatterns => 远程 URL 一律拒绝,/_next/image 不再可被当作任意远程图中继。
+    // dangerouslyAllowSVG 保持默认 false:上传白名单无 SVG,开启只增加 XSS 面。
     contentDispositionType: 'attachment',
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '**',
-      },
-    ],
     localPatterns: [
       // video thumbnails: search 留 undefined，让 Next.js 跳过 query 安全校验（match-local-pattern 对 search 做精确匹配非 glob）
       { pathname: '/_videothumbs/**' },
