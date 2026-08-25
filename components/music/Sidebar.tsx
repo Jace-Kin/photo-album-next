@@ -25,8 +25,6 @@ interface SidebarProps {
   onBack: () => void
   onForward: () => void
   onTopLists: () => void
-  onAlbums: () => void
-  onArtists: () => void
 }
 
 export function Sidebar({
@@ -41,8 +39,6 @@ export function Sidebar({
   onBack,
   onForward,
   onTopLists,
-  onAlbums,
-  onArtists,
 }: SidebarProps) {
   return (
     <aside
@@ -81,8 +77,6 @@ export function Sidebar({
         <NavButton icon={Home} label="发现音乐" active={activeTag === 2 && !activePlatform} onClick={() => onTag(2)} />
         <div className="ml-7 space-y-0.5 border-l-2 border-primary/20 pl-2">
           <NavButton icon={Flame} label="排行榜" active={false} onClick={onTopLists} />
-          <NavButton icon={Library} label="专辑" active={false} onClick={onAlbums} />
-          <NavButton icon={User} label="歌手" active={false} onClick={onArtists} />
         </div>
         <NavButton icon={Search} label="搜索" active={activeTag === 3} onClick={onSearch} />
         <NavButton icon={Heart} label="收藏歌曲" active={false} onClick={onFavorites} accent />

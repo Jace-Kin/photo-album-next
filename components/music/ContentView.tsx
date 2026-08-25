@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Music2, Play, ImageOff, ChevronLeft, Heart, Trash2, Flame, Library, User } from 'lucide-react'
+import { Music2, Play, ImageOff, ChevronLeft, Heart, Trash2, Flame } from 'lucide-react'
 import type { Listen1Bridge, WindowData, Listen1Song } from '@/lib/hooks/useListen1Bridge'
 import { proxyImg, PLATFORM_LABEL } from './utils'
 import { SearchBar } from './SearchBar'
@@ -9,7 +9,7 @@ import { SearchBar } from './SearchBar'
 interface ContentViewProps {
   bridge: Listen1Bridge
   showFavorites?: boolean
-  resourceView?: 'toplists' | 'albums' | 'artists' | null
+  resourceView?: 'toplists' | null
   topListData?: { id?: string; cover_img_url?: string; title?: string }[]
   topListLoading?: boolean
 }
@@ -113,7 +113,7 @@ export function ContentView({ bridge, showFavorites, resourceView, topListData, 
         {showFavorites ? (
           <FavoritesView bridge={bridge} />
         ) : data.songs.length > 0 || data.playlistTitle ? (
-          // 歌单/榜单详情优先显示：无论从资源视图(排行榜/专辑/歌手)还是网格进入，
+          // 歌单/榜单详情优先显示：无论从资源视图(排行榜)还是网格进入，
           // 只要 Angular 侧加载了详情数据(songs/playlistTitle)，就渲染 SongList
           <SongList bridge={bridge} songs={data.songs} cover={data.coverImg} title={data.playlistTitle} />
         ) : resourceView === 'toplists' ? (
@@ -131,10 +131,6 @@ export function ContentView({ bridge, showFavorites, resourceView, topListData, 
           ) : (
             <ResourceView bridge={bridge} type="toplists" items={[]} />
           )
-        ) : resourceView === 'albums' ? (
-          <ResourceView bridge={bridge} type="albums" items={[]} />
-        ) : resourceView === 'artists' ? (
-          <ResourceView bridge={bridge} type="artists" items={[]} />
         ) : hasGrid ? (
           <PlaylistGrid bridge={bridge} items={gridResult} onBeforePlaylistClick={() => {
             // 在点击榜单图标时立即保存滚动位置，确保在 bridge.nav.showPlaylist 之前保存
@@ -150,15 +146,9 @@ export function ContentView({ bridge, showFavorites, resourceView, topListData, 
   )
 }
 
-// 资源视图（排行榜/专辑/歌手）
-function ResourceView({ bridge, type, items }: { bridge: Listen1Bridge; type: 'toplists' | 'albums' | 'artists'; items: { id?: string; cover_img_url?: string; title?: string }[] }) {
+// 资源视图（排行榜）
+function ResourceView({ bridge, type, items }: { bridge: Listen1Bridge; type: 'toplists'; items: { id?: string; cover_img_url?: string; title?: string }[] }) {
   const { nav } = bridge
-  const titles = { toplists: '排行榜', albums: '专辑', artists: '歌手' }
-  const descriptions = {
-    toplists: '各平台热门排行榜，点击进入查看榜单歌曲',
-    albums: '各平台专辑资源，可通过搜索获取',
-    artists: '各平台歌手资源，可通过搜索获取',
-  }
   
   if (type === 'toplists' && items.length > 0) {
     return <PlaylistGrid bridge={bridge} items={items} />
@@ -167,18 +157,16 @@ function ResourceView({ bridge, type, items }: { bridge: Listen1Bridge; type: 't
   return (
     <div className="pt-2">
       <div className="flex flex-col items-center justify-center h-40 text-gray-400 gap-2">
-        {type === 'toplists' ? <Flame size={36} className="opacity-30" /> : type === 'albums' ? <Library size={36} className="opacity-30" /> : <User size={36} className="opacity-30" />}
-        <span className="text-sm font-medium">{titles[type]}</span>
-        <span className="text-xs opacity-60">{descriptions[type]}</span>
-        {type === 'toplists' && (
-          <button
-            onClick={() => nav.changeFilter('toplist')}
-            className="mt-2 px-4 py-1.5 rounded-full text-sm text-white shadow-md transition-transform hover:scale-105"
-            style={{ background: 'linear-gradient(135deg,#f5b8b7,#c25b5a)' }}
-          >
-            加载排行榜
-          </button>
-        )}
+        <Flame size={36} className="opacity-30" />
+        <span className="text-sm font-medium">排行榜</span>
+        <span className="text-xs opacity-60">各平台热门排行榜，点击进入查看榜单歌曲</span>
+        <button
+          onClick={() => nav.changeFilter('toplist')}
+          className="mt-2 px-4 py-1.5 rounded-full text-sm text-white shadow-md transition-transform hover:scale-105"
+          style={{ background: 'linear-gradient(135deg,#f5b8b7,#c25b5a)' }}
+        >
+          加载排行榜
+        </button>
       </div>
     </div>
   )

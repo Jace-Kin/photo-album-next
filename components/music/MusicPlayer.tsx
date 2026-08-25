@@ -43,7 +43,7 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
   const [playlistOpen, setPlaylistOpen] = useState(false)
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false)
   const [showFavorites, setShowFavorites] = useState(false)
-  const [resourceView, setResourceView] = useState<'toplists' | 'albums' | 'artists' | null>(null)
+  const [resourceView, setResourceView] = useState<'toplists' | null>(null)
   const [activeTag, setActiveTag] = useState(TAG_HOME)
   const [activePlatform, setActivePlatform] = useState<string | null>(null)
   const [isMobile, setIsMobile] = useState(false)
@@ -191,8 +191,6 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
           onBack={() => bridge.nav.back()}
           onForward={() => bridge.nav.forward()}
           onTopLists={() => { setResourceView('toplists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null); bridge.nav.showTag(TAG_HOME); loadAllPlatformTopLists() }}
-          onAlbums={() => { setResourceView('albums'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null); bridge.nav.showTag(TAG_HOME) }}
-          onArtists={() => { setResourceView('artists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null); bridge.nav.showTag(TAG_HOME) }}
         />
         <ContentView bridge={bridge} showFavorites={showFavorites} resourceView={resourceView} topListData={topListData} topListLoading={topListLoading} />
         <PlaylistPanel bridge={bridge} open={playlistOpen} onClose={() => setPlaylistOpen(false)} />
