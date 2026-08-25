@@ -703,7 +703,18 @@ class kuwo {
             var tracksData = tracksResponse.data;
             if (!tracksData || !tracksData.musicList) { return; }
             var tracks = tracksData.musicList.map(function(item) {
-              return self.kw_convert_song2(item);
+              return {
+                id: 'kwtrack_' + (item.rid || item.id),
+                title: self.html_decode(item.name),
+                artist: self.html_decode(item.artist),
+                artist_id: 'kwartist_' + (item.artistid || ''),
+                album: self.html_decode(item.album),
+                album_id: 'kwalbum_' + (item.albumid || ''),
+                source: 'kuwo',
+                source_url: 'https://www.kuwo.cn/play_detail/' + (item.rid || item.id),
+                img_url: item.pic || item.albumpic || '',
+                lyric_url: item.rid || item.id,
+              };
             });
             doCall(tracks, latestInfo);
           }).catch(function() {});
