@@ -50,19 +50,28 @@ interface FilterButtonProps {
   filter: FilterState
   onFilterChange: (filter: Partial<FilterState>) => void
   onClearFilter: () => void
-  allTags: string[]
+  tagStats: { name: string; count: number }[]
   buttonClassName: string
 }
 
-// 筛选按钮 + 下拉面板：标签全集可勾选、日期区间可编辑、激活态角标、点击外部 / Esc 关闭。
+// 标签默认只展示使用次数最多的前 N 个，其余折叠进"更多"，避免全量标签刷屏。
+const TAG_PREVIEW_COUNT = 8
+
+// 日期输入框需要的本地时区 yyyy-MM-dd 格式。
+function toDateStr(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// 筛选按钮 + 下拉面板：热门标签可勾选（带照片数）、日期预设与自定义区间、激活态角标、点击外部 / Esc 关闭。
 function FilterButton({
   filter,
   onFilterChange,
   onClearFilter,
-  allTags,
+  tagStats,
   buttonClassName,
 }: FilterButtonProps) {
   const [open, setOpen] = useState(false)
+  const [showAllTags, setShowAllTags] = useState(false)
   const hasActiveFilter = filter.tags.length > 0 || !!filter.dateStart || !!filter.dateEnd
 
   useEffect(() => {
@@ -75,7 +84,6 @@ function FilterButton({
   }, [open])
 
   // 面板定位：小屏向上、桌面端向下，避免遮挡。
-  // ?????????????????????????????????
   const panelPos = 'right-0 top-full mt-2'
 
   const toggleTag = (tag: string) => {
@@ -87,6 +95,27 @@ function FilterButton({
 
   const activeTagCount = filter.tags.length
   const dateText = [filter.dateStart, filter.dateEnd].filter(Boolean).join(' ~ ')
+
+  // 折叠态只展示前 N 个热门标签；已选中的标签即使不在前 N 也始终保留，否则用户会找不到当前筛选条件。
+  const visibleTags = useMemo(() => {
+    if (showAllTags || tagStats.length <= TAG_PREVIEW_COUNT) return tagStats
+    const rest = tagStats.slice(TAG_PREVIEW_COUNT).filter((t) => filter.tags.includes(t.name))
+    return [...tagStats.slice(0, TAG_PREVIEW_COUNT), ...rest]
+  }, [showAllTags, tagStats, filter.tags])
+
+  const hiddenTagCount = Math.max(0, tagStats.length - TAG_PREVIEW_COUNT)
+
+  // 快捷日期预设，基于当天动态计算。
+  const datePresets = (() => {
+    const now = new Date()
+    const year = now.getFullYear()
+    return [
+      { label: '最近30天', start: toDateStr(new Date(year, now.getMonth(), now.getDate() - 29)), end: toDateStr(now) },
+      { label: '本月', start: toDateStr(new Date(year, now.getMonth(), 1)), end: toDateStr(now) },
+      { label: '今年', start: `${year}-01-01`, end: `${year}-12-31` },
+      { label: '去年', start: `${year - 1}-01-01`, end: `${year - 1}-12-31` },
+    ]
+  })()
 
   return (
     <div className="relative">
@@ -134,26 +163,40 @@ function FilterButton({
               )}
 
               <div>
-                <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">
-                  <Tag size={14} />
-                  标签
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
+                    <Tag size={14} />
+                    标签
+                  </div>
+                  {hiddenTagCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllTags((v) => !v)}
+                      className="text-xs text-primary hover:underline"
+                    >
+                      {showAllTags ? '收起' : `更多 ${hiddenTagCount} 个`}
+                    </button>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {allTags.length > 0 ? (
-                    allTags.map((tag) => {
-                      const selected = filter.tags.includes(tag)
+                  {visibleTags.length > 0 ? (
+                    visibleTags.map(({ name, count }) => {
+                      const selected = filter.tags.includes(name)
                       return (
                         <button
-                          key={tag}
+                          key={name}
                           type="button"
-                          onClick={() => toggleTag(tag)}
+                          onClick={() => toggleTag(name)}
                           className={
                             selected
                               ? 'px-2.5 py-1 rounded-full text-xs bg-primary text-white'
                               : 'px-2.5 py-1 rounded-full text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
                           }
                         >
-                          {tag}
+                          {name}
+                          <span className={selected ? 'ml-1 text-white/70' : 'ml-1 text-gray-400 dark:text-gray-500'}>
+                            {count}
+                          </span>
                         </button>
                       )
                     })
@@ -167,6 +210,25 @@ function FilterButton({
                 <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">
                   <Calendar size={14} />
                   日期
+                </div>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {datePresets.map((preset) => {
+                    const active = filter.dateStart === preset.start && filter.dateEnd === preset.end
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => onFilterChange({ dateStart: preset.start, dateEnd: preset.end })}
+                        className={
+                          active
+                            ? 'px-2.5 py-1 rounded-full text-xs bg-primary text-white'
+                            : 'px-2.5 py-1 rounded-full text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                        }
+                      >
+                        {preset.label}
+                      </button>
+                    )
+                  })}
                 </div>
                 <div className="flex gap-2">
                   <div className="flex-1">
@@ -226,13 +288,15 @@ export default function ActionButtons({
 
   const buttonClass = 'w-10 h-10 sm:w-11 sm:h-11 action-btn dark:text-gray-300 dark:hover:text-white touch-manipulation'
 
-  // 标签全集：供筛选拉菜单挑选，按中文排序保持稳定顺序。
-  const allTags = useMemo(() => {
-    const tags = new Set<string>()
+  // 标签统计：按照片使用次数降序，供筛选面板优先展示热门标签。
+  const tagStats = useMemo(() => {
+    const counts = new Map<string, number>()
     photos.forEach((p) => {
-      p.tags?.forEach((t) => tags.add(t.name))
+      p.tags?.forEach((t) => counts.set(t.name, (counts.get(t.name) ?? 0) + 1))
     })
-    return [...tags].sort((a, b) => a.localeCompare(b, 'zh'))
+    return [...counts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh'))
   }, [photos])
 
   useEffect(() => {
@@ -268,7 +332,7 @@ export default function ActionButtons({
           filter={filter}
           onFilterChange={onFilterChange}
           onClearFilter={onClearFilter}
-          allTags={allTags}
+          tagStats={tagStats}
           buttonClassName={buttonClass}
         />
 
@@ -310,7 +374,7 @@ export default function ActionButtons({
           filter={filter}
           onFilterChange={onFilterChange}
           onClearFilter={onClearFilter}
-          allTags={allTags}
+          tagStats={tagStats}
           buttonClassName={buttonClass}
         />
 
@@ -354,7 +418,7 @@ export default function ActionButtons({
         filter={filter}
         onFilterChange={onFilterChange}
         onClearFilter={onClearFilter}
-        allTags={allTags}
+        tagStats={tagStats}
         buttonClassName={buttonClass}
       />
 
