@@ -48,6 +48,9 @@ electron/*.log
 .photo-cache.json
 .port
 
+# 运行时持久化数据（音乐播放器状态等）
+.data/
+
 # IDE
 .vscode/
 .idea/
