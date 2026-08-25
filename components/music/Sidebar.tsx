@@ -45,7 +45,10 @@ export function Sidebar({
   onArtists,
 }: SidebarProps) {
   return (
-    <aside className="hidden sm:flex flex-col w-56 shrink-0 border-r border-black/5 dark:border-white/5">
+    <aside
+      className="hidden sm:flex flex-col w-56 shrink-0 border-r border-black/5 dark:border-white/5"
+      onWheel={(e) => e.stopPropagation()}
+    >
       {/* 品牌区:Music 花体字标识(保留并强化) */}
       <div className="flex flex-col gap-0.5 px-5 pt-4 pb-3 shrink-0">
         <span className="font-bellamy-stevenson text-[26px] leading-none text-gray-800 dark:text-gray-100 tracking-wide">
