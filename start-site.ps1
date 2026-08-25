@@ -22,6 +22,55 @@ function W-Info($m) { Write-Host $m -ForegroundColor Cyan }
 function W-Ok($m)   { Write-Host $m -ForegroundColor Green }
 function W-Warn($m) { Write-Host $m -ForegroundColor Yellow }
 function W-Err($m)  { Write-Host $m -ForegroundColor Red }
+# 统一的致命错误出口:打印原因 -> 等待(让 .cmd 的 pause 接住窗口) -> 退出码 1
+function W-Die($m)  { W-Err $m; Start-Sleep -Seconds 3; exit 1 }
+# Claude Code 风格步骤指示:✻ 步骤名 ...(耗时)
+$script:stepSw = [Diagnostics.Stopwatch]::StartNew()
+function W-Step([int]$n, [string]$total, [string]$name) {
+  Write-Host ''
+  Write-Host ('✻ ' + $n + '/' + $total + '  ' + $name + ' ...') -ForegroundColor Magenta
+}
+
+# ---------- Claude Code 风格标题横幅 ----------
+function Get-DisplayWidth([string]$s) {
+  # 控制台显示宽度:CJK/全角字符占 2 列,其余占 1 列。仅用于横幅对齐。
+  $w = 0
+  foreach ($ch in $s.ToCharArray()) {
+    $c = [int]$ch
+    if (($c -ge 0x2E80 -and $c -le 0x9FFF) -or ($c -ge 0xF900 -and $c -le 0xFAFF) -or ($c -ge 0xFF01 -and $c -le 0xFF60)) { $w += 2 } else { $w += 1 }
+  }
+  return $w
+}
+function W-BannerLine([string]$text, [string]$fg = 'Gray') {
+  # 内容宽固定 52,按显示宽度右补空格,保证右边框对齐
+  $pad = [Math]::Max(52 - (Get-DisplayWidth $text), 0)
+  Write-Host '│ '  -ForegroundColor DarkCyan -NoNewline
+  Write-Host $text   -ForegroundColor $fg     -NoNewline
+  Write-Host (' ' * $pad) -NoNewline
+  Write-Host ' │'    -ForegroundColor DarkCyan
+}
+function Show-Banner {
+  $edge = '╭' + ('─' * 54) + '╮'
+  $bottom = '╰' + ('─' * 54) + '╯'
+  Write-Host ''
+  Write-Host $edge   -ForegroundColor DarkCyan
+  W-BannerLine ''
+  # 标题行:✻ 星标(洋红) + 中文标题(白) + 英文副题(灰),手工分色但宽度统一核算
+  Write-Host '│ '  -ForegroundColor DarkCyan -NoNewline
+  Write-Host '✻ '  -ForegroundColor Magenta   -NoNewline
+  Write-Host '溪溪成长影集' -ForegroundColor White -NoNewline
+  $rest = ' · Photo Album Launcher'
+  $used = 1 + 1 + 12 + (Get-DisplayWidth $rest)   # ✻(1)+空格(1)+中文(12)
+  $pad = [Math]::Max(52 - $used, 0)
+  Write-Host $rest  -ForegroundColor Gray -NoNewline
+  Write-Host (' ' * $pad) -NoNewline
+  Write-Host ' │' -ForegroundColor DarkCyan
+  W-BannerLine ''
+  W-BannerLine '一键启动 · 自动选模式 · 自动避让端口 · 手机可访问' 'DarkGray'
+  W-BannerLine ''
+  Write-Host $bottom -ForegroundColor DarkCyan
+  Write-Host ''
+}
 
 function Get-LanIp {
   # 用 ipconfig 解析更稳健:Get-NetIPConfiguration 在无 console / pipe 上下文会抛 Win32 0xE9
@@ -159,31 +208,28 @@ function Stop-ProcessTree($proc) {
 try {
 # ---------------- 0. 前置 ----------------
 try { $Host.UI.RawUI.WindowTitle = '溪溪成长影集 · 启动中' } catch { <# headless 计划任务下 RawUI 可能为空,忽略 #> }
-W-Info '============================================================'
-W-Info '  溪溪成长影集 - 一键启动器'
-W-Info '============================================================'
-W-Info ('项目目录: ' + $root)
+Show-Banner
+W-BannerLine ('项目目录: ' + $root) 'Cyan'
 
 if (-not (Test-Path (Join-Path $root 'package.json'))) {
-  W-Err '未找到 package.json,请把 start-site.cmd/.ps1 放在项目根目录(photo-album-next)。'
-  Start-Sleep -Seconds 3; exit 1
+  W-Die '未找到 package.json,请把 start-site.cmd/.ps1 放在项目根目录(photo-album-next)。'
 }
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  W-Err '未检测到 Node.js,请先安装 Node 18+ : https://nodejs.org'
-  Start-Sleep -Seconds 3; exit 1
+  W-Die '未检测到 Node.js,请先安装 Node 18+ : https://nodejs.org'
 }
 W-Ok ('Node.js ' + (node -v 2>$null) + ' OK')
-if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-  W-Err '未检测到 npm'; Start-Sleep -Seconds 3; exit 1
-}
+if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { W-Die '未检测到 npm' }
 
 # ---------------- 1. 依赖 ----------------
+W-Step 1 6 '依赖检查'
 if (-not (Test-Path (Join-Path $root 'node_modules'))) {
-  if ($NoInstall) { W-Err '缺少 node_modules 且 -NoInstall 已指定,无法启动'; Start-Sleep -Seconds 3; exit 1 }
+  if ($NoInstall) { W-Die '缺少 node_modules 且 -NoInstall 已指定,无法启动' }
   W-Info '缺少 node_modules,执行 npm install (首次较慢)...'
   & cmd /c 'npm install'
-  if ($LASTEXITCODE -ne 0) { W-Err 'npm install 失败'; Start-Sleep -Seconds 3; exit 1 }
+  if ($LASTEXITCODE -ne 0) { W-Die 'npm install 失败' }
   W-Ok '依赖安装完成'
+} else {
+  W-Ok '依赖已就绪(node_modules)'
 }
 $prismaGen = Join-Path $root 'node_modules/.prisma/client'
 if (-not (Test-Path $prismaGen)) {
@@ -201,18 +247,20 @@ if (-not (Test-Path $envFile) -and (Test-Path (Join-Path $root '.env.example')))
 # ---------------- 1.5 复用检测 ----------------
 $existing = Find-RunningInstance
 if ($existing -gt 0) {
-  W-Ok ('检测到本应用已在运行(端口 ' + $existing + '),直接打开浏览器,不再重复启动。')
+  Write-Host ''
+  W-Ok ('✻ 本应用已在运行(端口 ' + $existing + '),直接打开浏览器,不再重复启动。')
   if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $existing + '/home') } catch {} }
   Start-Sleep -Seconds 1
   exit 0
 }
 
 # ---------------- 2. 磁盘类型判定（总线优先,吞吐兜底） ----------------
+W-Step 2 6 '磁盘类型判定'
 $diskProbe = Test-IsSlowPath -Path $root
 $isSlow = $diskProbe.IsSlow
 $mbps = if ($null -ne $diskProbe.MBps) { [Math]::Round($diskProbe.MBps, 1) } else { 0 }
-W-Info ('磁盘判定: ' + $(if ($isSlow) { '慢盘(移动/网络盘)' } else { '本地快速盘(SSD/NVMe)' }) + '  | 判据=' + $diskProbe.Source + '  | ' + $diskProbe.Reason)
-if ($isSlow) { W-Warn '判定为慢文件系统(USB/网络盘/外接盘),将用生产模式' } else { W-Ok '判定为本地快速盘(SSD/NVMe),将用开发模式' }
+if ($isSlow) { W-Warn ('慢盘(移动/网络盘) | 判据=' + $diskProbe.Source + ' | ' + $diskProbe.Reason + ' → 生产模式') }
+else         { W-Ok   ('本地快速盘(SSD/NVMe) | 判据=' + $diskProbe.Source + ' | ' + $diskProbe.Reason + ' → 开发模式') }
 
 # ---------------- 3. 模式 ----------------
 $resolvedMode = $Mode
@@ -224,6 +272,7 @@ if ($Mode -eq 'auto') {
 W-Info ('运行模式: ' + $resolvedMode + ' ' + $autoNote)
 
 # ---------------- 4. 端口 ----------------
+W-Step 3 6 '端口探测'
 if ($Port -gt 0) {
   $port = $Port
   if (-not (Test-PortFree $port)) {
@@ -237,6 +286,7 @@ W-Info ('监听端口: ' + $port)
 $env:NEXT_PUBLIC_APP_URL = ('http://localhost:' + $port)
 
 # ---------------- 5. 生产构建 ----------------
+W-Step 4 6 '构建检查'
 $buildId = Join-Path $root '.next/BUILD_ID'
 $needBuild = $false
 if ($resolvedMode -eq 'prod') {
@@ -250,11 +300,13 @@ if ($resolvedMode -eq 'prod') {
     } else {
       & cmd /c 'npm run build'
     }
-    if ($LASTEXITCODE -ne 0) { W-Err '生产构建失败。可先加 -Mode dev 跑开发模式排查'; Start-Sleep -Seconds 3; exit 1 }
+    if ($LASTEXITCODE -ne 0) { W-Die '生产构建失败。可先加 -Mode dev 跑开发模式排查' }
     W-Ok '生产构建完成'
   } else {
     W-Ok '复用已有生产构建(.next/BUILD_ID)。改了代码请加 -Rebuild 重新构建。'
   }
+} else {
+  W-Ok '开发模式无需构建'
 }
 
 # ---------------- 5.5 数据库 WAL 合并 ----------------
@@ -269,6 +321,7 @@ if (Test-Path $ckptScript) {
 } else { W-Warn '  scripts\db-checkpoint.cjs 不存在,跳过 WAL 合并' }
 
 # ---------------- 6. 启动服务器 ----------------
+W-Step 5 6 '启动服务器'
 $logDir = Join-Path $root '.dev-logs'
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 $stamp = (Get-Date -Format 'yyyyMMdd-HHmmss')
@@ -286,6 +339,7 @@ $server = Start-Process -FilePath 'cmd.exe' -ArgumentList $argList -WorkingDirec
 W-Ok ('服务器进程 PID=' + $server.Id + '  日志: ' + $logOut)
 
 # ---------------- 7. 等待就绪 ----------------
+W-Step 6 6 '等待服务就绪'
 # 慢盘(USB/网络盘)下 Next.js 虽 ~16s 报 Ready,但首次 GET /home 要从磁盘加载 chunk、
 # 初始化 SQLite、跑 middleware,实际响应可能远超 60s。故:窗口拉长 + 单次探测超时拉长 +
 # 日志旁证(Next.js 自报 Ready 即不误杀,再延长确认探测一次)。
@@ -331,17 +385,26 @@ if (-not $ready) {
   Stop-ProcessTree $server
   Start-Sleep -Seconds 3; exit 1
 }
-W-Ok '服务已就绪'
+$elapsed = [int]$script:stepSw.Elapsed.TotalSeconds
 $lan = Get-LanIp
-W-Info '============================================================'
+# 就绪汇总:Claude Code 风格圆角面板
+$edge = '╭' + ('─' * 54) + '╮'
+Write-Host ''
+Write-Host $edge -ForegroundColor DarkGreen
+Write-Host '│ ' -ForegroundColor DarkGreen -NoNewline
+Write-Host '✻' -ForegroundColor Magenta -NoNewline
+Write-Host ' 服务已就绪 · Album is ready!' -ForegroundColor Green -NoNewline
+$pad = [Math]::Max(52 - (Get-DisplayWidth ' 服务已就绪 · Album is ready!') - 1, 0)
+Write-Host (' ' * $pad) -NoNewline
+Write-Host ' │' -ForegroundColor DarkGreen
+Write-Host '╰' + ('─' * 54) + '╯' -ForegroundColor DarkGreen
 W-Ok   ('本机访问:   http://localhost:' + $port + '/home')
 if ($HostName -eq '0.0.0.0' -and $lan) {
   W-Ok ('手机/局域网: http://' + $lan + ':' + $port + '/home')
 }
-W-Info ($resolvedMode + ' 模式  |  端口 ' + $port + '  |  磁盘 ' + $mbps + ' MB/s')
+W-Info ($resolvedMode + ' 模式  |  端口 ' + $port + '  |  磁盘 ' + $mbps + ' MB/s  |  启动用时 ' + $elapsed + 's')
 if ($isSlow) { W-Info '提示: 当前为慢盘,首次生产构建可能花费数分钟,之后启动会很快' }
 W-Info '按 Ctrl+C 停止服务器并退出'
-W-Info '============================================================'
 if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $port + '/home') } catch {} }
 
 # ---------------- 8. 实时转发日志且监控进程 ----------------
