@@ -62,12 +62,13 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
     return () => window.removeEventListener('resize', update)
   }, [])
 
-  // 打开音乐播放器时禁止背景页面滚动
+  // 打开音乐播放器时禁止背景页面滚动（非最小化状态）
   useEffect(() => {
+    if (isMinimized) return
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = overflow }
-  }, [])
+  }, [isMinimized])
 
   const toggleMaximize = useCallback(() => {
     if (isMobile) return
@@ -217,7 +218,7 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
   // 移动端:接近全屏
   if (isMobile) {
     return (
-      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onWheel={(e) => e.stopPropagation()}>
         <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} aria-hidden />
         <div className="relative w-full h-[92vh] sm:h-[88vh] sm:max-w-2xl">{windowChrome}</div>
       </div>
@@ -231,7 +232,7 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
   const rndPos = isMaximized ? { x: 0, y: 0 } : pos
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm" onWheel={(e) => e.stopPropagation()}>
       <Rnd
         size={rndSize}
         position={rndPos}
