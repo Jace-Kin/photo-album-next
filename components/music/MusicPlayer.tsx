@@ -178,7 +178,7 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
       />
 
       {/* React 全新 UI */}
-      <div className="relative z-10 flex-1 flex min-h-0">
+      <div className="relative z-10 flex-1 flex min-h-0" onWheel={(e) => e.stopPropagation()}>
         <Sidebar
           activeTag={activeTag}
           activePlatform={activePlatform}
@@ -209,7 +209,7 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
   )
 
   const windowChrome = (
-    <div className="flex flex-col h-full overflow-hidden bg-white/85 dark:bg-gray-900/85 backdrop-blur-2xl rounded-2xl ring-1 ring-white/20 dark:ring-white/10 shadow-[0_24px_70px_-12px_rgba(0,0,0,0.45),0_0_0_1px_rgba(255,255,255,0.06)_inset]">
+    <div className="flex flex-col h-full overflow-hidden bg-white/85 dark:bg-gray-900/85 backdrop-blur-2xl rounded-2xl ring-1 ring-white/20 dark:ring-white/10 shadow-[0_24px_70px_-12px_rgba(0,0,0,0.45),0_0_0_1px_rgba(255,255,255,0.06)_inset]" onWheel={(e) => e.stopPropagation()}>
       {titleBar}
       {body}
     </div>
