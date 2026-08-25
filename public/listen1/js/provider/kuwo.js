@@ -673,27 +673,18 @@ class kuwo {
       'https://nplserver.kuwo.cn/pl.svc?' +
       'op=getlistinfo&pn=0&rn=0&encode=utf-8&keyset=pl2012&pcmp4=1' +
       '&pid=' + list_id + '&vipver=MUSIC_9.0.2.0_W1&newver=1');
-    // https://www.kuwo.cn/api/www/playlist/playListInfo?pid=3134372426&pn=1&rn=30
     return {
       success: (fn) => {
-        var latestInfo = { id: 'kwplaylist_' + list_id, cover_img_url: '', title: '', source_url: '' };
-        function doCall(tracks, info) {
-          fn({ tracks: tracks || [], info: info });
-        }
-
         var self = this;
         axios.get(target_url).then(function(response) {
           var data = response.data;
           if (!data || !data.id) { return; }
-          latestInfo = {
+          var latestInfo = {
             cover_img_url: data.pic ? data.pic.replace('_150.jpg', '_400.jpg') : '',
             title: data.title || '',
             id: 'kwplaylist_' + data.id,
             source_url: 'https://www.kuwo.cn/playlist_detail/' + data.id
           };
-          // 立即调用 fn，显示封面和标题
-          doCall([], latestInfo);
-          // 异步加载 tracks（失败不影响封面和标题显示）
           // 直接从 nplserver API 获取全部歌曲（rn=1000 获取全部）
           var tracksUrl = '/api/listen1?url=' + encodeURIComponent(
             'https://nplserver.kuwo.cn/pl.svc?' +
@@ -701,7 +692,10 @@ class kuwo {
             '&pid=' + data.id + '&vipver=MUSIC_9.0.2.0_W1&newver=1');
           axios.get(tracksUrl).then(function(tracksResponse) {
             var tracksData = tracksResponse.data;
-            if (!tracksData || !tracksData.musicList) { return; }
+            if (!tracksData || !tracksData.musicList) {
+              fn({ tracks: [], info: latestInfo });
+              return;
+            }
             var tracks = tracksData.musicList.map(function(item) {
               return {
                 id: 'kwtrack_' + (item.rid || item.id),
@@ -716,8 +710,10 @@ class kuwo {
                 lyric_url: item.rid || item.id,
               };
             });
-            doCall(tracks, latestInfo);
-          }).catch(function() {});
+            fn({ tracks: tracks, info: latestInfo });
+          }).catch(function() {
+            fn({ tracks: [], info: latestInfo });
+          });
         }).catch(function() {});
       },
     };
