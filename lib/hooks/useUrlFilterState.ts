@@ -30,13 +30,17 @@ export function useUrlFilterState(): UseUrlFilterStateReturn {
   const pathname = usePathname()
   
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('')
-  
-  const sortType = (searchParams.get('sort') as SortType) || 'desc'
-  const searchQuery = searchParams.get('search') || ''
-  const tagsParam = searchParams.get('tags')
+
+  // Next 16.3 起 useSearchParams/usePathname 的类型含 null(静态渲染时无 URL 上下文),统一归一
+  const params = searchParams ?? new URLSearchParams()
+  const path = pathname ?? '/'
+
+  const sortType = (params.get('sort') as SortType) || 'desc'
+  const searchQuery = params.get('search') || ''
+  const tagsParam = params.get('tags')
   const tags = useMemo(() => (tagsParam ? tagsParam.split(',').filter(Boolean) : []), [tagsParam])
-  const dateStart = searchParams.get('start')
-  const dateEnd = searchParams.get('end')
+  const dateStart = params.get('start')
+  const dateEnd = params.get('end')
   
   const filter: FilterState = useMemo(() => ({
     tags,
@@ -52,7 +56,7 @@ export function useUrlFilterState(): UseUrlFilterStateReturn {
   }, [searchQuery])
   
   const updateParams = useCallback((updates: Record<string, string | null>) => {
-    const params = new URLSearchParams(searchParams.toString())
+    const params = new URLSearchParams(searchParams?.toString())
     
     Object.entries(updates).forEach(([key, value]) => {
       if (value) {
@@ -62,7 +66,7 @@ export function useUrlFilterState(): UseUrlFilterStateReturn {
       }
     })
     
-    const newUrl = params.toString() ? `${pathname}?${params.toString()}` : pathname
+    const newUrl = params.toString() ? `${path}?${params.toString()}` : path
     router.push(newUrl, { scroll: false })
   }, [searchParams, router, pathname])
   
@@ -97,8 +101,8 @@ export function useUrlFilterState(): UseUrlFilterStateReturn {
   }, [updateParams])
   
   const clearAll = useCallback(() => {
-    router.push(pathname, { scroll: false })
-  }, [router, pathname])
+    router.push(path, { scroll: false })
+  }, [router, path])
   
   return {
     sortType,

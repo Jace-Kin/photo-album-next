@@ -111,6 +111,10 @@ gallery_*.html
 # 启动器运行日志
 .dev-logs/
 
+# Playwright 测试产物
+test-results/
+playwright-report/
+
 # 本地工具/配置
 .mimosa/
 .zcode/
