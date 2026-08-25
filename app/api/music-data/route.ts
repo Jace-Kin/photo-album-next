@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { promises as fs } from 'fs'
 import path from 'path'
+import { requireAdmin } from '@/lib/auth'
 
 // 音乐播放器数据持久化接口
 // 存储收藏歌曲、本地音乐等数据到 JSON 文件，确保重启服务器后数据不丢失
+// 写操作(POST/DELETE)走 requireAdmin:本机/内网放行,公网/隧道需管理员令牌。
+// GET 保持开放——家庭成员免登录浏览需要读收藏列表。
 
 const DATA_DIR = path.join(process.cwd(), '.data')
 const DATA_FILE = path.join(DATA_DIR, 'music-player.json')
@@ -41,6 +44,10 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const _auth = requireAdmin(request)
+  if (!_auth.ok) {
+    return NextResponse.json({ success: false, error: _auth.error }, { status: _auth.status })
+  }
   try {
     const body = await request.json()
     const { key, value } = body as { key: string; value: unknown }
@@ -57,6 +64,10 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const _auth = requireAdmin(request)
+  if (!_auth.ok) {
+    return NextResponse.json({ success: false, error: _auth.error }, { status: _auth.status })
+  }
   try {
     const { searchParams } = new URL(request.url)
     const key = searchParams.get('key')

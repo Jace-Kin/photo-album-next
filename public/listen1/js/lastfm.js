@@ -1,6 +1,8 @@
 /* global forge */
 // eslint-disable-next-line no-unused-vars
 {
+  // 安全审计说明:以下 apiKey/apiSecret 是上游 Listen1 开源项目公开发布的 Last.fm 应用凭据,
+  // 随上游源码分发、非本项目私有密钥,泄露面等同上游仓库,无需轮换。
   const options = {
     apiKey: '6790c00a181128dc7c4ce06cd99d17c8',
     apiSecret: 'd68f1dfc6ff43044c96a79ae7dfb5c27',

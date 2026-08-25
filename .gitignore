@@ -96,7 +96,6 @@ __dev_launcher.cjs
 fix_*.py
 .dev.err
 gallery_*.html
-proxy.ts
 .header-shot.png
 *.tsbuildinfo
 

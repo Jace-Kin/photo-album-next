@@ -14,8 +14,13 @@ const { spawn } = require("child_process")
 const http = require("http")
 const path = require("path")
 
-const PORT = parseInt(process.env.PORT || "3000", 10)
+// 端口只接受纯数字且在合法区间,防环境变量注入异常参数(spawn 已 shell:false,双保险)。
+const PORT = (function () {
+  const p = parseInt(process.env.PORT || "3000", 10)
+  return Number.isInteger(p) && p >= 1 && p <= 65535 ? p : 3000
+})()
 const isDev = process.env.ELECTRON_IS_DEV === "1" || process.env.NODE_ENV === "development"
+// 探测/加载地址固定为本机回环 + 上方校验过的端口,不含任何外部输入(无 SSRF 面)。
 const URL = "http://localhost:" + PORT + "/home"
 let nextProc = null
 let mainWindow = null

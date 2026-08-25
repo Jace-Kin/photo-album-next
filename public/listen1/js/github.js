@@ -4,6 +4,8 @@ function github() {
   const OAUTH_URL = 'https://github.com/login/oauth';
   const API_URL = 'https://api.github.com';
 
+  // 安全审计说明:client_id/client_secret 是上游 Listen1 开源项目公开的 OAuth 应用凭据,
+  // 桌面 OAuth 场景本就随客户端分发,非本项目私有密钥,无需轮换。
   const client_id = 'e099a4803bb1e2e773a3';
   const client_secret = '81fbfc45c65af8c0fbf2b4dae6f23f22e656cfb8';
 

@@ -32,18 +32,20 @@ export function isLocalHostname(hostname: string): boolean {
 // 共用判定(route handler 传 request.headers,server action 传 headers())。route handler 与
 // server action 复用同一套本机判定逻辑,避免两端判定漂移。x-forwarded-for 非空即视为经代理/隧道。
 export function isLocalHeaders(hostHeader: string, xForwardedFor: string | null): boolean {
+  const hostLocal = isLocalHostname(hostHeader)
   // 无 x-forwarded-for:直连,按 host 判本机/私网放行
-  if (xForwardedFor === null) return isLocalHostname(hostHeader)
+  if (xForwardedFor === null) return hostLocal
   // 有 x-forwarded-for:经反向代理/隧道或 Next start 内部 Proxy 转发。
   // 取链中最右(最近一跳可信代理注入)的 IP 判本机:
   //   - Next start 内部代理对本机自访注入 127.0.0.1/::1 -> 仍放行(本机自用写操作)
   //   - ngrok/cloudflared 隧道注入真实公网访客 IP -> 拒(需 admin_token)
-  // 取最右而非最左:最左客户端可伪造,最右是我们可控代理/ngrok 注入,更可信。
-  // 已知 trade-off:若 3000 端口被公网直连且攻击者自设 xff=127.0.0.1 可绕过,
-  // 但本机自用模型下 3000 不暴露公网;隧道场景最右是 ngrok 注入的公网 IP 仍拒。
+  // 加固(P0 收尾):最右 IP 为回环还不足以放行——公网直连 3000 的攻击者可伪造 xff=127.0.0.1。
+  // 要求 Host 头同为本地/私网才认定"本机经内部代理自访";隧道场景 Host 是隧道域名,
+  // 即便代理链注入了回环跳也拒。残余风险:攻击者可同时伪造两个头,彻底兜底靠防火墙不把 3000 暴露公网。
   const parts = xForwardedFor.split(',').map((s) => s.trim()).filter(Boolean)
   const last = parts[parts.length - 1]
-  return last ? isLocalHostname(last) : isLocalHostname(hostHeader)
+  if (!last) return hostLocal
+  return isLocalHostname(last) && hostLocal
 }
 
 export function isLocalOriginRequest(request: Request): boolean {
