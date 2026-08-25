@@ -62,6 +62,13 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
     return () => window.removeEventListener('resize', update)
   }, [])
 
+  // 打开音乐播放器时禁止背景页面滚动
+  useEffect(() => {
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = overflow }
+  }, [])
+
   const toggleMaximize = useCallback(() => {
     if (isMobile) return
     setIsMaximized((m) => {
