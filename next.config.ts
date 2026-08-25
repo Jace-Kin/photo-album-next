@@ -9,7 +9,6 @@ const nextConfig: NextConfig = {
   // 触发 "Encountered unexpected file in NFT list" 警告(参考 vercel/next.js#92639)。
   outputFileTracingRoot: path.join(process.cwd()),
   turbopack: {
-    // 显式声明工作区根,避免追踪器自行向上探测(配合 outputFileTracingRoot 圈定 NFT 范围)。
     root: path.join(process.cwd()),
   },
   
