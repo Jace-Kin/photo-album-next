@@ -127,11 +127,22 @@ npx tsc --noEmit      # 类型检查
 
 ```bash
 npm run db:generate   # 生成 Prisma Client
-npm run db:push        # 同步 schema 到数据库（无迁移记录）
-npm run db:migrate     # 创建并应用迁移
-npm run db:studio      # 打开 Prisma Studio 可视化
-npm run db:seed        # 播种初始数据
+npm run db:push       # 同步 schema 到数据库（无迁移记录,仅本地快速试验用）
+npm run db:migrate    # 创建并应用迁移（正式变更走这条）
+npm run db:studio     # 打开 Prisma Studio 可视化
+npm run db:seed       # 播种初始数据
 ```
+
+### Schema 变更流程（2026-08 起启用迁移基线）
+
+`prisma/migrations/0001_init` 是以 2026-08-25 的 schema 快照建立的基线迁移，已对现有
+dev.db 标记为 applied（未执行 DDL，数据无损）。此后改 `schema.prisma` 一律走：
+
+```bash
+npm run db:migrate    # 生成并应用增量迁移,SQL 入库可追溯、可在新机器重放
+```
+
+不再用 `db:push` 做正式变更（它不留演进记录,换机/升级时无法重建历史）。
 
 ## 项目结构
 

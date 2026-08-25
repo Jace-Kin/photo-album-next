@@ -4,6 +4,7 @@ import './globals.css'
 import { fontVariables, ziqumiaowu } from '@/lib/fonts'
 import ThemeProvider from '@/components/ThemeProvider'
 import CursorLightFollow from '@/components/CursorLightFollow'
+import WebVitalsReporter from '@/components/WebVitalsReporter'
 
 // const inter = Inter({ subsets: ['latin'] })
 
@@ -81,6 +82,7 @@ export default function RootLayout({
       <body className="">
         <ThemeProvider>
         <CursorLightFollow />
+        <WebVitalsReporter />
         {children}
       </ThemeProvider>
       </body>

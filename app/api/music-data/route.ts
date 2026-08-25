@@ -24,7 +24,11 @@ async function readData(): Promise<Record<string, unknown>> {
     await ensureDataDir()
     const raw = await fs.readFile(DATA_FILE, 'utf-8')
     return JSON.parse(raw)
-  } catch {
+  } catch (error) {
+    // 文件不存在属正常首启;存在但损坏/不可读必须留痕,否则收藏"莫名清空"无从排查
+    if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+      console.error('[music-data] 读取持久化文件失败,返回空数据:', error)
+    }
     return {}
   }
 }
@@ -33,8 +37,9 @@ async function writeData(data: Record<string, unknown>): Promise<void> {
   try {
     await ensureDataDir()
     await fs.writeFile(DATA_FILE, JSON.stringify(data, null, 2), 'utf-8')
-  } catch {
-    // ignore
+  } catch (error) {
+    // 写失败 = 用户收藏静默丢失,绝不能无声吞掉
+    console.error('[music-data] 写入持久化文件失败,本次修改未保存:', error)
   }
 }
 
