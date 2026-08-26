@@ -1,0 +1,140 @@
+import sharp from 'sharp'
+import { spawn } from 'child_process'
+import { promises as fs } from 'fs'
+import path from 'path'
+import ffmpegPath from 'ffmpeg-static'
+
+// 幻灯片视频(方案 D):照片序列 → Ken Burns 缓推 + 交叉淡切的 1080p MP4。
+// 管线:sharp 预归一化为 2400×1350 cover 裁切 JPEG(给 zoompan 留放大余量)→
+// ffmpeg zoompan 生成运动帧 + xfade 链式转场 → libx264。
+// 无音轨(v1);照片数上限 100(248 张全量约 12 分钟片长,编码时间不可接受)。
+
+export const SLIDESHOW = {
+  W: 1920,
+  H: 1080,
+  FPS: 25,
+  PER_PHOTO: 3, // 每张停留秒数
+  FADE: 0.5, // 转场时长
+  MAX_PHOTOS: 100,
+}
+
+const TRANSITIONS = ['fade', 'smoothleft', 'circleopen']
+
+/** 构建 zoompan+xfade 滤镜链。n=照片数。 */
+export function buildFilterScript(
+  n: number,
+  cfg = SLIDESHOW,
+): { script: string; mapLabel: string; totalSec: number } {
+  const frames = Math.round(cfg.PER_PHOTO * cfg.FPS)
+  const parts: string[] = []
+  for (let i = 0; i < n; i++) {
+    // 2x 上采样后缓推,减小 zoompan 抖动;中心放大到 1.12x
+    parts.push(
+      `[${i}:v]scale=${cfg.W * 2}:${cfg.H * 2},` +
+        `zoompan=z='min(zoom+0.0006,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'` +
+        `:d=${frames}:s=${cfg.W}x${cfg.H}:fps=${cfg.FPS},setsar=1[v${i}]`,
+    )
+  }
+  let acc = 'v0'
+  if (n === 1) {
+    return { script: parts.join(';\n'), mapLabel: '[v0]', totalSec: cfg.PER_PHOTO }
+  }
+  const step = cfg.PER_PHOTO - cfg.FADE
+  for (let k = 1; k < n; k++) {
+    const out = `x${k}`
+    const trans = TRANSITIONS[(k - 1) % TRANSITIONS.length]
+    const offset = (k * step).toFixed(2) // 第 k 次合并:已积累 (k-1)*step+L,减 FADE 即 k*step
+    parts.push(`[${acc}][v${k}]xfade=transition=${trans}:duration=${cfg.FADE}:offset=${offset}[${out}]`)
+    acc = out
+  }
+  const totalSec = (n - 1) * step + cfg.PER_PHOTO
+  return { script: parts.join(';\n'), mapLabel: `[${acc}]`, totalSec }
+}
+
+/** 预归一化:cover 裁切到 2400×1350 JPEG(zoompan 的放大余量)。返回文件路径列表。 */
+export async function normalizeImages(
+  photos: Array<{ id: string; path: string }>,
+  absPathOf: (webPath: string) => string,
+  workDir: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<string[]> {
+  await fs.mkdir(workDir, { recursive: true })
+  const out: string[] = []
+  let done = 0
+  for (const p of photos) {
+    const target = path.join(workDir, `img_${out.length}.jpg`)
+    await sharp(absPathOf(p.path))
+      .rotate()
+      .resize(2400, 1350, { fit: 'cover', position: 'attention' })
+      .jpeg({ quality: 88 })
+      .toFile(target)
+    out.push(target)
+    done++
+    onProgress?.(done, photos.length)
+  }
+  return out
+}
+
+/**
+ * 编码幻灯片视频。onProgress(0~1) 由 ffmpeg out_time_us 解析。
+ * 返回 { totalSec, actualSec }。
+ */
+export async function encodeSlideshow(
+  imagePaths: string[],
+  outPath: string,
+  workDir: string,
+  onProgress?: (ratio: number) => void,
+): Promise<{ totalSec: number; actualSec: number }> {
+  const { script, mapLabel, totalSec } = buildFilterScript(imagePaths.length)
+  const scriptFile = path.join(workDir, 'filter.txt')
+  await fs.writeFile(scriptFile, script, 'utf-8')
+
+  const args: string[] = ['-y']
+  for (const img of imagePaths) args.push('-i', img)
+  args.push(
+    '-filter_complex_script',
+    scriptFile,
+    '-map',
+    mapLabel,
+    '-c:v',
+    'libx264',
+    '-crf',
+    '23',
+    '-preset',
+    'veryfast',
+    '-pix_fmt',
+    'yuv420p',
+    '-movflags',
+    '+faststart',
+    '-progress',
+    'pipe:2',
+    '-nostats',
+    outPath,
+  )
+
+  return new Promise((resolve, reject) => {
+    const ff = spawn(ffmpegPath as string, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
+    let stderr = ''
+    let actualSec = 0
+    ff.stderr.on('data', (c: Buffer) => {
+      stderr += c.toString()
+      for (const line of stderr.split('\n')) {
+        const m = line.match(/out_time_us=(\d+)/)
+        if (m) {
+          actualSec = Number(m[1]) / 1e6
+          onProgress?.(Math.min(0.99, actualSec / totalSec))
+        }
+      }
+      stderr = stderr.slice(stderr.lastIndexOf('\n') + 1) // 只留未解析尾巴
+    })
+    ff.on('error', reject)
+    ff.on('close', (code) => {
+      if (code === 0) {
+        onProgress?.(1)
+        resolve({ totalSec, actualSec })
+      } else {
+        reject(new Error(`ffmpeg 编码失败 code=${code}: ${stderr.slice(-300)}`))
+      }
+    })
+  })
+}

@@ -1,0 +1,152 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { requireAdmin } from '@/lib/auth'
+import { prisma } from '@/lib/db'
+import {
+  SLIDESHOW,
+  encodeSlideshow,
+  normalizeImages,
+} from '@/lib/export/slideshow'
+import type { Photo } from '@/types'
+import path from 'path'
+import { promises as fs } from 'fs'
+
+// 幻灯片视频导出(方案 D):编码耗时数分钟,采用后台任务模式——
+// POST 启动任务返回 jobId;GET ?job= 轮询进度;GET ?job=&download=1 下载成品。
+// 任务表在内存(重启即失效,成品文件保留至下次清理)。
+
+export const runtime = 'nodejs'
+export const maxDuration = 300
+
+interface VideoJob {
+  status: 'processing' | 'done' | 'error'
+  progress: number
+  stage: string
+  file?: string
+  error?: string
+  startedAt: number
+}
+
+const jobs = new Map<string, VideoJob>()
+
+/** 清理 24 小时前的成品与工作目录 */
+async function cleanupOld() {
+  const dir = path.join(process.cwd(), 'temp', 'exports')
+  try {
+    const items = await fs.readdir(dir)
+    const now = Date.now()
+    for (const item of items) {
+      const stat = await fs.stat(path.join(dir, item))
+      if (now - stat.mtimeMs > 24 * 3600 * 1000) {
+        await fs.rm(path.join(dir, item), { recursive: true, force: true })
+        for (const [id, job] of jobs) {
+          if (job.file && job.file.includes(item)) jobs.delete(id)
+        }
+      }
+    }
+  } catch {
+    // 目录不存在等,忽略
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const _auth = requireAdmin(request)
+  if (!_auth.ok) {
+    return NextResponse.json({ success: false, error: _auth.error }, { status: _auth.status })
+  }
+
+  let ids: string[]
+  try {
+    const body = await request.json()
+    ids = Array.isArray(body.ids) ? body.ids.filter((v: unknown): v is string => typeof v === 'string') : []
+  } catch {
+    return NextResponse.json({ success: false, error: '请求体格式错误' }, { status: 400 })
+  }
+  if (ids.length === 0) {
+    return NextResponse.json({ success: false, error: '没有可用的照片' }, { status: 400 })
+  }
+
+  const photos = (await prisma.photo.findMany({
+    where: { id: { in: ids }, type: { not: 'video' } },
+    orderBy: [{ date: 'desc' }, { order: 'asc' }],
+  })) as unknown as Photo[]
+  if (photos.length === 0) {
+    return NextResponse.json({ success: false, error: '所选照片均为视频或不存在' }, { status: 400 })
+  }
+
+  const capped = photos.slice(0, SLIDESHOW.MAX_PHOTOS)
+
+  const jobId = `v_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  const workDir = path.join(process.cwd(), 'temp', 'exports', jobId)
+  const outFile = path.join(workDir, 'slideshow.mp4')
+  jobs.set(jobId, { status: 'processing', progress: 0, stage: '准备素材', startedAt: Date.now() })
+
+  void cleanupOld()
+
+  // 后台执行,立即返回 jobId
+  ;(async () => {
+    const job = jobs.get(jobId)!
+    try {
+      const absPathOf = (webPath: string) => path.join(process.cwd(), 'public', webPath)
+      job.stage = '归一化照片'
+      const imgs = await normalizeImages(capped, absPathOf, workDir, (done, total) => {
+        job.progress = 0.3 * (done / total)
+      })
+      job.stage = '编码视频'
+      await encodeSlideshow(imgs, outFile, workDir, (ratio) => {
+        job.progress = 0.3 + 0.7 * ratio
+      })
+      job.status = 'done'
+      job.progress = 1
+      job.stage = '完成'
+      job.file = outFile
+    } catch (error) {
+      job.status = 'error'
+      job.error = (error as Error).message
+    }
+  })()
+
+  return NextResponse.json({
+    success: true,
+    jobId,
+    used: capped.length,
+    omitted: photos.length - capped.length,
+    estimatedSec: Math.round((capped.length - 1) * (SLIDESHOW.PER_PHOTO - SLIDESHOW.FADE) + SLIDESHOW.PER_PHOTO),
+  })
+}
+
+export async function GET(request: NextRequest) {
+  const _auth = requireAdmin(request)
+  if (!_auth.ok) {
+    return NextResponse.json({ success: false, error: _auth.error }, { status: _auth.status })
+  }
+  const { searchParams } = new URL(request.url)
+  const jobId = searchParams.get('job')
+  const job = jobId ? jobs.get(jobId) : undefined
+  if (!job) {
+    return NextResponse.json({ success: false, error: '任务不存在或已过期' }, { status: 404 })
+  }
+
+  if (searchParams.get('download') === '1') {
+    if (job.status !== 'done' || !job.file) {
+      return NextResponse.json({ success: false, error: '任务尚未完成' }, { status: 400 })
+    }
+    const file = await fs.readFile(job.file)
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    return new NextResponse(new Uint8Array(file), {
+      status: 200,
+      headers: {
+        'Content-Type': 'video/mp4',
+        'Content-Disposition': `attachment; filename="slideshow-${stamp}.mp4"; filename*=UTF-8''${encodeURIComponent(`溪溪幻灯片-${stamp}.mp4`)}`,
+        'Cache-Control': 'no-store',
+      },
+    })
+  }
+
+  return NextResponse.json({
+    success: true,
+    status: job.status,
+    progress: Math.round(job.progress * 100),
+    stage: job.stage,
+    error: job.error,
+  })
+}

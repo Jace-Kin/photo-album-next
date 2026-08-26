@@ -105,7 +105,44 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
         URL.revokeObjectURL(url)
         setProgress(100)
       } else if (exportType === 'video') {
-          alert('视频导出功能开发中，敬请期待！')
+        // 幻灯片视频:后台任务模式(编码数分钟)——启动后轮询进度,完成后自动下载
+        const start = await fetch('/api/export/video', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: photos.filter(p => p.type !== 'video').map(p => p.id) }),
+        })
+        if (!start.ok) {
+          const err = await start.json().catch(() => ({}))
+          throw new Error(err.error || `服务器错误(${start.status})`)
+        }
+        const { jobId, omitted, estimatedSec } = await start.json()
+        if (omitted > 0) {
+          console.warn(`[export] 照片超出 100 张上限,已省略 ${omitted} 张;片长约 ${Math.round(estimatedSec / 60)} 分钟`)
+        }
+        const poll = async (): Promise<Blob> => {
+          for (;;) {
+            await new Promise(r => setTimeout(r, 2000))
+            const res = await fetch(`/api/export/video?job=${jobId}`)
+            const state = await res.json()
+            if (!state.success) throw new Error(state.error || '任务查询失败')
+            setProgress(Math.max(5, state.progress))
+            if (state.status === 'done') {
+              const file = await fetch(`/api/export/video?job=${jobId}&download=1`)
+              if (!file.ok) throw new Error('成品下载失败')
+              return file.blob()
+            }
+            if (state.status === 'error') throw new Error(state.error || '编码失败')
+          }
+        }
+        const blob = await poll()
+        const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `溪溪幻灯片-${stamp}.mp4`
+        a.click()
+        URL.revokeObjectURL(url)
+        setProgress(100)
       }
     } catch (error) {
       console.error('Export failed:', error)
@@ -143,9 +180,9 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
     {
       type: 'video' as const,
       icon: Film,
-      title: '视频',
-      description: '生成照片轮播视频',
-      available: false,
+      title: '幻灯片视频',
+      description: `照片缓推+转场的 1080p MP4(无声),最多 100 张,编码需数分钟`,
+      available: imageCount > 0,
     },
     {
       type: 'json' as const,
