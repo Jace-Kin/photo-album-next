@@ -4,8 +4,9 @@ import './globals.css'
 import { fontVariables, ziqumiaowu } from '@/lib/fonts'
 import ThemeProvider from '@/components/ThemeProvider'
 import CursorLightFollow from '@/components/CursorLightFollow'
-// WebVitalsReporter 已移除:其 PerformanceObserver 轮询会让 Next 生产构建的
-// 所有客户端路由转换永久挂起(实测单变量定位,详见 commit 记录)。
+import WebVitalsReporter from '@/components/WebVitalsReporter'
+// WebVitalsReporter 用官方 useReportWebVitals 实现;此前因手写 PerformanceObserver
+// 挂起生产导航而移除的版本已被替换。上线经 E2E 冒烟+浏览器双向导航实测。
 
 // const inter = Inter({ subsets: ['latin'] })
 
@@ -83,6 +84,7 @@ export default function RootLayout({
       <body className="">
         <ThemeProvider>
         <CursorLightFollow />
+        <WebVitalsReporter />
         {children}
       </ThemeProvider>
       </body>

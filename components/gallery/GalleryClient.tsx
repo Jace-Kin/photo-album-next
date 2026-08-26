@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { usePhotoStore } from '@/lib/store'
 import { useShallow } from 'zustand/react/shallow'
 import { useUrlFilterState } from '@/lib/hooks/useUrlFilterState'
+import { filterAndSortPhotos } from '@/lib/gallery/filter-sort'
 import { useAutoPlay, useKeyboard, useWelcomeTextHeight, useGalleryEdit, usePhotoModal, useDragUpload } from '@/lib/hooks'
 import GalleryHeader from '@/components/header/GalleryHeader'
 import PhotoGrid from '@/components/gallery/PhotoTileGrid'
@@ -114,45 +115,16 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
   const [isWelcomeEditorOpen, setIsWelcomeEditorOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const filteredPhotos = useMemo(() => {
-    const sourcePhotos = isEditMode ? editState.localPhotos : photos
-    let result = sourcePhotos
-
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase()
-      result = result.filter((photo) =>
-        photo.filename.toLowerCase().includes(query) ||
-        photo.description?.toLowerCase().includes(query) ||
-        photo.tags?.some((tag: { name: string }) => tag.name.toLowerCase().includes(query))
-      )
-    }
-
-    // 标签筛选：以 URL 上的 filter 为唯一真相源直接过滤，不再依赖已移除的 FilterPanel 回填。
-    if (filter.tags.length > 0) {
-      result = result.filter((p) => p.tags?.some((t) => filter.tags.includes(t.name)))
-    }
-
-    // 日期范围筛选
-    if (filter.dateStart) {
-      const start = new Date(filter.dateStart)
-      result = result.filter((p) => new Date(p.exifDate || p.date) >= start)
-    }
-    if (filter.dateEnd) {
-      const end = new Date(filter.dateEnd)
-      end.setHours(23, 59, 59, 999)
-      result = result.filter((p) => new Date(p.exifDate || p.date) <= end)
-    }
-
-    // 主排序:拍摄日期降序(默认);同日期内按用户手动调整的 order 自定义顺序。
-    // 升序 = 在此综合结果上整体倒转(日期方向 + 组内顺序一并反转)。
-    const sorted = [...result].sort((a, b) => {
-      const dateA = new Date(a.exifDate || a.date).getTime()
-      const dateB = new Date(b.exifDate || b.date).getTime()
-      if (dateB !== dateA) return dateB - dateA
-      return a.order - b.order
-    })
-    return sortType === 'asc' ? sorted.reverse() : sorted
-  }, [isEditMode, editState.localPhotos, photos, searchQuery, sortType, filter])
+  // 筛选/排序契约在 lib/gallery/filter-sort.ts(纯函数,有单测锁定)
+  const filteredPhotos = useMemo(
+    () =>
+      filterAndSortPhotos(isEditMode ? editState.localPhotos : photos, {
+        searchQuery,
+        filter,
+        sortType,
+      }),
+    [isEditMode, editState.localPhotos, photos, searchQuery, sortType, filter],
+  )
 
   const { isAutoPlaying, toggleAutoPlay, stopAutoPlay } = useAutoPlay(filteredPhotos.length)
 

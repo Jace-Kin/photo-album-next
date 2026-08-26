@@ -130,7 +130,7 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
       <button
         onClick={() => setIsMinimized(false)}
         className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 pl-3.5 pr-5 py-2.5 rounded-full text-white shadow-2xl shadow-primary/40 transition-all duration-300 hover:scale-105 touch-manipulation group"
-        style={{ background: 'linear-gradient(135deg, #f5b8b7 0%, #e89998 50%, #c25b5a 100%)' }}
+        style={{ background: 'linear-gradient(135deg, #c96f6c 0%, #a84b47 55%, #8a3835 100%)' }}
         title="展开播放器"
       >
         <span className="grid place-items-center w-6 h-6 rounded-full bg-white/25 transition-transform group-hover:rotate-12">

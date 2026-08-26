@@ -196,6 +196,33 @@ export default function PhotoModal({
           e.preventDefault()
           onAutoPlayToggle()
           break
+        case 'Tab': {
+          // 焦点陷阱:模态打开期间 Tab 循环限定在弹层内,防止焦点逃出到背景页面
+          const root = contentRef.current
+          if (!root) break
+          const focusables = Array.from(
+            root.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => el.offsetParent !== null)
+          if (focusables.length === 0) {
+            e.preventDefault()
+            break
+          }
+          const first = focusables[0]
+          const last = focusables[focusables.length - 1]
+          const active = document.activeElement as HTMLElement | null
+          if (e.shiftKey) {
+            if (active === first || !root.contains(active)) {
+              e.preventDefault()
+              last.focus()
+            }
+          } else if (active === last || !root.contains(active)) {
+            e.preventDefault()
+            first.focus()
+          }
+          break
+        }
       }
     },
     [handleClose, onPrev, onNext, onAutoPlayToggle, animationState]
@@ -204,6 +231,8 @@ export default function PhotoModal({
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown)
     document.body.style.overflow = 'hidden'
+    // 打开时把焦点移入弹层,键盘用户从弹层内开始 Tab;关闭后由浏览器焦点自然回落
+    contentRef.current?.focus()
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
@@ -383,7 +412,8 @@ export default function PhotoModal({
 
       <div
         ref={contentRef}
-        className="flex flex-col items-center bg-transparent max-w-[90vw] max-h-[90vh]"
+        tabIndex={-1}
+        className="flex flex-col items-center bg-transparent max-w-[90vw] max-h-[90vh] focus:outline-none"
         onClick={(e) => e.stopPropagation()}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}

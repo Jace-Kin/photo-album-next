@@ -220,6 +220,20 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
 W-Ok ('Node.js ' + (node -v 2>$null) + ' OK')
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { W-Die '未检测到 npm' }
 
+# 磁盘空间预检:构建产物(.next 可达 500MB+)与依赖安装都需要可写空间,
+# 磁盘满会让构建以难以理解的 EACCES/ENOSPC 失败,这里提前给出明确指引。
+$MIN_FREE_GB = 2
+try {
+  $drive = (Get-Item $root).PSDrive
+  $freeGB = [math]::Round($drive.Free / 1GB, 1)
+  if ($freeGB -lt $MIN_FREE_GB) {
+    W-Die ("磁盘剩余空间仅 {0} GB(低于 {1} GB 预检线),构建/安装可能失败。`n请清理 {2}: 盘空间后重试(清理 .next\cache 与 npm cache 见效最快)。" -f $freeGB, $MIN_FREE_GB, $drive.Name)
+  }
+  W-Ok ('磁盘剩余 ' + $freeGB + ' GB OK')
+} catch {
+  # 取不到盘符信息(罕见环境)不阻塞启动
+}
+
 # ---------------- 1. 依赖 ----------------
 W-Step 1 6 '依赖检查'
 if (-not (Test-Path (Join-Path $root 'node_modules'))) {
