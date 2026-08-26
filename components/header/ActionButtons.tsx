@@ -452,7 +452,7 @@ export default function ActionButtons({
         onExportClick={onExportClick}
         onThemeToggle={handleThemeToggle}
         isReadOnly={isReadOnly}
-        hideItems={['edit', 'export', 'autoplay', 'sort']}
+        hideItems={['edit', 'autoplay', 'sort']}
       />
     </div>
   )
