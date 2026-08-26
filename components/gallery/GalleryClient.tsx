@@ -175,15 +175,24 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
   }, [photos, isEditMode, router])
 
 
+  // 自动播放节奏:照片按固定间隔切换;当前项为视频时不走间隔,
+  // 等视频自然播完(onVideoEnded)再切换,保证视频完整播放。
+  const isCurrentVideo = filteredPhotos[currentPhotoIndex]?.type === 'video'
+
   useEffect(() => {
+    if (!isAutoPlaying || !isModalOpen) return
+    if (isCurrentVideo) return // 视频:由 onVideoEnded 驱动,暂停间隔
+    const timer = setTimeout(() => {
+      nextPhoto(filteredPhotos.length)
+    }, AUTO_PLAY_INTERVAL)
+    return () => clearTimeout(timer)
+  }, [isAutoPlaying, isModalOpen, currentPhotoIndex, filteredPhotos.length, nextPhoto, isCurrentVideo])
+
+  const handleVideoEnded = useCallback(() => {
     if (isAutoPlaying && isModalOpen) {
-      const timer = setTimeout(() => {
-        nextPhoto(filteredPhotos.length)
-      }, AUTO_PLAY_INTERVAL)
-      return () => clearTimeout(timer)
+      nextPhoto(filteredPhotos.length)
     }
-    return () => {}
-  }, [isAutoPlaying, isModalOpen, currentPhotoIndex, filteredPhotos.length, nextPhoto])
+  }, [isAutoPlaying, isModalOpen, filteredPhotos.length, nextPhoto])
 
   const handlePhotoClick = useCallback((index: number) => {
     openModal(index, filteredPhotos)
@@ -531,6 +540,7 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
           total={filteredPhotos.length}
           isAutoPlaying={isAutoPlaying}
           onAutoPlayToggle={toggleAutoPlay}
+          onVideoEnded={handleVideoEnded}
           scrollToCurrentPhoto={() => scrollToCurrentPhoto(filteredPhotos)}
           animationOrigin={animationOrigin}
         />

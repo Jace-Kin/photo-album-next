@@ -24,6 +24,8 @@ interface PhotoModalProps {
   total: number
   isAutoPlaying: boolean
   onAutoPlayToggle: () => void
+  /** 自动播放遇到视频时,视频自然播完触发(照片仍按间隔切换) */
+  onVideoEnded?: () => void
   scrollToCurrentPhoto?: () => void
   animationOrigin?: AnimationOrigin | null
 }
@@ -45,6 +47,7 @@ export default function PhotoModal({
   total,
   isAutoPlaying,
   onAutoPlayToggle,
+  onVideoEnded,
   scrollToCurrentPhoto,
   animationOrigin,
 }: PhotoModalProps) {
@@ -388,6 +391,8 @@ export default function PhotoModal({
               controls
               autoPlay
               playsInline
+              onEnded={onVideoEnded}
+              onError={onVideoEnded}
             />
           ) : (
             <div
