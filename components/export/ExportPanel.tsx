@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { X, Download, Film, Image, FileText, BookOpen, Loader } from 'lucide-react'
+import { X, Download, Film, Image, FileText, BookOpen, DatabaseBackup, Loader } from 'lucide-react'
 import type { Photo } from '@/types'
 
 interface ExportPanelProps {
@@ -10,7 +10,7 @@ interface ExportPanelProps {
 }
 
 export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
-  const [exportType, setExportType] = useState<'video' | 'html' | 'book' | 'json'>('html')
+  const [exportType, setExportType] = useState<'video' | 'html' | 'book' | 'json' | 'backup'>('html')
   const [isExporting, setIsExporting] = useState(false)
   const [progress, setProgress] = useState(0)
   const [includeLive, setIncludeLive] = useState(false)
@@ -84,6 +84,26 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
         a.click()
         URL.revokeObjectURL(url)
         setProgress(100)
+      } else if (exportType === 'backup') {
+        // 全量备份包:原始媒体 + 实况 + 封面 + manifest,流式 ZIP(体积≈媒体总量,浏览器显示下载进度)
+        const res = await fetch('/api/export/backup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        })
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}))
+          throw new Error(err.error || `服务器错误(${res.status})`)
+        }
+        const blob = await res.blob()
+        const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `溪溪影集备份-${stamp}.zip`
+        a.click()
+        URL.revokeObjectURL(url)
+        setProgress(100)
       } else if (exportType === 'video') {
           alert('视频导出功能开发中，敬请期待！')
       }
@@ -112,6 +132,13 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
       title: 'PDF 成长册',
       description: `按天聚合的图文排版,微信点开即看无需解压(当前 ${imageCount} 张,预计 15~25MB)`,
       available: imageCount > 0,
+    },
+    {
+      type: 'backup' as const,
+      icon: DatabaseBackup,
+      title: '全量备份包',
+      description: `原始画质照片/视频 + 实况 + 元数据清单,用于备份迁移(约等于媒体库总量,数 GB,耗时较长)`,
+      available: true,
     },
     {
       type: 'video' as const,
