@@ -12,6 +12,14 @@
 // 主题:依赖 listen1.html 既有 500ms 轮询把父窗口 .dark 同步到 iframe,React 侧不参与。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFavorites } from './useFavorites'
+import {
+  broadcastNav,
+  callNavOnAllScopes,
+  clampSeekRatio,
+  clampVolume,
+  runWithScope,
+  type AngularScopeLike,
+} from './listen1-protocol'
 
 export interface Listen1Song {
   id: string
@@ -225,34 +233,24 @@ export function useListen1Bridge(): Listen1Bridge {
 
   const getAngular = useCallback((): AngularLike | null => getWin()?.angular ?? null, [getWin])
 
+  // 协议函数按结构化接口(DocLite/AngularLite)收参;DOM Document 与 hook 内 AngularLike
+  // 结构兼容但 element 参数型变不匹配,集中在此一处转换。
+  const protoEnv = useCallback(() => {
+    const doc = getDoc()
+    const angular = getAngular()
+    if (!doc || !angular) return null
+    return { doc, angular: angular as unknown as import('./listen1-protocol').AngularLite }
+  }, [getDoc, getAngular])
+
   // 安全调 scope 方法:取 ng-controller 元素 scope，先尝试 $apply，失败则 $evalAsync
+  // (实现抽到 listen1-protocol.ts 以便单测锁定协议;此处仅做依赖桥接)
   const withScope = useCallback(
     <T,>(controllerAttr: string, fn: (scope: Record<string, unknown>) => T): T | undefined => {
-      const doc = getDoc()
-      const angular = getAngular()
-      if (!doc || !angular) return undefined
-      try {
-        const el = doc.querySelector(`[ng-controller="${controllerAttr}"]`) || doc.querySelector(`[ng-controller^="${controllerAttr}"]`)
-        if (!el) return undefined
-        const scope = angular.element(el).scope()
-        if (!scope) return undefined
-        let result: T | undefined
-        try {
-          ;(scope as unknown as { $apply: (fn: () => void) => void }).$apply(() => {
-            result = fn(scope as Record<string, unknown>)
-          })
-        } catch {
-          // $apply 失败时用 $evalAsync 兜底
-          ;(scope as unknown as { $evalAsync: (fn: () => void) => void }).$evalAsync(() => {
-            result = fn(scope as Record<string, unknown>)
-          })
-        }
-        return result
-      } catch {
-        return undefined
-      }
+      const env = protoEnv()
+      if (!env) return undefined
+      return runWithScope<T>(env.doc, env.angular, controllerAttr, fn as (s: AngularScopeLike) => T)
     },
-    [getDoc, getAngular],
+    [protoEnv],
   )
 
   // ---------- 播放控制 ----------
@@ -262,9 +260,9 @@ export function useListen1Bridge(): Listen1Bridge {
     togglePlayPause: () => getPlayer()?.togglePlayPause(),
     next: () => getPlayer()?.next(),
     prev: () => getPlayer()?.prev(),
-    seek: (ratio: number) => getPlayer()?.seek(Math.max(0, Math.min(1, ratio))),
+    seek: (ratio: number) => getPlayer()?.seek(clampSeekRatio(ratio)),
     setVolume: (vol: number) => {
-      getPlayer()?.setVolume(Math.max(0, Math.min(100, vol)))
+      getPlayer()?.setVolume(clampVolume(vol))
       setVolumeState(vol)
     },
     setLoopMode: (mode: 'all' | 'one' | 'shuffle') => {
@@ -286,50 +284,16 @@ export function useListen1Bridge(): Listen1Bridge {
   // ---------- 导航 ----------
   const nav: BridgeNav = {
     showPlaylist: (listId: string) => {
-      // 遍历所有 NavigationController 实例(桌面/移动两分支)
-      try {
-        const doc = getDoc()
-        const angular = getAngular()
-        if (!doc || !angular) return
-        doc.querySelectorAll('[ng-controller="NavigationController"]').forEach((el) => {
-          const scope = angular.element(el).scope() as Record<string, unknown>
-          if (!scope) return
-          const fn = scope.showPlaylist as ((id: string, cache?: boolean) => void) | undefined
-          if (fn) fn.call(scope, listId)
-          setTimeout(() => {
-            try {
-              ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
-            } catch {
-              // ignore
-            }
-          }, 0)
-        })
-      } catch {
-        // ignore
-      }
+      // 遍历所有 NavigationController 实例(桌面/移动两分支),协议实现在 listen1-protocol.ts
+      const env = protoEnv()
+      if (!env) return
+      callNavOnAllScopes(env.doc, env.angular, 'showPlaylist', listId)
     },
     showTag: (tag: number, params?: unknown) => {
       // 遍历所有 NavigationController 实例(桌面/移动两分支)
-      const doc = getDoc()
-      const angular = getAngular()
-      if (!doc || !angular) return
-      try {
-        doc.querySelectorAll('[ng-controller="NavigationController"]').forEach((el) => {
-          const scope = angular.element(el).scope() as Record<string, unknown>
-          if (!scope) return
-          const fn = scope.showTag as ((t: number, p?: unknown) => void) | undefined
-          if (fn) fn.call(scope, tag, params)
-          setTimeout(() => {
-            try {
-              ;(scope as unknown as { $apply: (fn?: () => void) => void }).$apply()
-            } catch {
-              // ignore
-            }
-          }, 0)
-        })
-      } catch {
-        // ignore
-      }
+      const env = protoEnv()
+      if (!env) return
+      callNavOnAllScopes(env.doc, env.angular, 'showTag', tag, params)
     },
     toggleNowPlaying: () => {
       // 直接操作 $scope，不依赖 Angular 脏检查

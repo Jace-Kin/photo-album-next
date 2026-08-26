@@ -123,7 +123,7 @@ function FilterButton({
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={`${buttonClassName} ${hasActiveFilter ? 'text-primary bg-primary/10' : ''}`}
-        title="筛选"
+        aria-label="筛选" title="筛选"
         aria-expanded={open}
         aria-haspopup="true"
       >
@@ -323,7 +323,7 @@ export default function ActionButtons({
     return (
       <div className="flex items-center gap-0.5 sm:gap-1">
         {onMobileSearch && (
-          <button onClick={onMobileSearch} className={buttonClass} title="搜索">
+          <button onClick={onMobileSearch} className={buttonClass} aria-label="搜索" title="搜索">
             <Search size={18} className="sm:w-5 sm:h-5" />
           </button>
         )}
@@ -336,7 +336,7 @@ export default function ActionButtons({
           buttonClassName={buttonClass}
         />
 
-        <button onClick={onMusicClick} className={buttonClass} title="音乐">
+        <button onClick={onMusicClick} className={buttonClass} aria-label="音乐" title="音乐">
           <Music size={18} className="sm:w-5 sm:h-5" />
         </button>
 
@@ -365,7 +365,7 @@ export default function ActionButtons({
     return (
       <div className="flex items-center gap-0.5 sm:gap-1">
         {onMobileSearch && (
-          <button onClick={onMobileSearch} className={buttonClass} title="搜索">
+          <button onClick={onMobileSearch} className={buttonClass} aria-label="搜索" title="搜索">
             <Search size={18} className="sm:w-5 sm:h-5" />
           </button>
         )}
@@ -378,7 +378,7 @@ export default function ActionButtons({
           buttonClassName={buttonClass}
         />
 
-        <button onClick={onMusicClick} className={buttonClass} title="音乐">
+        <button onClick={onMusicClick} className={buttonClass} aria-label="音乐" title="音乐">
           <Music size={18} className="sm:w-5 sm:h-5" />
         </button>
 
@@ -432,7 +432,7 @@ export default function ActionButtons({
         {isAutoPlaying ? <Pause size={18} className="sm:w-5 sm:h-5" /> : <Play size={18} className="sm:w-5 sm:h-5" />}
       </button>
 
-      <button onClick={onMusicClick} className={buttonClass} title="音乐">
+      <button onClick={onMusicClick} className={buttonClass} aria-label="音乐" title="音乐">
         <Music size={18} className="sm:w-5 sm:h-5" />
       </button>
 
@@ -440,7 +440,7 @@ export default function ActionButtons({
         <button
           onClick={() => setShowSortMenu(!showSortMenu)}
           className={buttonClass}
-          title="排序"
+          aria-label="排序" title="排序"
         >
           {sortType === 'asc' ? (
             <ArrowUpWideNarrow size={18} className="sm:w-5 sm:h-5" />

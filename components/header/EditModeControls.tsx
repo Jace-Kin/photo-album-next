@@ -32,7 +32,7 @@ export default function EditModeControls({
       <button
         onClick={onUpload}
         className="action-btn w-9 h-9 sm:w-10 sm:h-10 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 ring-1 ring-inset ring-gray-200 dark:ring-gray-700 hover:bg-primary-50 dark:hover:bg-gray-700 hover:text-primary-600 dark:hover:text-primary-300 hover:ring-primary/40 touch-manipulation"
-        title="上传照片"
+        aria-label="上传照片" title="上传照片"
       >
         <Upload size={18} className="sm:w-5 sm:h-5" />
         <span className="hidden lg:inline">上传</span>
@@ -41,7 +41,7 @@ export default function EditModeControls({
       <button
         onClick={onUndo}
         className="action-btn w-9 h-9 sm:w-10 sm:h-10 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 ring-1 ring-inset ring-gray-200 dark:ring-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-gray-900 dark:hover:text-gray-100 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white dark:disabled:hover:bg-gray-800 disabled:hover:text-gray-600 dark:disabled:hover:text-gray-300 disabled:hover:ring-gray-200 dark:disabled:hover:ring-gray-700 touch-manipulation"
-        title="撤销修改"
+        aria-label="撤销修改" title="撤销修改"
         disabled={!hasUnsavedChanges}
       >
         <Undo size={18} className="sm:w-5 sm:h-5" />
@@ -67,7 +67,7 @@ export default function EditModeControls({
       <button
         onClick={onClose}
         className="action-btn w-9 h-9 sm:w-10 sm:h-10 bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 ring-1 ring-inset ring-gray-200 dark:ring-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 hover:text-gray-700 dark:hover:text-gray-200 hover:ring-gray-300 touch-manipulation"
-        title="退出编辑模式"
+        aria-label="退出编辑模式" title="退出编辑模式"
       >
         <LogOut size={18} className="sm:w-5 sm:h-5" />
       </button>

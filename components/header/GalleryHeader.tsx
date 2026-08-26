@@ -75,8 +75,17 @@ export default function GalleryHeader({
       <div className="h-full container-main flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 md:gap-3 lg:gap-4 min-w-0">
           <h1
-            className="font-bellamy-stevenson text-sm sm:text-base md:text-lg lg:text-xl xl:text-2xl text-gray-800 dark:text-gray-100 cursor-pointer hover:text-primary transition-colors truncate"
+            className="font-bellamy-stevenson text-sm sm:text-base md:text-lg lg:text-xl xl:text-2xl text-gray-800 dark:text-gray-100 cursor-pointer hover:text-primary transition-colors truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
             onClick={onReturnToWelcome}
+            role="button"
+            tabIndex={0}
+            aria-label="返回首页"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onReturnToWelcome()
+              }
+            }}
           >
             {"Xixi's Growth Journey"}
           </h1>
