@@ -39,11 +39,12 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
 
         setProgress(100)
       } else if (exportType === 'html') {
-        // 单文件 HTML 分享相册:当前筛选结果全部内嵌为 WebP,服务端生成约 1~2 分钟
+        // 单文件 HTML 分享相册:当前筛选结果全部自包含(照片 WebP + 视频 720p),
+        // 含欢迎语横幅/轮播背景/实况(可选),服务端生成约 1~3 分钟
         const res = await fetch('/api/export/album', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: photos.filter(p => p.type !== 'video').map(p => p.id), includeLive }),
+          body: JSON.stringify({ ids: photos.map(p => p.id), includeLive }),
         })
         if (!res.ok) {
           const err = await res.json().catch(() => ({}))
@@ -153,6 +154,7 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
   }
 
   const imageCount = photos.filter(p => p.type !== 'video').length
+  const videoCount = photos.length - imageCount
   const liveCount = photos.filter(p => !!p.livePhotoVideoPath).length
 
   const exportOptions = [
@@ -160,8 +162,8 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
       type: 'html' as const,
       icon: Image,
       title: 'HTML 分享相册',
-      description: `单文件网页,双击即可离线浏览(当前筛选 ${imageCount} 张照片,预计 ${includeLive && liveCount > 0 ? '40~60MB' : '30~45MB'},生成约 1~2 分钟${includeLive && liveCount > 0 ? `,含实况略久` : ''})`,
-      available: imageCount > 0,
+      description: `复刻影集页:欢迎语横幅+轮播背景+瀑布流,照片视频全自包含(当前 ${photos.length} 项${videoCount > 0 ? `,含 ${videoCount} 个视频` : ''},生成 1~3 分钟)`,
+      available: photos.length > 0,
     },
     {
       type: 'book' as const,

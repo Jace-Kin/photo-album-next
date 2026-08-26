@@ -64,10 +64,12 @@ describe('renderShareAlbumHtml 结构契约', () => {
     expect(html).toContain('&lt;script&gt;')
   })
 
-  it('包含照片数据、月份标题与统计信息', () => {
+  it('包含照片数据、顶栏与欢迎语打字机', () => {
     expect(html).toContain('data:image/webp;base64,a')
     expect(html).toContain('2026年8月')
-    expect(html).toContain('共 2 个瞬间')
+    expect(html).toContain('class="topbar-title"')
+    expect(html).toContain('id="welcome-text"') // 打字机欢迎语
+    expect(html).toContain('hero-slide') // 轮播背景
   })
 
   it('瀑布流排版契约:data-ratio + masonry 容器 + 最短列脚本', () => {

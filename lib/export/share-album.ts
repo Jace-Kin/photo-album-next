@@ -1,8 +1,10 @@
 import sharp from 'sharp'
 import { promises as fs } from 'fs'
+import { existsSync } from 'fs'
 import { spawn } from 'child_process'
 import path from 'path'
 import ffmpegPath from 'ffmpeg-static'
+import { WELCOME_MESSAGE } from '@/lib/constants'
 import type { Photo } from '@/types'
 
 // 单文件 HTML 分享相册生成器(方案 A 落地):
@@ -17,8 +19,19 @@ export interface AlbumItem {
   dateLabel: string
   /** 复刻站内瀑布流的种子比例(与 PhotoTileGrid.getRandomHeightRatio 同算法) */
   ratio?: number
+  /** 'image' 静态图;'video' 库内视频(posterDataUri 封面 + videoDataUri 完整视频) */
+  kind?: 'image' | 'video'
+  videoDataUri?: string
+  posterDataUri?: string
   /** 重编码后的实况动效(720p H.264),仅 includeLive 时存在 */
   liveDataUri?: string
+}
+
+/** 轮播背景项(已内嵌) */
+export interface HeroCarouselItem {
+  dataUri: string
+  kind: 'image' | 'video'
+  posterDataUri?: string
 }
 
 // ── 站内瀑布流排版参数(与 components/gallery/PhotoTileGrid.tsx 保持一致)──
@@ -88,6 +101,36 @@ export async function buildPhotoDataUri(absPath: string): Promise<string> {
 }
 
 /**
+ * 库内完整视频重编码:720p H.264 + AAC 音轨(保留声音),fMP4 管道输出。
+ * 视频时长不定,CRF 26 平衡体积与画质。
+ */
+export async function transcodeVideoWithAudio(absPath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const ff = spawn(
+      ffmpegPath as string,
+      [
+        '-y', '-i', absPath,
+        '-vf', 'scale=-2:720',
+        '-c:v', 'libx264', '-crf', '26', '-preset', 'veryfast',
+        '-c:a', 'aac', '-b:a', '96k',
+        '-movflags', 'frag_keyframe+empty_moov',
+        '-f', 'mp4', 'pipe:1',
+      ],
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
+    )
+    const chunks: Buffer[] = []
+    let stderr = ''
+    ff.stdout.on('data', (c: Buffer) => chunks.push(c))
+    ff.stderr.on('data', (c: Buffer) => { stderr += c.toString() })
+    ff.on('error', reject)
+    ff.on('close', (code) => {
+      if (code === 0 && chunks.length > 0) resolve('data:video/mp4;base64,' + Buffer.concat(chunks).toString('base64'))
+      else reject(new Error(`ffmpeg 视频转码失败 code=${code}: ${stderr.slice(-200)}`))
+    })
+  })
+}
+
+/**
  * 实况片段重编码为分享规格 data URI:缩到 720p、H.264 CRF28 去音轨。
  * iPhone 原始片段(HEVC 19Mbps)约 4~7MB,重编码后 ~400KB。输出走管道不落盘。
  */
@@ -117,11 +160,18 @@ const fmtDate = (d: Date) =>
 function figureHtml(item: AlbumItem, index: number): string {
   const caption = item.description ? `<figcaption>${escapeHtml(item.description)}</figcaption>` : '<figcaption class="muted"></figcaption>'
   const date = item.dateLabel ? `<time>${escapeHtml(item.dateLabel)}</time>` : ''
+  const isVideo = item.kind === 'video'
   const liveAttr = item.liveDataUri ? ` data-live="${item.liveDataUri}"` : ''
-  const badge = item.liveDataUri ? '<span class="live-badge">实况</span>' : ''
+  const videoAttr = isVideo && item.videoDataUri ? ` data-video="${item.videoDataUri}"` : ''
+  const kindAttr = ` data-kind="${isVideo ? 'video' : 'image'}"`
+  const badge = item.liveDataUri ? '<span class="live-badge">实况</span>' : isVideo ? '<span class="video-badge">▶</span>' : ''
+  // 视频卡:封面图 + 播放角标(点击灯箱播放带声音的完整视频)
+  const img = isVideo && item.posterDataUri
+    ? `<img src="${item.posterDataUri}" alt="${escapeHtml(item.description || '视频')}" loading="lazy">`
+    : `<img src="${item.dataUri}" alt="${escapeHtml(item.description || '照片')}" loading="lazy">`
   // data-ratio 供内联瀑布流脚本计算卡高;描述/日期仅存于灯箱,卡片与站内一致为纯图
-  return `    <figure data-idx="${index}" data-ratio="${item.ratio ?? 1}"${liveAttr} loading-lazy>
-      ${badge}<img src="${item.dataUri}" alt="${escapeHtml(item.description || '照片')}" loading="lazy">
+  return `    <figure data-idx="${index}" data-ratio="${item.ratio ?? 1}"${kindAttr}${liveAttr}${videoAttr} loading-lazy>
+      ${badge}${img}
       ${caption}${date}
     </figure>`
 }
@@ -132,22 +182,37 @@ function renderLightboxJs(): string {
   var figs = Array.prototype.slice.call(document.querySelectorAll('figure[data-idx]'));
   var box = document.getElementById('lightbox');
   var boxImg = document.getElementById('lb-img');
-  var boxVid = document.getElementById('lb-video');
+  var boxVid = document.getElementById('lb-video');   // 实况:静音循环
+  var boxFull = document.getElementById('lb-full');   // 库内视频:带声音可拖动
   var boxCap = document.getElementById('lb-cap');
   var cur = 0;
+  function stopMedia(){
+    try { boxVid.pause(); } catch(e){}
+    try { boxFull.pause(); } catch(e){}
+    boxVid.removeAttribute('src'); boxVid.load();
+    boxFull.removeAttribute('src'); boxFull.load();
+    boxImg.style.display = 'none';
+    boxVid.style.display = 'none';
+    boxFull.style.display = 'none';
+  }
   function show(i){
     cur = (i + figs.length) % figs.length;
     var f = figs[cur];
+    var kind = f.getAttribute('data-kind');
     var live = f.getAttribute('data-live');
+    var full = f.getAttribute('data-video');
     if (live) {
-      boxImg.style.display = 'none';
+      stopMedia();
       boxVid.style.display = 'block';
       boxVid.src = live;
       boxVid.play().catch(function(){});
+    } else if (full) {
+      stopMedia();
+      boxFull.style.display = 'block';
+      boxFull.src = full;
+      boxFull.play().catch(function(){});
     } else {
-      try { boxVid.pause(); } catch(e){}
-      boxVid.removeAttribute('src'); boxVid.load();
-      boxVid.style.display = 'none';
+      stopMedia();
       boxImg.style.display = 'block';
       boxImg.src = f.querySelector('img').src;
     }
@@ -160,7 +225,7 @@ function renderLightboxJs(): string {
   function hide(){
     box.classList.remove('open');
     document.body.style.overflow = '';
-    try { boxVid.pause(); } catch(e){}
+    stopMedia();
   }
   figs.forEach(function(f){ f.addEventListener('click', function(){ show(Number(f.dataset.idx)); }); });
   document.getElementById('lb-close').addEventListener('click', hide);
@@ -226,11 +291,66 @@ function renderMasonryJs(): string {
 `.trim()
 }
 
+/** 打字机欢迎语脚本(80ms/字符,复刻 TypingAnimation 节奏) */
+function renderTypingJs(): string {
+  return `
+(function(){
+  var el = document.getElementById('welcome-text');
+  if (!el) return;
+  var text = el.getAttribute('data-text') || '';
+  var i = 0;
+  var cursor = document.createElement('span');
+  cursor.className = 'type-cursor';
+  cursor.textContent = '▍';
+  el.appendChild(cursor);
+  (function tick(){
+    if (i <= text.length) {
+      cursor.insertAdjacentText('beforebegin', text.charAt(i - 1) || '');
+      i++;
+      setTimeout(tick, 80);
+    } else {
+      setTimeout(function(){ cursor.style.opacity = cursor.style.opacity === '0' ? '1' : '0'; }, 500);
+    }
+  })();
+})();
+`.trim()
+}
+
+/** 轮播背景脚本:2 秒交叉淡切(1.5s 过渡),复刻 GalleryWelcomeBackground */
+function renderHeroCarouselJs(): string {
+  return `
+(function(){
+  var slides = document.querySelectorAll('.hero-slide');
+  if (slides.length === 0) return;
+  var cur = 0;
+  setInterval(function(){
+    slides[cur].classList.remove('on');
+    cur = (cur + 1) % slides.length;
+    slides[cur].classList.add('on');
+  }, 2000);
+})();
+`.trim()
+}
+
 /** 渲染完整单文件 HTML。groups 需已按时间排序。 */
-export function renderShareAlbumHtml(groups: MonthGroup[], meta: { total: number; generatedAt: Date }): string {
+export function renderShareAlbumHtml(
+  groups: MonthGroup[],
+  meta: { total: number; generatedAt: Date },
+  opts: { welcomeMessage?: string; carousel?: HeroCarouselItem[] } = {},
+): string {
   const firstDate = groups[0]?.items[0]?.dateLabel ?? ''
   const lastGroup = groups[groups.length - 1]
   const lastDate = lastGroup?.items[lastGroup.items.length - 1]?.dateLabel ?? ''
+  const carousel = opts.carousel ?? []
+
+  const heroSlides = carousel.length > 0
+    ? carousel.map((c, i) =>
+        `        <div class="hero-slide${i === 0 ? ' on' : ''}"><img src="${c.dataUri}" alt=""></div>`,
+      ).join('\n')
+    : ''
+  const heroFallback = carousel.length === 0
+    ? '<div class="hero-slide on" style="background:linear-gradient(135deg,#f5d0cf,#e8b4b2)"></div>'
+    : ''
 
   const sections = groups.map((g) => {
     const figures = g.items.map((it, i) => figureHtml(it, i)).join('\n')
@@ -251,9 +371,21 @@ ${figures}
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body { font-family: system-ui, "Microsoft YaHei", sans-serif; background: #faf7f5; color: #3a3335; padding-bottom: 60px; }
-  header { text-align: center; padding: 48px 16px 28px; background: linear-gradient(160deg, #fdf1f0, #faf7f5); }
-  header h1 { font-size: 26px; letter-spacing: 2px; color: #a84b47; }
-  header p { margin-top: 10px; font-size: 13px; color: #9b8f92; }
+  /* 顶栏:复刻站内固定头部(标题+日期范围) */
+  .topbar { position: sticky; top: 0; z-index: 50; height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; background: rgba(255,255,255,.85); backdrop-filter: blur(8px); border-bottom: 1px solid #f0e4e2; }
+  .topbar-title { font-weight: 600; color: #a84b47; letter-spacing: 1px; }
+  .topbar-sub { font-size: 12px; color: #b9ada0; }
+  /* 欢迎横幅:轮播背景 + 白色蒙层 + 打字机文字,复刻 GalleryWelcomeBackground 结构 */
+  .hero { background: #fff; padding: 10px 14px; }
+  .hero-inner { position: relative; max-width: 932px; margin: 0 auto; overflow: hidden; border-radius: 12px; min-height: 120px; }
+  .hero-media { position: absolute; inset: 0; }
+  .hero-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.5s ease; }
+  .hero-slide.on { opacity: 1; }
+  .hero-slide img { width: 100%; height: 100%; object-fit: cover; }
+  .hero-wash { position: absolute; inset: 0; background: rgba(255,255,255,.6); }
+  .hero-text { position: relative; z-index: 10; padding: 26px 18px; text-align: center; font-size: 15px; line-height: 1.8; color: #5a4a48; white-space: pre-wrap; }
+  .type-cursor { color: #a84b47; animation: blink 1s step-end infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
   main { max-width: 960px; margin: 0 auto; padding: 0 14px; }
   section h2 { font-size: 18px; margin: 34px 4px 12px; color: #7c5553; border-left: 4px solid #e8b4b2; padding-left: 10px; }
   section h2 .count { font-size: 12px; color: #b9ada0; font-weight: normal; margin-left: 6px; }
@@ -271,7 +403,9 @@ ${figures}
   #lightbox.open { display: flex; }
   #lb-img { max-width: 96vw; max-height: 82vh; object-fit: contain; border-radius: 6px; }
   #lb-video { display: none; max-width: 96vw; max-height: 82vh; border-radius: 6px; }
+  #lb-full { display: none; max-width: 96vw; max-height: 82vh; border-radius: 6px; }
   .live-badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.45); color: #fff; font-size: 10px; padding: 2px 7px; border-radius: 999px; }
+  .video-badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.45); color: #fff; font-size: 10px; padding: 2px 8px; border-radius: 999px; }
   figure { position: relative; }
   #lb-cap { color: #eee; margin-top: 12px; font-size: 14px; max-width: 90vw; text-align: center; line-height: 1.5; }
   #lightbox button { position: fixed; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: none; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; font-size: 20px; cursor: pointer; }
@@ -281,10 +415,22 @@ ${figures}
 </style>
 </head>
 <body>
-<header>
-  <h1>溪溪成长影集</h1>
-  <p>${escapeHtml(firstDate)} — ${escapeHtml(lastDate)} · 共 ${meta.total} 个瞬间 · 生成于 ${escapeHtml(fmtDate(meta.generatedAt))}</p>
-</header>
+<nav class="topbar">
+  <span class="topbar-title">溪溪成长影集</span>
+  <span class="topbar-sub">${escapeHtml(firstDate)} — ${escapeHtml(lastDate)}</span>
+</nav>
+
+<section class="hero">
+  <div class="hero-inner">
+    <div class="hero-media">
+      ${heroSlides}
+      ${heroFallback}
+      <div class="hero-wash"></div>
+    </div>
+    <div class="hero-text"><span id="welcome-text" data-text="${escapeHtml(opts.welcomeMessage ?? WELCOME_MESSAGE)}"></span></div>
+  </div>
+</section>
+
 <main>
 ${sections}
 </main>
@@ -295,6 +441,7 @@ ${sections}
   <button id="lb-prev" aria-label="上一张">‹</button>
   <img id="lb-img" alt="">
   <video id="lb-video" muted loop playsinline></video>
+  <video id="lb-full" controls playsinline></video>
   <div id="lb-cap"></div>
   <button id="lb-next" aria-label="下一张">›</button>
 </div>
@@ -302,6 +449,8 @@ ${sections}
 <script>
 ${renderLightboxJs()}
 ${renderMasonryJs()}
+${renderTypingJs()}
+${renderHeroCarouselJs()}
 </script>
 </body>
 </html>`
@@ -309,20 +458,26 @@ ${renderMasonryJs()}
 
 /**
  * 生成完整分享相册 HTML。
- * photos 需为最终导出清单(已按拍摄日期排序的筛选结果);仅处理静态图。
+ * photos 为最终导出清单(已按拍摄日期排序的筛选结果);静态图入瀑布流,
+ * 视频重编码 720p 后自包含入册(封面卡 + 灯箱带声音播放)。
  * opts.includeLive:为实况照片重编码并内嵌动效视频(每个约 +400KB,耗时略增)。
+ * opts.welcomeMessage / opts.carousel:复刻影集页顶部(打字机欢迎语 + 背景轮播)。
  * absPathOf: web path(/photos/x.jpg) -> 磁盘绝对路径,由调用方注入便于测试。
  */
 export async function generateShareAlbum(
   photos: Photo[],
   absPathOf: (webPath: string) => string,
-  opts: { includeLive?: boolean } = {},
+  opts: {
+    includeLive?: boolean
+    welcomeMessage?: string
+    carousel?: Array<{ src: string; type: 'image' | 'video'; poster?: string }>
+  } = {},
 ): Promise<{ html: string; skipped: number }> {
-  const images = photos.filter((p) => p.type !== 'video')
-  const skipped = photos.length - images.length
+  // 视频不再排除:重编码后自包含
+  const skipped = 0
 
   // 先按拍摄日期排序(exifDate 优先),再并行压图
-  const sorted = [...images].sort((a, b) => {
+  const sorted = [...photos].sort((a, b) => {
     const da = new Date(a.exifDate || a.date).getTime()
     const dbt = new Date(b.exifDate || b.date).getTime()
     if (dbt !== da) return dbt - da
@@ -341,8 +496,21 @@ export async function generateShareAlbum(
       try {
         const abs = absPathOf(p.path)
         await fs.access(abs)
-        const dataUri = await buildPhotoDataUri(abs)
         const d = new Date(p.exifDate || p.date)
+        const isVideo = p.type === 'video'
+        let dataUri = ''
+        let videoDataUri: string | undefined
+        let posterDataUri: string | undefined
+        if (isVideo) {
+          // 视频:封面(优先已有缩略图)+ 完整视频(720p 带声音)
+          videoDataUri = await transcodeVideoWithAudio(abs)
+          if (p.thumbnailPath) {
+            try { posterDataUri = await buildPhotoDataUri(absPathOf(p.thumbnailPath)) } catch { /* 封面失败不阻塞 */ }
+          }
+          dataUri = posterDataUri ?? ''
+        } else {
+          dataUri = await buildPhotoDataUri(abs)
+        }
         let liveDataUri: string | undefined
         if (opts.includeLive && p.livePhotoVideoPath) {
           try {
@@ -359,6 +527,9 @@ export async function generateShareAlbum(
           dateLabel: isNaN(d.getTime()) ? '' : fmtDate(d),
           date: isNaN(d.getTime()) ? new Date(0) : d,
           __seq: seq,
+          ...(isVideo ? { kind: 'video' as const } : { kind: 'image' as const }),
+          ...(videoDataUri ? { videoDataUri } : {}),
+          ...(posterDataUri ? { posterDataUri } : {}),
           ...(liveDataUri ? { liveDataUri } : {}),
         })
       } catch (error) {
@@ -388,5 +559,34 @@ export async function generateShareAlbum(
   const groups = Array.from(groupsMap.values())
 
   if (failed > 0) console.warn(`[share-album] 共跳过 ${failed} 张无法读取的照片`)
-  return { html: renderShareAlbumHtml(groups, { total: items.length, generatedAt: new Date() }), skipped }
+
+  // 轮播背景:内嵌为 1280 WebP(视频项用封面帧,背景有白色蒙层,画质要求可放宽)
+  const heroCarousel: HeroCarouselItem[] = []
+  for (const c of opts.carousel ?? []) {
+    try {
+      const abs = absPathOf(c.src)
+      if (c.type === 'video') {
+        const poster = c.poster ? absPathOf(c.poster) : null
+        if (poster && existsSync(poster)) {
+          heroCarousel.push({ dataUri: await buildPhotoDataUri(poster), kind: 'video' })
+        }
+      } else {
+        heroCarousel.push({ dataUri: await buildPhotoDataUri(abs), kind: 'image' })
+      }
+    } catch (error) {
+      console.warn(`[share-album] 轮播项跳过:`, (error as Error).message)
+    }
+  }
+
+  return {
+    html: renderShareAlbumHtml(
+      groups,
+      { total: items.length, generatedAt: new Date() },
+      {
+        welcomeMessage: opts.welcomeMessage?.trim() || WELCOME_MESSAGE,
+        carousel: heroCarousel,
+      },
+    ),
+    skipped,
+  }
 }

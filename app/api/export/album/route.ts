@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { generateShareAlbum } from '@/lib/export/share-album'
+import { getCarouselItems } from '@/lib/services/carousel'
 import type { Photo } from '@/types'
 import path from 'path'
 
@@ -32,18 +33,37 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: '没有可导出的照片' }, { status: 400 })
   }
 
-  // 按拍摄日期降序取库,保证册子时间线有序
+  // 图片+视频全部入册(视频重编码 720p 自包含);按拍摄日期降序取库
   const photos = await prisma.photo.findMany({
-    where: { id: { in: ids }, type: { not: 'video' } },
+    where: { id: { in: ids } },
     orderBy: [{ date: 'desc' }, { order: 'asc' }],
   })
   if (photos.length === 0) {
-    return NextResponse.json({ success: false, error: '所选照片均为视频或不存在' }, { status: 400 })
+    return NextResponse.json({ success: false, error: '所选照片不存在' }, { status: 400 })
+  }
+
+  // 复刻影集页顶部:自定义欢迎语 + 轮播背景
+  let welcomeMessage: string | undefined
+  try {
+    const s = await prisma.settings.findUnique({ where: { id: 'default' }, select: { welcomeMessage: true } })
+    welcomeMessage = (s as { welcomeMessage?: string } | null)?.welcomeMessage || undefined
+  } catch {
+    // 设置读取失败用默认欢迎语
+  }
+  let carousel: Array<{ src: string; type: 'image' | 'video'; poster?: string }> = []
+  try {
+    carousel = await getCarouselItems()
+  } catch {
+    // 轮播读取失败则无背景轮播
   }
 
   const absPathOf = (webPath: string) => path.join(process.cwd(), 'public', webPath)
   // Prisma 模型与前端 Photo 类型结构兼容(date/order/tags 等),仅命名空间不同
-  const { html } = await generateShareAlbum(photos as unknown as Photo[], absPathOf, { includeLive })
+  const { html } = await generateShareAlbum(photos as unknown as Photo[], absPathOf, {
+    includeLive,
+    welcomeMessage,
+    carousel,
+  })
 
   const stamp = new Date().toISOString().slice(0, 10)
   return new NextResponse(html, {
