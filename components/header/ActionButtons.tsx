@@ -20,6 +20,7 @@ import type { Photo } from '@/types'
 import type { SortType } from '@/lib/hooks/useUrlFilterState'
 
 import MoreMenu from './MoreMenu'
+import SortMenu from './SortMenu'
 import { useIsMobile, useIsTablet } from '@/lib/hooks'
 
 interface FilterState {
@@ -280,7 +281,6 @@ export default function ActionButtons({
   onFilterChange,
   onClearFilter,
 }: ActionButtonsProps) {
-  const [showSortMenu, setShowSortMenu] = useState(false)
   const [isDark, setIsDark] = useState(false)
 
   const isMobile = useIsMobile()
@@ -436,51 +436,7 @@ export default function ActionButtons({
         <Music size={18} className="sm:w-5 sm:h-5" />
       </button>
 
-      <div className="relative">
-        <button
-          onClick={() => setShowSortMenu(!showSortMenu)}
-          className={buttonClass}
-          aria-label="排序" title="排序"
-        >
-          {sortType === 'asc' ? (
-            <ArrowUpWideNarrow size={18} className="sm:w-5 sm:h-5" />
-          ) : (
-            <ArrowDownNarrowWide size={18} className="sm:w-5 sm:h-5" />
-          )}
-        </button>
-
-        {showSortMenu && (
-          <>
-            <div className="fixed inset-0 z-10" onClick={() => setShowSortMenu(false)} />
-            <div className="absolute top-full right-0 mt-2 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-20 min-w-[160px]">
-              <button
-                onClick={() => {
-                  onSortChange('asc')
-                  setShowSortMenu(false)
-                }}
-                className={`w-full px-4 py-2 text-sm text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2 ${
-                  sortType === 'asc' ? 'text-primary bg-primary/5' : 'text-gray-700 dark:text-gray-200'
-                }`}
-              >
-                <ArrowUpWideNarrow size={16} />
-                升序排列
-              </button>
-              <button
-                onClick={() => {
-                  onSortChange('desc')
-                  setShowSortMenu(false)
-                }}
-                className={`w-full px-4 py-2 text-sm text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2 ${
-                  sortType === 'desc' ? 'text-primary bg-primary/5' : 'text-gray-700 dark:text-gray-200'
-                }`}
-              >
-                <ArrowDownNarrowWide size={16} />
-                降序
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+      <SortMenu sortType={sortType} buttonClass={buttonClass} onSortChange={onSortChange} />
 
       <div className="w-px h-5 sm:h-6 bg-gray-200 dark:bg-gray-600 mx-0.5 sm:mx-1" />
 

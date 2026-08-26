@@ -104,6 +104,7 @@ export function extractLiveMotion(absPath: string, destWebPath: string): string 
     mkdirSync(MOTION_DIR, { recursive: true })
     writeFileSync(destAbs, clip)
   } catch {
+    // 写入失败返回 null,调用方按"无动态剪辑文件"降级(仅损失实况动效,不影响照片展示)
     return null
   }
   if (!existsSync(destAbs)) return null

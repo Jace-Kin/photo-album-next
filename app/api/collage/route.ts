@@ -33,6 +33,7 @@ async function getPhotoDimensions(filePath: string): Promise<{ width: number; he
       height: metadata.height || 0
     }
   } catch {
+    // 尺寸读取失败按 0x0 处理,拼贴布局降级为等分,不阻塞整张拼贴
     return { width: 0, height: 0 }
   }
 }

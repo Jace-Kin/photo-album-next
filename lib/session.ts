@@ -77,6 +77,7 @@ function parseSessionToken(token: string | null | undefined): SessionPayload | n
   const sig = token.slice(dot + 1)
   const expected = createHmac('sha256', getSecret()).update(payloadB64).digest()
   let given: Buffer
+  // 签名/载荷格式非法一律视为未认证(token 无效是正常业务分支,无需日志)
   try { given = Buffer.from(sig, 'base64url') } catch { return null }
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
   let payload: SessionPayload

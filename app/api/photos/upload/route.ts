@@ -35,6 +35,7 @@ async function getImageMetadata(filePath: string): Promise<{ date?: string; widt
     }
     return { date, width: metadata.width, height: metadata.height }
   } catch {
+    // EXIF/元数据读取失败返回空对象:上传日期兜底、尺寸由前端补录,不阻断上传
     return {}
   }
 }

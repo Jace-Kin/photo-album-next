@@ -4,6 +4,7 @@ import { useEffect, useCallback, useState, useRef, useMemo } from 'react'
 import Image from 'next/image'
 import { X, ChevronLeft, ChevronRight, Play, Pause, Aperture } from 'lucide-react'
 import type { Photo } from '@/types'
+import { useModalKeyboard } from './useModalKeyboard'
 
 interface AnimationOrigin {
   x: number
@@ -178,67 +179,16 @@ export default function PhotoModal({
     }, ANIMATION_DURATION)
   }, [animationState, onClose])
 
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      if (animationState === 'closing') return
-
-      switch (e.key) {
-        case 'Escape':
-          handleClose()
-          break
-        case 'ArrowLeft':
-          onPrev()
-          break
-        case 'ArrowRight':
-          onNext()
-          break
-        case ' ':
-          e.preventDefault()
-          onAutoPlayToggle()
-          break
-        case 'Tab': {
-          // 焦点陷阱:模态打开期间 Tab 循环限定在弹层内,防止焦点逃出到背景页面
-          const root = contentRef.current
-          if (!root) break
-          const focusables = Array.from(
-            root.querySelectorAll<HTMLElement>(
-              'button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
-            ),
-          ).filter((el) => el.offsetParent !== null)
-          if (focusables.length === 0) {
-            e.preventDefault()
-            break
-          }
-          const first = focusables[0]
-          const last = focusables[focusables.length - 1]
-          const active = document.activeElement as HTMLElement | null
-          if (e.shiftKey) {
-            if (active === first || !root.contains(active)) {
-              e.preventDefault()
-              last.focus()
-            }
-          } else if (active === last || !root.contains(active)) {
-            e.preventDefault()
-            first.focus()
-          }
-          break
-        }
-      }
-    },
-    [handleClose, onPrev, onNext, onAutoPlayToggle, animationState]
-  )
-
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown)
-    document.body.style.overflow = 'hidden'
-    // 打开时把焦点移入弹层,键盘用户从弹层内开始 Tab;关闭后由浏览器焦点自然回落
-    contentRef.current?.focus()
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown)
-      document.body.style.overflow = ''
-    }
-  }, [handleKeyDown])
+  // 键盘协议(Escape/方向键/空格/Tab 焦点陷阱)抽到 useModalKeyboard,含挂载期
+  // 的背景滚动锁定与初始焦点移入。
+  useModalKeyboard({
+    contentRef,
+    isClosing: animationState === 'closing',
+    onClose: handleClose,
+    onPrev,
+    onNext,
+    onAutoPlayToggle,
+  })
 
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
     if (animationState === 'closing') return

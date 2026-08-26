@@ -126,6 +126,7 @@ export async function verifyCredentials(username: string, password: string): Pro
     
     return false
   } catch {
+    // 任何异常(库不可达/记录损坏)一律视为认证失败,不向调用方泄露原因
     return false
   }
 }
@@ -218,6 +219,7 @@ export async function verifyVisitorCredentials(username: string, password: strin
     }
     return false
   } catch {
+    // 任何异常(库不可达/记录损坏)一律视为认证失败,不向调用方泄露原因
     return false
   }
 }

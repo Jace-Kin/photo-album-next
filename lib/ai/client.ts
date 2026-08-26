@@ -28,6 +28,7 @@ export async function setCloudAIEnabled(enabled: boolean): Promise<boolean> {
     const data = await res.json()
     return !!data.success
   } catch {
+    // 状态接口不可达视为"AI 关闭"(安全默认,避免误启用)
     return false
   }
 }

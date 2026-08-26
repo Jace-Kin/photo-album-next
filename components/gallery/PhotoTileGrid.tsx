@@ -23,6 +23,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { GripVertical, Play, Aperture, Loader2, Pencil, Trash2 } from 'lucide-react'
 import type { Photo } from '@/types'
 import { useMasonryConfig, useImageQuality, useSpacing, useResponsive } from '@/lib/hooks'
+import { useLivePhotoPress } from './useLivePhotoPress'
 
 const LOAD_MORE_THRESHOLD = 500
 const MIN_HEIGHT_RATIO = 0.5
@@ -94,30 +95,13 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
   } = useSortable({ id: photo.id })
 
   const [hasError, setHasError] = useState(false)
-  // 实况长按预览:按住含动态的 tile 叠加播放 motion mp4,松开停止,不影响普通点击。
-  const [isLiveActive, setIsLiveActive] = useState(false)
-  const liveVideoRef = useRef<HTMLVideoElement>(null)
-  const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const didLongPressRef = useRef(false)
+  // 实况长按预览协议抽到 useLivePhotoPress(计时/播放/点击吞没)
   const hasLivePhoto = photo.type !== 'video' && !!photo.livePhotoVideoPath
-
-  useEffect(() => () => { if (pressTimerRef.current) clearTimeout(pressTimerRef.current) }, [])
-
-  useEffect(() => {
-    const v = liveVideoRef.current; if (!v) return
-    if (isLiveActive) { v.muted = true; v.loop = true; try { v.currentTime = 0 } catch {} v.play().catch(() => {}) }
-    else v.pause()
-  }, [isLiveActive, photo.id])
-
-  const startPress = (e: React.PointerEvent) => {
-    if (!hasLivePhoto || isEditMode) return
-    if (e.button !== 0 && e.pointerType !== 'touch') return
-    pressTimerRef.current = setTimeout(() => { setIsLiveActive(true); didLongPressRef.current = true }, 400)
-  }
-  const endPress = () => {
-    if (pressTimerRef.current) { clearTimeout(pressTimerRef.current); pressTimerRef.current = null }
-    setIsLiveActive(false); setTimeout(() => { didLongPressRef.current = false }, 50)
-  }
+  const { isLiveActive, liveVideoRef, didLongPressRef, startPress, endPress } = useLivePhotoPress({
+    photo,
+    hasLivePhoto,
+    isEditMode,
+  })
   const imageQuality = useImageQuality()
   // 视频封面两阶段升级:阶段2覆盖成 4K 后靠 updatedAt 变化破浏览器缓存重拉。
   const thumbSrc =
