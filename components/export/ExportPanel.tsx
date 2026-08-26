@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { X, Download, Film, Image, FileText, Loader } from 'lucide-react'
+import { X, Download, Film, Image, FileText, BookOpen, Loader } from 'lucide-react'
 import type { Photo } from '@/types'
 
 interface ExportPanelProps {
@@ -10,9 +10,10 @@ interface ExportPanelProps {
 }
 
 export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
-  const [exportType, setExportType] = useState<'video' | 'html' | 'json'>('html')
+  const [exportType, setExportType] = useState<'video' | 'html' | 'book' | 'json'>('html')
   const [isExporting, setIsExporting] = useState(false)
   const [progress, setProgress] = useState(0)
+  const [includeLive, setIncludeLive] = useState(false)
 
   const handleExport = async () => {
     setIsExporting(true)
@@ -42,7 +43,7 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
         const res = await fetch('/api/export/album', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: photos.filter(p => p.type !== 'video').map(p => p.id) }),
+          body: JSON.stringify({ ids: photos.filter(p => p.type !== 'video').map(p => p.id), includeLive }),
         })
         if (!res.ok) {
           const err = await res.json().catch(() => ({}))
@@ -61,6 +62,28 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
         a.click()
         URL.revokeObjectURL(url)
         setProgress(100)
+      } else if (exportType === 'book') {
+        // PDF 成长册:按天聚合图文排版,微信内可直接预览
+        const timer = setInterval(() => setProgress(p => Math.min(p + 4, 95)), 1200)
+        const res = await fetch('/api/export/book', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: photos.filter(p => p.type !== 'video').map(p => p.id) }),
+        })
+        clearInterval(timer)
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}))
+          throw new Error(err.error || `服务器错误(${res.status})`)
+        }
+        const blob = await res.blob()
+        const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `溪溪成长册-${stamp}.pdf`
+        a.click()
+        URL.revokeObjectURL(url)
+        setProgress(100)
       } else if (exportType === 'video') {
           alert('视频导出功能开发中，敬请期待！')
       }
@@ -73,13 +96,21 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
   }
 
   const imageCount = photos.filter(p => p.type !== 'video').length
+  const liveCount = photos.filter(p => !!p.livePhotoVideoPath).length
 
   const exportOptions = [
     {
       type: 'html' as const,
       icon: Image,
       title: 'HTML 分享相册',
-      description: `单文件网页,双击即可离线浏览(当前筛选 ${imageCount} 张照片,预计 35~45MB,生成约 1~2 分钟)`,
+      description: `单文件网页,双击即可离线浏览(当前筛选 ${imageCount} 张照片,预计 ${includeLive && liveCount > 0 ? '40~60MB' : '30~45MB'},生成约 1~2 分钟${includeLive && liveCount > 0 ? `,含实况略久` : ''})`,
+      available: imageCount > 0,
+    },
+    {
+      type: 'book' as const,
+      icon: BookOpen,
+      title: 'PDF 成长册',
+      description: `按天聚合的图文排版,微信点开即看无需解压(当前 ${imageCount} 张,预计 15~25MB)`,
       available: imageCount > 0,
     },
     {
@@ -143,6 +174,23 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
             )
           })}
         </div>
+
+        {exportType === 'html' && liveCount > 0 && (
+          <label className="mx-4 mb-3 flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-gray-100 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={includeLive}
+              onChange={(e) => setIncludeLive(e.target.checked)}
+              className="w-4 h-4 accent-primary"
+            />
+            <span className="text-sm text-gray-700">
+              包含实况动效
+              <span className="text-xs text-gray-400 ml-1.5">
+                {liveCount} 张可含,按住照片看动态;体积增加约 {Math.ceil(liveCount * 0.45)}MB,生成更久
+              </span>
+            </span>
+          </label>
+        )}
 
         {isExporting && (
           <div className="px-4 pb-2">

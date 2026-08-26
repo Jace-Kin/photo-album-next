@@ -20,9 +20,11 @@ export async function POST(request: NextRequest) {
   }
 
   let ids: string[]
+  let includeLive = false
   try {
     const body = await request.json()
     ids = Array.isArray(body.ids) ? body.ids.filter((v: unknown): v is string => typeof v === 'string') : []
+    includeLive = body.includeLive === true
   } catch {
     return NextResponse.json({ success: false, error: '请求体格式错误' }, { status: 400 })
   }
@@ -41,7 +43,7 @@ export async function POST(request: NextRequest) {
 
   const absPathOf = (webPath: string) => path.join(process.cwd(), 'public', webPath)
   // Prisma 模型与前端 Photo 类型结构兼容(date/order/tags 等),仅命名空间不同
-  const { html } = await generateShareAlbum(photos as unknown as Photo[], absPathOf)
+  const { html } = await generateShareAlbum(photos as unknown as Photo[], absPathOf, { includeLive })
 
   const stamp = new Date().toISOString().slice(0, 10)
   return new NextResponse(html, {

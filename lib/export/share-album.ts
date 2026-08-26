@@ -1,6 +1,8 @@
 import sharp from 'sharp'
 import { promises as fs } from 'fs'
+import { spawn } from 'child_process'
 import path from 'path'
+import ffmpegPath from 'ffmpeg-static'
 import type { Photo } from '@/types'
 
 // 单文件 HTML 分享相册生成器(方案 A 落地):
@@ -13,6 +15,8 @@ export interface AlbumItem {
   dataUri: string
   description: string
   dateLabel: string
+  /** 重编码后的实况动效(720p H.264),仅 includeLive 时存在 */
+  liveDataUri?: string
 }
 
 export interface MonthGroup {
@@ -57,14 +61,40 @@ export async function buildPhotoDataUri(absPath: string): Promise<string> {
   return 'data:image/webp;base64,' + buf.toString('base64')
 }
 
+/**
+ * 实况片段重编码为分享规格 data URI:缩到 720p、H.264 CRF28 去音轨。
+ * iPhone 原始片段(HEVC 19Mbps)约 4~7MB,重编码后 ~400KB。输出走管道不落盘。
+ */
+export async function transcodeLiveClip(absPath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const ff = spawn(
+      ffmpegPath as string,
+      // 管道输出不可寻址,mp4 需 fragmented 模式(fMP4,浏览器 <video> 可播)
+      ['-y', '-i', absPath, '-vf', 'scale=-2:720', '-c:v', 'libx264', '-crf', '28', '-preset', 'veryfast', '-an', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1'],
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
+    )
+    const chunks: Buffer[] = []
+    let stderr = ''
+    ff.stdout.on('data', (c: Buffer) => chunks.push(c))
+    ff.stderr.on('data', (c: Buffer) => { stderr += c.toString() })
+    ff.on('error', reject)
+    ff.on('close', (code) => {
+      if (code === 0 && chunks.length > 0) resolve('data:video/mp4;base64,' + Buffer.concat(chunks).toString('base64'))
+      else reject(new Error(`ffmpeg 转码失败 code=${code}: ${stderr.slice(-200)}`))
+    })
+  })
+}
+
 const fmtDate = (d: Date) =>
   `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
 
 function figureHtml(item: AlbumItem, index: number): string {
   const caption = item.description ? `<figcaption>${escapeHtml(item.description)}</figcaption>` : '<figcaption class="muted"></figcaption>'
   const date = item.dateLabel ? `<time>${escapeHtml(item.dateLabel)}</time>` : ''
-  return `    <figure data-idx="${index}" loading-lazy>
-      <img src="${item.dataUri}" alt="${escapeHtml(item.description || '照片')}" loading="lazy">
+  const liveAttr = item.liveDataUri ? ` data-live="${item.liveDataUri}"` : ''
+  const badge = item.liveDataUri ? '<span class="live-badge">实况</span>' : ''
+  return `    <figure data-idx="${index}"${liveAttr} loading-lazy>
+      ${badge}<img src="${item.dataUri}" alt="${escapeHtml(item.description || '照片')}" loading="lazy">
       ${caption}${date}
     </figure>`
 }
@@ -75,19 +105,36 @@ function renderLightboxJs(): string {
   var figs = Array.prototype.slice.call(document.querySelectorAll('figure[data-idx]'));
   var box = document.getElementById('lightbox');
   var boxImg = document.getElementById('lb-img');
+  var boxVid = document.getElementById('lb-video');
   var boxCap = document.getElementById('lb-cap');
   var cur = 0;
   function show(i){
     cur = (i + figs.length) % figs.length;
     var f = figs[cur];
-    boxImg.src = f.querySelector('img').src;
+    var live = f.getAttribute('data-live');
+    if (live) {
+      boxImg.style.display = 'none';
+      boxVid.style.display = 'block';
+      boxVid.src = live;
+      boxVid.play().catch(function(){});
+    } else {
+      try { boxVid.pause(); } catch(e){}
+      boxVid.removeAttribute('src'); boxVid.load();
+      boxVid.style.display = 'none';
+      boxImg.style.display = 'block';
+      boxImg.src = f.querySelector('img').src;
+    }
     var cap = f.querySelector('figcaption');
     var time = f.querySelector('time');
     boxCap.textContent = (cap && cap.textContent ? cap.textContent : '') + (time && time.textContent ? '　' + time.textContent : '');
     box.classList.add('open');
     document.body.style.overflow = 'hidden';
   }
-  function hide(){ box.classList.remove('open'); document.body.style.overflow = ''; }
+  function hide(){
+    box.classList.remove('open');
+    document.body.style.overflow = '';
+    try { boxVid.pause(); } catch(e){}
+  }
   figs.forEach(function(f){ f.addEventListener('click', function(){ show(Number(f.dataset.idx)); }); });
   document.getElementById('lb-close').addEventListener('click', hide);
   document.getElementById('lb-prev').addEventListener('click', function(e){ e.stopPropagation(); show(cur - 1); });
@@ -151,6 +198,9 @@ ${figures}
   #lightbox { position: fixed; inset: 0; background: rgba(20,15,15,.94); display: none; z-index: 99; align-items: center; justify-content: center; flex-direction: column; }
   #lightbox.open { display: flex; }
   #lb-img { max-width: 96vw; max-height: 82vh; object-fit: contain; border-radius: 6px; }
+  #lb-video { display: none; max-width: 96vw; max-height: 82vh; border-radius: 6px; }
+  .live-badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.45); color: #fff; font-size: 10px; padding: 2px 7px; border-radius: 999px; }
+  figure { position: relative; }
   #lb-cap { color: #eee; margin-top: 12px; font-size: 14px; max-width: 90vw; text-align: center; line-height: 1.5; }
   #lightbox button { position: fixed; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: none; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; font-size: 20px; cursor: pointer; }
   #lightbox button:hover { background: rgba(255,255,255,.25); }
@@ -172,6 +222,7 @@ ${sections}
   <button id="lb-close" aria-label="关闭">✕</button>
   <button id="lb-prev" aria-label="上一张">‹</button>
   <img id="lb-img" alt="">
+  <video id="lb-video" muted loop playsinline></video>
   <div id="lb-cap"></div>
   <button id="lb-next" aria-label="下一张">›</button>
 </div>
@@ -186,11 +237,13 @@ ${renderLightboxJs()}
 /**
  * 生成完整分享相册 HTML。
  * photos 需为最终导出清单(已按拍摄日期排序的筛选结果);仅处理静态图。
+ * opts.includeLive:为实况照片重编码并内嵌动效视频(每个约 +400KB,耗时略增)。
  * absPathOf: web path(/photos/x.jpg) -> 磁盘绝对路径,由调用方注入便于测试。
  */
 export async function generateShareAlbum(
   photos: Photo[],
   absPathOf: (webPath: string) => string,
+  opts: { includeLive?: boolean } = {},
 ): Promise<{ html: string; skipped: number }> {
   const images = photos.filter((p) => p.type !== 'video')
   const skipped = photos.length - images.length
@@ -217,6 +270,15 @@ export async function generateShareAlbum(
         await fs.access(abs)
         const dataUri = await buildPhotoDataUri(abs)
         const d = new Date(p.exifDate || p.date)
+        let liveDataUri: string | undefined
+        if (opts.includeLive && p.livePhotoVideoPath) {
+          try {
+            liveDataUri = await transcodeLiveClip(absPathOf(p.livePhotoVideoPath))
+          } catch (error) {
+            // 单个片段转码失败只损失该张实况,不阻塞
+            console.warn(`[share-album] 实况转码失败 ${p.filename}:`, (error as Error).message)
+          }
+        }
         items.push({
           id: p.id,
           dataUri,
@@ -224,6 +286,7 @@ export async function generateShareAlbum(
           dateLabel: isNaN(d.getTime()) ? '' : fmtDate(d),
           date: isNaN(d.getTime()) ? new Date(0) : d,
           __seq: seq,
+          ...(liveDataUri ? { liveDataUri } : {}),
         })
       } catch (error) {
         // 单张失败(文件缺失/损坏)跳过,不阻塞整册

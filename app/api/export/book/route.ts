@@ -1,0 +1,58 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { requireAdmin } from '@/lib/auth'
+import { prisma } from '@/lib/db'
+import { generatePhotoBook } from '@/lib/export/photo-book'
+import type { Photo } from '@/types'
+import path from 'path'
+
+// PDF 成长册导出(方案 C):
+// POST { ids: string[] } —— 按当前筛选结果排版生成 A4 图文册,返回 application/pdf 附件。
+// 鉴权与耗时特性同 /api/export/album:仅管理员,248 张约 1~2 分钟。
+
+export const runtime = 'nodejs'
+export const maxDuration = 300
+
+export async function POST(request: NextRequest) {
+  const _auth = requireAdmin(request)
+  if (!_auth.ok) {
+    return NextResponse.json({ success: false, error: _auth.error }, { status: _auth.status })
+  }
+
+  let ids: string[]
+  try {
+    const body = await request.json()
+    ids = Array.isArray(body.ids) ? body.ids.filter((v: unknown): v is string => typeof v === 'string') : []
+  } catch {
+    return NextResponse.json({ success: false, error: '请求体格式错误' }, { status: 400 })
+  }
+  if (ids.length === 0) {
+    return NextResponse.json({ success: false, error: '没有可导出的照片' }, { status: 400 })
+  }
+
+  const photos = await prisma.photo.findMany({
+    where: { id: { in: ids }, type: { not: 'video' } },
+    orderBy: [{ date: 'desc' }, { order: 'asc' }],
+  })
+  if (photos.length === 0) {
+    return NextResponse.json({ success: false, error: '所选照片均为视频或不存在' }, { status: 400 })
+  }
+
+  const absPathOf = (webPath: string) => path.join(process.cwd(), 'public', webPath)
+  let pdf: Buffer
+  try {
+    pdf = await generatePhotoBook(photos as unknown as Photo[], absPathOf)
+  } catch (error) {
+    // 字体缺失等环境问题给出可操作提示
+    return NextResponse.json({ success: false, error: (error as Error).message }, { status: 500 })
+  }
+
+  const stamp = new Date().toISOString().slice(0, 10)
+  return new NextResponse(new Uint8Array(pdf), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="photo-book-${stamp}.pdf"; filename*=UTF-8''${encodeURIComponent(`溪溪成长册-${stamp}.pdf`)}`,
+      'Cache-Control': 'no-store',
+    },
+  })
+}

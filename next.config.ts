@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.join(process.cwd()),
   },
+
+  // ffmpeg-static 靠 __dirname 定位二进制,pdfkit 动态读字体文件——
+  // 打进 bundle 会破坏路径解析,必须保持为服务端外部包
+  serverExternalPackages: ['ffmpeg-static', 'pdfkit'],
   
   images: {
     formats: ['image/avif', 'image/webp'],
