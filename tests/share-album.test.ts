@@ -45,7 +45,7 @@ describe('groupPhotosByMonth', () => {
 describe('renderShareAlbumHtml 结构契约', () => {
   const html = renderShareAlbumHtml(
     [
-      { key: '2026-08', label: '2026年8月', items: [item('a', { description: '<script>alert(1)</script>' })] },
+      { key: '2026-08', label: '2026年8月', items: [item('a', { description: '<script>alert(1)</script>', ratio: 1.4 })] },
       { key: '2026-07', label: '2026年7月', items: [item('b')] },
     ],
     { total: 2, generatedAt: new Date('2026-08-26') },
@@ -68,5 +68,19 @@ describe('renderShareAlbumHtml 结构契约', () => {
     expect(html).toContain('data:image/webp;base64,a')
     expect(html).toContain('2026年8月')
     expect(html).toContain('共 2 个瞬间')
+  })
+
+  it('瀑布流排版契约:data-ratio + masonry 容器 + 最短列脚本', () => {
+    expect(html).toContain('data-ratio="1.4"')
+    expect(html).toContain('class="masonry"')
+    expect(html).not.toContain('.grid') // 不再是均匀网格
+    // 布局脚本复刻站内算法:断点表/列数表/基准高度/最短列
+    expect(html).toContain("COLS={xs:2,sm:2,md:3,lg:3,xl:4,'2xl':5,'3xl':6}")
+    expect(html).toContain("BASE={xs:180,sm:200,md:240,lg:280,xl:300,'2xl':320,'3xl':350}")
+    expect(html).toContain("f.style.left=(shortest*(colW+gap))+'px'")
+  })
+
+  it('卡片为纯图(描述/日期仅存于灯箱)', () => {
+    expect(html).toContain('.masonry figcaption, .masonry time { display: none; }')
   })
 })

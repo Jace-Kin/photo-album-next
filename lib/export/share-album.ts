@@ -15,8 +15,34 @@ export interface AlbumItem {
   dataUri: string
   description: string
   dateLabel: string
+  /** 复刻站内瀑布流的种子比例(与 PhotoTileGrid.getRandomHeightRatio 同算法) */
+  ratio?: number
   /** 重编码后的实况动效(720p H.264),仅 includeLive 时存在 */
   liveDataUri?: string
+}
+
+// ── 站内瀑布流排版参数(与 components/gallery/PhotoTileGrid.tsx 保持一致)──
+export const MIN_HEIGHT_RATIO = 0.5
+export const MAX_HEIGHT_RATIO = 2.0
+/** 各断点卡片基准高度 */
+export const CARD_BASE_HEIGHT: Record<string, number> = {
+  xs: 180, sm: 200, md: 240, lg: 280, xl: 300, '2xl': 320, '3xl': 350,
+}
+
+export function seededRandom(seed: string): number {
+  let hash = 0
+  for (let i = 0; i < seed.length; i++) {
+    hash = (Math.imul(31, hash) + seed.charCodeAt(i)) | 0
+  }
+  return ((Math.abs(hash) + 1) % 1000) / 1000
+}
+
+/** 与 PhotoTileGrid.getRandomHeightRatio 同算法:id 种子 + 索引正弦,取值 [0.5, 2.0] */
+export function getRandomHeightRatio(photoId: string, index: number): number {
+  const idRandom = seededRandom(photoId)
+  const indexRandom = Math.abs(Math.sin(index * 12.9898) * 43758.5453) % 1
+  const combined = (idRandom + indexRandom) / 2
+  return MIN_HEIGHT_RATIO + combined * (MAX_HEIGHT_RATIO - MIN_HEIGHT_RATIO)
 }
 
 export interface MonthGroup {
@@ -93,7 +119,8 @@ function figureHtml(item: AlbumItem, index: number): string {
   const date = item.dateLabel ? `<time>${escapeHtml(item.dateLabel)}</time>` : ''
   const liveAttr = item.liveDataUri ? ` data-live="${item.liveDataUri}"` : ''
   const badge = item.liveDataUri ? '<span class="live-badge">实况</span>' : ''
-  return `    <figure data-idx="${index}"${liveAttr} loading-lazy>
+  // data-ratio 供内联瀑布流脚本计算卡高;描述/日期仅存于灯箱,卡片与站内一致为纯图
+  return `    <figure data-idx="${index}" data-ratio="${item.ratio ?? 1}"${liveAttr} loading-lazy>
       ${badge}<img src="${item.dataUri}" alt="${escapeHtml(item.description || '照片')}" loading="lazy">
       ${caption}${date}
     </figure>`
@@ -157,6 +184,48 @@ function renderLightboxJs(): string {
 `.trim()
 }
 
+/** 瀑布流布局脚本:复刻站内 PhotoTileGrid 的最短列放置 + 响应式断点。 */
+function renderMasonryJs(): string {
+  return `
+(function(){
+  // 断点与 lib/hooks/useBreakpoint.ts 一致
+  var BP=[[413,'xs'],[639,'sm'],[767,'md'],[1023,'lg'],[1279,'xl'],[1535,'2xl'],[1e9,'3xl']];
+  // 列数/基准高度与 useMasonryConfig/CARD_BASE_HEIGHT 一致
+  var COLS={xs:2,sm:2,md:3,lg:3,xl:4,'2xl':5,'3xl':6};
+  var BASE={xs:180,sm:200,md:240,lg:280,xl:300,'2xl':320,'3xl':350};
+  function layout(){
+    var w=document.documentElement.clientWidth;
+    var bp='3xl';
+    for(var i=0;i<BP.length;i++){ if(w<=BP[i][0]){ bp=BP[i][1]; break; } }
+    var landscape=window.innerHeight<=window.innerWidth;
+    var cols=COLS[bp]; if(!landscape) cols=Math.max(1,cols-1);
+    var gap=bp==='xs'?4:(bp==='sm'?6:8);
+    var base=BASE[bp];
+    Array.prototype.forEach.call(document.querySelectorAll('.masonry'),function(box){
+      var figs=box.querySelectorAll('figure');
+      var colH=[]; for(var c=0;c<cols;c++)colH.push(0);
+      var W=box.clientWidth;
+      var colW=(W-(cols-1)*gap)/cols;
+      for(var j=0;j<figs.length;j++){
+        var f=figs[j];
+        var ratio=parseFloat(f.getAttribute('data-ratio'))||1;
+        var h=Math.round(base/ratio);
+        var shortest=0;
+        for(var c2=1;c2<cols;c2++){ if(colH[c2]<colH[shortest])shortest=c2; }
+        f.style.width=colW+'px'; f.style.height=h+'px';
+        f.style.left=(shortest*(colW+gap))+'px'; f.style.top=colH[shortest]+'px';
+        colH[shortest]+=h+gap;
+      }
+      box.style.height=Math.max.apply(null,colH)+'px';
+    });
+  }
+  window.addEventListener('resize',layout);
+  window.addEventListener('load',layout);
+  layout();
+})();
+`.trim()
+}
+
 /** 渲染完整单文件 HTML。groups 需已按时间排序。 */
 export function renderShareAlbumHtml(groups: MonthGroup[], meta: { total: number; generatedAt: Date }): string {
   const firstDate = groups[0]?.items[0]?.dateLabel ?? ''
@@ -167,7 +236,9 @@ export function renderShareAlbumHtml(groups: MonthGroup[], meta: { total: number
     const figures = g.items.map((it, i) => figureHtml(it, i)).join('\n')
     return `  <section>
     <h2>${escapeHtml(g.label)} <span class="count">${g.items.length} 张</span></h2>
+    <div class="masonry">
 ${figures}
+    </div>
   </section>`
   }).join('\n')
 
@@ -186,10 +257,11 @@ ${figures}
   main { max-width: 960px; margin: 0 auto; padding: 0 14px; }
   section h2 { font-size: 18px; margin: 34px 4px 12px; color: #7c5553; border-left: 4px solid #e8b4b2; padding-left: 10px; }
   section h2 .count { font-size: 12px; color: #b9ada0; font-weight: normal; margin-left: 6px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-  @media (max-width: 600px) { .grid { grid-template-columns: repeat(2, 1fr); } }
-  figure { background: #fff; border-radius: 10px; overflow: hidden; cursor: zoom-in; box-shadow: 0 1px 4px rgba(90,60,55,.08); break-inside: avoid; }
-  figure img { width: 100%; display: block; }
+  /* 瀑布流:与站内影集浏览页同款(最短列放置,JS 按断点计算列数与卡高) */
+  .masonry { position: relative; width: 100%; }
+  .masonry figure { position: absolute; margin: 0; background: #f3f4f6; border-radius: 8px; overflow: hidden; cursor: zoom-in; box-shadow: 0 1px 4px rgba(90,60,55,.08); }
+  .masonry figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .masonry figcaption, .masonry time { display: none; } /* 卡片纯图,描述在灯箱中展示 */
   figure figcaption { font-size: 13px; line-height: 1.5; padding: 8px 10px 2px; word-break: break-all; }
   figure figcaption.muted { padding-top: 0; }
   figure time { display: block; font-size: 11px; color: #b9ada0; padding: 2px 10px 8px; }
@@ -229,6 +301,7 @@ ${sections}
 
 <script>
 ${renderLightboxJs()}
+${renderMasonryJs()}
 </script>
 </body>
 </html>`
@@ -298,6 +371,8 @@ export async function generateShareAlbum(
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, sorted.length) }, worker))
   // 并行完成顺序不定,按原排序索引回排,保证时间线有序
   items.sort((a, b) => a.__seq - b.__seq)
+  // 复刻站内瀑布流:按全局序号生成种子比例(与浏览页同形状)
+  items.forEach((it, idx) => { it.ratio = getRandomHeightRatio(it.id, idx) })
 
   // 按拍摄年月分组(items 已按日期降序,组序即时间倒序)
   const groupsMap = new Map<string, MonthGroup>()
