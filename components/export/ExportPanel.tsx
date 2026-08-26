@@ -10,7 +10,7 @@ interface ExportPanelProps {
 }
 
 export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
-  const [exportType, setExportType] = useState<'video' | 'zip' | 'json'>('zip')
+  const [exportType, setExportType] = useState<'video' | 'html' | 'json'>('html')
   const [isExporting, setIsExporting] = useState(false)
   const [progress, setProgress] = useState(0)
 
@@ -27,7 +27,7 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
           description: p.description,
           tags: p.tags?.map(t => t.name),
         }))
-        
+
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
@@ -35,28 +35,52 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
         a.download = `photo-album-${new Date().toISOString().split('T')[0]}.json`
         a.click()
         URL.revokeObjectURL(url)
-        
+
         setProgress(100)
-      } else if (exportType === 'zip') {
-          alert('ZIP 导出功能开发中，敬请期待！')
+      } else if (exportType === 'html') {
+        // 单文件 HTML 分享相册:当前筛选结果全部内嵌为 WebP,服务端生成约 1~2 分钟
+        const res = await fetch('/api/export/album', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: photos.filter(p => p.type !== 'video').map(p => p.id) }),
+        })
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}))
+          throw new Error(err.error || `服务器错误(${res.status})`)
+        }
+        // 模拟进度推进(实际耗时在服务端压图,无法精确跟踪)
+        const timer = setInterval(() => setProgress(p => Math.min(p + 4, 95)), 1200)
+        const blob = await res.blob()
+        clearInterval(timer)
+
+        const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `溪溪成长影集-${stamp}.html`
+        a.click()
+        URL.revokeObjectURL(url)
+        setProgress(100)
       } else if (exportType === 'video') {
           alert('视频导出功能开发中，敬请期待！')
       }
     } catch (error) {
       console.error('Export failed:', error)
-        alert('导出失败，请重试')
+        alert('导出失败：' + ((error as Error).message || '请重试'))
     } finally {
       setIsExporting(false)
     }
   }
 
+  const imageCount = photos.filter(p => p.type !== 'video').length
+
   const exportOptions = [
     {
-      type: 'zip' as const,
+      type: 'html' as const,
       icon: Image,
-      title: 'ZIP 压缩包',
-      description: '导出所有照片为 ZIP 压缩包',
-      available: false,
+      title: 'HTML 分享相册',
+      description: `单文件网页,双击即可离线浏览(当前筛选 ${imageCount} 张照片,预计 35~45MB,生成约 1~2 分钟)`,
+      available: imageCount > 0,
     },
     {
       type: 'video' as const,
