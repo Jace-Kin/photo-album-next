@@ -6,7 +6,9 @@ param(
   [int]$Port = 0,
   [string]$HostName = '0.0.0.0',     # 默认监听全部网卡,便于手机同局域网直接访问
   [switch]$Rebuild,                   # 生产模式强制重新构建
+  [switch]$Restart,                   # 应用已在运行时:先停止旧实例再全新启动
   [switch]$NoBrowser,                 # 不自动开浏览器
+  [switch]$NoWarmup,                  # 跳过图片缓存预热(就绪后直接开浏览器)
   [switch]$NoInstall,                 # 缺依赖也不自动 npm install
   [int]$ProbeStart = 3000             # 端口探测起点
 )
@@ -14,6 +16,9 @@ param(
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new() } catch {}
 try { $ErrorView = 'NormalView' } catch {}
+# 静默 PowerShell 内置进度记录:Invoke-WebRequest 默认为每个请求渲染进度条,
+# 308 次预热请求 = 308 次缓冲区重绘,既是老 conhost 滚动重影的主要来源,也拖慢请求速度。
+$ProgressPreference = 'SilentlyContinue'
 
 $root = $PSScriptRoot
 if (-not $root) { $root = Split-Path -Parent $MyInvocation.MyCommand.Path }
@@ -24,16 +29,23 @@ function W-Warn($m) { Write-Host $m -ForegroundColor Yellow }
 function W-Err($m)  { Write-Host $m -ForegroundColor Red }
 # 统一的致命错误出口:打印原因 -> 等待(让 .cmd 的 pause 接住窗口) -> 退出码 1
 function W-Die($m)  { W-Err $m; Start-Sleep -Seconds 3; exit 1 }
-# Claude Code 风格步骤指示:✻ 步骤名 ...(耗时)
+
 $script:stepSw = [Diagnostics.Stopwatch]::StartNew()
-function W-Step([int]$n, [string]$total, [string]$name) {
+# 步骤指示(仿 Claude Code 的 "* n/m 任务名"):整行单次输出,不用 -NoNewline,
+# 规避老 conhost 对分段写入 + 双宽中文的光标错位(表现为文字叠加)。
+function W-Step([int]$n, [int]$total, [string]$name) {
   Write-Host ''
-  Write-Host ('✻ ' + $n + '/' + $total + '  ' + $name + ' ...') -ForegroundColor Magenta
+  Write-Host ('* ' + $n + '/' + $total + ' ' + $name + ' ...') -ForegroundColor Magenta
 }
 
-# ---------- Claude Code 风格标题横幅 ----------
+# ---------- 标题横幅(仿 Claude Code 圆角欢迎框) ----------
+# 设计约束(均为实测踩坑结论):
+#  1. 每行必须是【一次】Write-Host 输出完整字符串 —— 分段 -NoNewline 写中文会因
+#     conhost 光标宽度误算导致上下行叠加;
+#  2. 只用 GBK/Unicode 常见字形:* ╭ ╮ ╰ ╯ ─ │,不用 ✻ 等冷僻符号(字体缺字形会显示空心方块);
+#  3. 行内不做多色拼接 —— 单行单色,层次靠行间配色区分。
 function Get-DisplayWidth([string]$s) {
-  # 控制台显示宽度:CJK/全角字符占 2 列,其余占 1 列。仅用于横幅对齐。
+  # 控制台显示宽度:CJK/全角占 2 列,其余占 1 列。仅用于盒内对齐补空格。
   $w = 0
   foreach ($ch in $s.ToCharArray()) {
     $c = [int]$ch
@@ -41,34 +53,24 @@ function Get-DisplayWidth([string]$s) {
   }
   return $w
 }
+$script:BoxInner = 46   # 盒内容宽(列)
 function W-BannerLine([string]$text, [string]$fg = 'Gray') {
-  # 内容宽固定 52,按显示宽度右补空格,保证右边框对齐
-  $pad = [Math]::Max(52 - (Get-DisplayWidth $text), 0)
-  Write-Host '│ '  -ForegroundColor DarkCyan -NoNewline
-  Write-Host $text   -ForegroundColor $fg     -NoNewline
-  Write-Host (' ' * $pad) -NoNewline
-  Write-Host ' │'    -ForegroundColor DarkCyan
+  $pad = [Math]::Max($script:BoxInner - (Get-DisplayWidth $text), 0)
+  Write-Host ('│' + $text + (' ' * $pad) + '│') -ForegroundColor $fg
+}
+function W-BannerEdge([string]$l, [string]$r, [string]$fg = 'DarkCyan') {
+  Write-Host ($l + ('─' * $script:BoxInner) + $r) -ForegroundColor $fg
 }
 function Show-Banner {
-  $edge = '╭' + ('─' * 54) + '╮'
-  $bottom = '╰' + ('─' * 54) + '╯'
   Write-Host ''
-  Write-Host $edge   -ForegroundColor DarkCyan
-  W-BannerLine ''
-  # 标题行:✻ 星标(洋红) + 中文标题(白) + 英文副题(灰),手工分色但宽度统一核算
-  Write-Host '│ '  -ForegroundColor DarkCyan -NoNewline
-  Write-Host '✻ '  -ForegroundColor Magenta   -NoNewline
-  Write-Host '溪溪成长影集' -ForegroundColor White -NoNewline
-  $rest = ' · Photo Album Launcher'
-  $used = 1 + 1 + 12 + (Get-DisplayWidth $rest)   # ✻(1)+空格(1)+中文(12)
-  $pad = [Math]::Max(52 - $used, 0)
-  Write-Host $rest  -ForegroundColor Gray -NoNewline
-  Write-Host (' ' * $pad) -NoNewline
-  Write-Host ' │' -ForegroundColor DarkCyan
-  W-BannerLine ''
-  W-BannerLine '一键启动 · 自动选模式 · 自动避让端口 · 手机可访问' 'DarkGray'
-  W-BannerLine ''
-  Write-Host $bottom -ForegroundColor DarkCyan
+  W-BannerEdge '╭' '╮'
+  W-BannerLine '' 'DarkCyan'
+  W-BannerLine '  * 溪溪成长影集 · Photo Album' 'White'
+  W-BannerLine '' 'DarkCyan'
+  W-BannerLine '  一键启动 / 自动选模式 / 自动避让端口' 'Gray'
+  W-BannerLine ('  cwd: ' + $root) 'DarkGray'
+  W-BannerLine '' 'DarkCyan'
+  W-BannerEdge '╰' '╯'
   Write-Host ''
 }
 
@@ -112,15 +114,20 @@ function Find-FreePort([int]$from, [int]$count) {
 
 function Find-RunningInstance {
   # 本应用已在跑就直接复用,避免与 Next 项目级 dev 锁冲突。
-  # 用进程命令行验身:监听端口对应进程的命令行含本项目 
-  #  "<root>\node_modules\next\" 即视为本项目的 Next(dev 或 start),不依赖 HTTP(免疫僵死/冷路由)。
-  $rootMarker = Join-Path $root 'node_modules\next'
+  # 用进程命令行验身。注意:npm 的 .bin shim 会把入口写成
+  #   "...\node_modules\.bin\..\next\dist\bin\next"
+  # 中间夹着 ".bin\..",所以不能匹配 "<root>\node_modules\next" 字面量;
+  # 改为:命令行含项目根路径 且 含 next 服务入口(next/dist/bin/next 或 next-server)。
   $conns = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
     Where-Object { $_.LocalPort -ge 3000 -and $_.LocalPort -le 3020 }
   foreach ($c in $conns) {
     $proc = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $c.OwningProcess) -ErrorAction SilentlyContinue
     if (-not $proc) { continue }
-    if ($proc.CommandLine -and ($proc.CommandLine -like ('*' + $rootMarker + '*'))) { return $c.LocalPort }
+    $cl = [string]$proc.CommandLine
+    if (-not $cl) { continue }
+    if ($cl -like ('*' + $root + '*') -and ($cl -match '[\\/]next[\\/]dist[\\/]bin[\\/]next|next-server')) {
+      return $c.LocalPort
+    }
   }
   return 0
 }
@@ -205,11 +212,113 @@ function Stop-ProcessTree($proc) {
   try { if (-not $proc.HasExited) { $proc.Kill() } } catch {}
 }
 
+# 停止监听指定端口的进程树并等待端口释放(-Restart 用)
+function Stop-InstanceByPort([int]$p) {
+  $conns = Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue
+  foreach ($c in $conns) {
+    try { & taskkill /T /F /PID $c.OwningProcess 2>$null | Out-Null } catch {}
+  }
+  for ($i = 0; $i -lt 30; $i++) { if (Test-PortFree $p) { return $true }; Start-Sleep -Milliseconds 500 }
+  return $false
+}
+
+# 图片缓存预热:拉取 /gallery SSR HTML,提取首屏全部 /_next/image 优化请求,串行预取。
+# 动机:影集图片走 next/image 现场优化,慢盘(H:)冷启动时浏览器 20+ 并发请求会同时触发
+# 大原图读取+sharp 优化,部分请求超时失败 → 卡片 onError → 出现"只加载一部分"。
+# 预热把优化工作提前、串行化完成,浏览器打开时首屏全部命中缓存;滚动加载靠应用层重试兜底。
+function Warm-ImageCache([int]$p) {
+  try {
+    $html = Invoke-WebRequest ("http://127.0.0.1:" + $p + "/gallery") -UseBasicParsing -TimeoutSec 60
+    if (-not $html.Content) { return }
+    # 注意排除空白字符:srcSet 属性里多个 URL 用 " 128w, " 分隔,若不排空格会把多个 URL
+    # 拼成一个畸形串(实测导致一半"失败")。排除后 srcSet 中每个尺寸 URL 独立匹配,正合预热需求。
+    $found = [regex]::Matches($html.Content, '/_next/image\?[^"''\\\s]+')
+    $urls = @()
+    foreach ($m in $found) {
+      $u = $m.Value -replace '&amp;', '&'
+      if ($urls -notcontains $u) { $urls += $u }
+    }
+    if ($urls.Count -eq 0) { W-Info '  预热: 页面无优化图片,跳过'; return }
+    W-Info ('  预热: 发现 ' + $urls.Count + ' 张首屏图片,串行预取中(慢盘需 1-3 分钟)...')
+    $ok = 0; $fail = 0; $sw = [Diagnostics.Stopwatch]::StartNew()
+    for ($i = 0; $i -lt $urls.Count; $i++) {
+      try {
+        $null = Invoke-WebRequest ("http://127.0.0.1:" + $p + $urls[$i]) -UseBasicParsing -TimeoutSec 90
+        $ok++
+      } catch {
+        $fail++
+        W-Warn ('  预热失败(浏览器端会自动重试): ' + $urls[$i].Substring(0, [Math]::Min(80, $urls[$i].Length)))
+      }
+      # 进度每 30 张报一行:高频逐行输出会加剧老 conhost 滚动时的重影伪影
+      if (($i + 1) % 30 -eq 0) {
+        W-Info ('  预热进度: ' + ($i + 1) + '/' + $urls.Count + '  已用 ' + [int]$sw.Elapsed.TotalSeconds + 's')
+      }
+    }
+    $sw.Stop()
+    W-Ok ('  预热完成: 成功 ' + $ok + ' / 失败 ' + $fail + '  用时 ' + [int]$sw.Elapsed.TotalSeconds + 's')
+  } catch {
+    W-Warn ('  预热跳过: ' + $_.Exception.Message)
+  }
+}
+
+# 启动 Next 服务器进程(dev/start 由 $resolvedMode 决定),返回 @{Proc;LogOut;LogErr}。
+# 独立成函数:首次启动、-Restart、热键 R 重启共用同一路径,行为一致。
+# 关键:服务器用【独立隐藏控制台】启动,不共享启动器控制台。这样启动器关闭窗口(退出)
+# 后服务器仍可在后台继续服务;停止/重启由启动器通过 PID 显式 taskkill,行为可控。
+function Start-ServerProcess {
+  $logDir = Join-Path $root '.dev-logs'
+  New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+  $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+  $logOut = Join-Path $logDir ('server-' + $stamp + '.log')
+  $logErr = Join-Path $logDir ('server-' + $stamp + '.err')
+  if ($resolvedMode -eq 'dev') {
+    $argList = @('/c','npm','run','dev','--','-p',"$port",'-H',$HostName)
+  } else {
+    $argList = @('/c','npm','run','start','--','-p',"$port",'-H',$HostName)
+  }
+  W-Info ('启动: ' + ($argList -join ' '))
+  $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList $argList -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput $logOut -RedirectStandardError $logErr
+  W-Ok ('服务器进程 PID=' + $proc.Id + '  (独立后台运行) 日志: ' + $logOut)
+  return @{ Proc = $proc; LogOut = $logOut; LogErr = $logErr }
+}
+
+# 就绪探测:HTTP 轮询 + 每 15s 进度提示 + 日志旁证延长确认。
+# 慢盘下 Next.js 虽自报 Ready,但首次 GET /home 要加载 chunk/初始化 SQLite/跑 middleware,
+# 实际响应可能远超常规时间,故超时后看日志旁证再给一次 30s 确认探测,避免误杀。
+function Test-ServerReady {
+  param([object]$Proc, [int]$Port, [int]$TimeoutSec, [string]$LogOut)
+  $deadline = (Get-Date).AddSeconds($TimeoutSec)
+  $probe = [Diagnostics.Stopwatch]::StartNew()
+  while ((Get-Date) -lt $deadline) {
+    if ($Proc.HasExited) { W-Err '服务器进程意外退出'; return $false }
+    try {
+      $r = Invoke-WebRequest ('http://127.0.0.1:' + $Port + '/home') -UseBasicParsing -TimeoutSec 10
+      if ($r) { return $true }
+    } catch { Start-Sleep -Milliseconds 700 }
+    if (($probe.Elapsed.TotalSeconds -ge 15) -and (([int]$probe.Elapsed.TotalSeconds) % 15 -eq 0)) {
+      W-Info ('  仍在等待服务就绪... 已用 ' + [int]$probe.Elapsed.TotalSeconds + 's(慢盘较慢属正常)')
+      Start-Sleep -Milliseconds 1500
+    }
+  }
+  $nextReady = $false
+  $logTail = Get-Content $LogOut -Tail 50 -ErrorAction SilentlyContinue
+  if ($logTail) {
+    foreach ($l in $logTail) { if ($l -match 'Ready in|Local:\s+http://localhost') { $nextReady = $true; break } }
+  }
+  if ($nextReady) {
+    W-Warn 'HTTP 探测超时但日志显示 Next.js 已 Ready,延长确认探测(30s)...'
+    try {
+      $r = Invoke-WebRequest ('http://127.0.0.1:' + $Port + '/home') -UseBasicParsing -TimeoutSec 30
+      if ($r) { W-Ok '确认探测成功,服务可用'; return $true }
+    } catch { W-Err ('确认探测仍失败: ' + ($_.Exception.Message -replace "`n",' ')) }
+  }
+  return $false
+}
+
 try {
 # ---------------- 0. 前置 ----------------
 try { $Host.UI.RawUI.WindowTitle = '溪溪成长影集 · 启动中' } catch { <# headless 计划任务下 RawUI 可能为空,忽略 #> }
 Show-Banner
-W-BannerLine ('项目目录: ' + $root) 'Cyan'
 
 if (-not (Test-Path (Join-Path $root 'package.json'))) {
   W-Die '未找到 package.json,请把 start-site.cmd/.ps1 放在项目根目录(photo-album-next)。'
@@ -238,12 +347,28 @@ try {
 W-Step 1 6 '依赖检查'
 if (-not (Test-Path (Join-Path $root 'node_modules'))) {
   if ($NoInstall) { W-Die '缺少 node_modules 且 -NoInstall 已指定,无法启动' }
-  W-Info '缺少 node_modules,执行 npm install (首次较慢)...'
-  & cmd /c 'npm install'
-  if ($LASTEXITCODE -ne 0) { W-Die 'npm install 失败' }
+  W-Info '缺少 node_modules,执行 pnpm install (首次较慢)...'
+  & cmd /c 'pnpm install --no-frozen-lockfile'
+  if ($LASTEXITCODE -ne 0) { W-Warn 'pnpm install 失败,回退 npm install'; & cmd /c 'npm install' }
+  if ($LASTEXITCODE -ne 0) { W-Die '依赖安装失败' }
   W-Ok '依赖安装完成'
 } else {
   W-Ok '依赖已就绪(node_modules)'
+}
+# 依赖完整性自检:慢盘上安装若被中断,会出现 package.json 零填充损坏,
+# 运行时表现为各种莫名其妙的 500/SyntaxError。这里自动发现并修复。
+$integrityScript = Join-Path $root 'scripts\check-node-modules.js'
+if ((Test-Path $integrityScript) -and (Test-Path (Join-Path $root 'node_modules'))) {
+  $null = & cmd /c ('node "' + $integrityScript + '" 2>&1')
+  if ($LASTEXITCODE -ne 0) {
+    W-Warn '检测到 node_modules 存在损坏的包,自动修复中(删除损坏包 + 重新安装)...'
+    $null = & cmd /c ('node "' + $integrityScript + '" --fix 2>&1')
+    & cmd /c 'pnpm install --no-frozen-lockfile'
+    if ($LASTEXITCODE -ne 0) { & cmd /c 'npm install' }
+    $null = & cmd /c ('node "' + $integrityScript + '" 2>&1')
+    if ($LASTEXITCODE -ne 0) { W-Die '修复后仍存在损坏包,请手动删除 node_modules 后重新 pnpm install' }
+    W-Ok '依赖完整性修复完成'
+  }
 }
 $prismaGen = Join-Path $root 'node_modules/.prisma/client'
 if (-not (Test-Path $prismaGen)) {
@@ -261,11 +386,18 @@ if (-not (Test-Path $envFile) -and (Test-Path (Join-Path $root '.env.example')))
 # ---------------- 1.5 复用检测 ----------------
 $existing = Find-RunningInstance
 if ($existing -gt 0) {
-  Write-Host ''
-  W-Ok ('✻ 本应用已在运行(端口 ' + $existing + '),直接打开浏览器,不再重复启动。')
-  if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $existing + '/home') } catch {} }
-  Start-Sleep -Seconds 1
-  exit 0
+  if ($Restart) {
+    W-Warn ('检测到本应用已在运行(端口 ' + $existing + '),-Restart:先停止旧实例...')
+    if (Stop-InstanceByPort $existing) { W-Ok '旧实例已停止,开始全新启动' }
+    else { W-Die ('未能停止端口 ' + $existing + ' 上的旧实例,请手动关闭后重试') }
+  } else {
+    Write-Host ''
+    W-Ok ('* 本应用已在运行(端口 ' + $existing + '),直接打开浏览器,不再重复启动。')
+    W-Info '如需强制重启: start-site.cmd -Restart'
+    if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $existing + '/home') } catch {} }
+    Start-Sleep -Seconds 1
+    exit 0
+  }
 }
 
 # ---------------- 2. 磁盘类型判定（总线优先,吞吐兜底） ----------------
@@ -336,63 +468,13 @@ if (Test-Path $ckptScript) {
 
 # ---------------- 6. 启动服务器 ----------------
 W-Step 5 6 '启动服务器'
-$logDir = Join-Path $root '.dev-logs'
-New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-$stamp = (Get-Date -Format 'yyyyMMdd-HHmmss')
-$logOut = Join-Path $logDir ('server-' + $stamp + '.log')
-$logErr = Join-Path $logDir ('server-' + $stamp + '.err')
-
-if ($resolvedMode -eq 'dev') {
-  $argList = @('/c','npm','run','dev','--','-p',"$port",'-H',$HostName)
-} else {
-  $argList = @('/c','npm','run','start','--','-p',"$port",'-H',$HostName)
-}
-$showCmd = ($argList -join ' ')
-W-Info ('启动: ' + $showCmd)
-$server = Start-Process -FilePath 'cmd.exe' -ArgumentList $argList -WorkingDirectory $root -NoNewWindow -PassThru -RedirectStandardOutput $logOut -RedirectStandardError $logErr
-W-Ok ('服务器进程 PID=' + $server.Id + '  日志: ' + $logOut)
+$svc = Start-ServerProcess
+$server = $svc.Proc; $logOut = $svc.LogOut; $logErr = $svc.LogErr
 
 # ---------------- 7. 等待就绪 ----------------
 W-Step 6 6 '等待服务就绪'
-# 慢盘(USB/网络盘)下 Next.js 虽 ~16s 报 Ready,但首次 GET /home 要从磁盘加载 chunk、
-# 初始化 SQLite、跑 middleware,实际响应可能远超 60s。故:窗口拉长 + 单次探测超时拉长 +
-# 日志旁证(Next.js 自报 Ready 即不误杀,再延长确认探测一次)。
 $readyTimeout = if ($resolvedMode -eq 'prod' -and -not $needBuild) { 120 } else { 180 }
-$deadline = (Get-Date).AddSeconds($readyTimeout)
-W-Info '等待服务就绪...'
-$ready = $false
-$probe = [Diagnostics.Stopwatch]::StartNew()
-while ((Get-Date) -lt $deadline) {
-  if ($server.HasExited) { W-Err '服务器进程意外退出'; break }
-  try {
-    $r = Invoke-WebRequest ('http://127.0.0.1:' + $port + '/home') -UseBasicParsing -TimeoutSec 10
-    if ($r) { $ready = $true; break }
-  } catch { Start-Sleep -Milliseconds 700 }
-  # 进度提示：每 15s 告知用户仍在等待(dev/prod 首次均可能较慢,网络盘更慢),避免被误以为卡死。
-  if (($probe.Elapsed.TotalSeconds -ge 15) -and (([int]$probe.Elapsed.TotalSeconds) % 15 -eq 0)) {
-    W-Info ('  仍在等待 ' + $resolvedMode + ' server 就绪... 已用 ' + [int]$probe.Elapsed.TotalSeconds + 's(慢盘较慢属正常)')
-    Start-Sleep -Milliseconds 1500
-  }
-}
-if (-not $ready -and -not $server.HasExited) {
-  # 日志旁证:Next.js 已在日志打印 "Ready in" / "Local:" 说明监听已起,只是 HTTP 探测
-  # 因慢盘首次请求超时未拿到响应。此时不杀进程,做一次最长确认探测(30s 单次)。
-  $logTail = Get-Content $logOut -Tail 50 -ErrorAction SilentlyContinue
-  $nextReady = $false
-  if ($logTail) {
-    foreach ($l in $logTail) {
-      if ($l -match 'Ready in|Local:\s+http://localhost') { $nextReady = $true; break }
-    }
-  }
-  if ($nextReady) {
-    W-Warn ('HTTP 探测超时但日志显示 Next.js 已 Ready,延长确认探测(30s)...')
-    try {
-      $r = Invoke-WebRequest ('http://127.0.0.1:' + $port + '/home') -UseBasicParsing -TimeoutSec 30
-      if ($r) { $ready = $true; W-Ok '确认探测成功,服务可用' }
-    } catch { W-Err ('确认探测仍失败: ' + ($_.Exception.Message -replace "`n",' ')) }
-  }
-}
-if (-not $ready) {
+if (-not (Test-ServerReady -Proc $server -Port $port -TimeoutSec $readyTimeout -LogOut $logOut)) {
   W-Err ('服务未在 ' + $readyTimeout + 's 内就绪,最近日志:')
   Get-Content $logErr -Tail 30 -ErrorAction SilentlyContinue
   Get-Content $logOut -Tail 30 -ErrorAction SilentlyContinue
@@ -401,48 +483,147 @@ if (-not $ready) {
 }
 $elapsed = [int]$script:stepSw.Elapsed.TotalSeconds
 $lan = Get-LanIp
-# 就绪汇总:Claude Code 风格圆角面板
-$edge = '╭' + ('─' * 54) + '╮'
+# 就绪汇总:仿 Claude Code 圆角面板(整行单次输出,规则同 Show-Banner)
 Write-Host ''
-Write-Host $edge -ForegroundColor DarkGreen
-Write-Host '│ ' -ForegroundColor DarkGreen -NoNewline
-Write-Host '✻' -ForegroundColor Magenta -NoNewline
-Write-Host ' 服务已就绪 · Album is ready!' -ForegroundColor Green -NoNewline
-$pad = [Math]::Max(52 - (Get-DisplayWidth ' 服务已就绪 · Album is ready!') - 1, 0)
-Write-Host (' ' * $pad) -NoNewline
-Write-Host ' │' -ForegroundColor DarkGreen
-Write-Host '╰' + ('─' * 54) + '╯' -ForegroundColor DarkGreen
+W-BannerEdge '╭' '╮' 'DarkGreen'
+W-BannerLine '  * 服务已就绪 · Album is ready!' 'Green'
+W-BannerEdge '╰' '╯' 'DarkGreen'
 W-Ok   ('本机访问:   http://localhost:' + $port + '/home')
 if ($HostName -eq '0.0.0.0' -and $lan) {
   W-Ok ('手机/局域网: http://' + $lan + ':' + $port + '/home')
 }
 W-Info ($resolvedMode + ' 模式  |  端口 ' + $port + '  |  磁盘 ' + $mbps + ' MB/s  |  启动用时 ' + $elapsed + 's')
 if ($isSlow) { W-Info '提示: 当前为慢盘,首次生产构建可能花费数分钟,之后启动会很快' }
-W-Info '按 Ctrl+C 停止服务器并退出'
+W-Warn '操作: R = 重启服务器   S = 停止服务器并退出   Q = 仅关闭窗口(服务器后台续跑)   Ctrl+C = 停止并退出'
+if (-not $NoWarmup) {
+  W-Step 7 7 '图片缓存预热'
+  Warm-ImageCache $port
+}
 if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $port + '/home') } catch {} }
 
-# ---------------- 8. 实时转发日志且监控进程 ----------------
-$reader = $null; $stream = $null
-try {
-  $stream = [System.IO.File]::Open($logOut, 'Open','Read','ReadWrite')
+# ---------------- 8. 监控日志 + 热键(R / S / Q) ----------------
+# 服务器已用【独立隐藏控制台】运行,与启动器窗口完全解耦。
+# - R: 重启服务器(杀旧 → 等端口释放 → 新进程 → 就绪探测)
+# - S: 停止服务器并退出(杀进程 + 退出码 0)
+# - Q: 仅关闭启动器窗口(服务器在后台继续跑,不依赖此窗口)
+# - Ctrl+C: 同 S,停止并退出
+# 输入被重定向时自动禁用热键(管道/自动化/headless),只保留 Ctrl+C。
+$current = @{ Proc = $server; LogOut = $logOut; LogErr = $logErr }
+$exitCode = 0
+$script:autoRestarts = 0   # 服务器意外退出后的自动重启计数(上限 5 次)
+$keepRunning = $true   # Ctrl-C 被系统触发时抛异常,由 finally 接管
+$canHotkey = $true
+try { [void][Console]::KeyAvailable } catch { $canHotkey = $false }
+
+trap {
+  # Ctrl+C 被按下的路径:终止信号 → 走到这里(非致命,正常退出)
+  W-Info '收到中断信号,停止服务器并退出'
+  Stop-ProcessTree $current.Proc
+  $keepRunning = $false
+  break   # 跳出 trap,不重新抛出(否则外层 catch 会打印错误信息)
+}
+
+while ($keepRunning) {
+  $stream = [System.IO.File]::Open($current.LogOut, 'Open','Read','ReadWrite')
   $reader = New-Object System.IO.StreamReader($stream)
   $stream.Position = 0
-  while (-not $server.HasExited) {
-    $line = $reader.ReadLine()
-    if ($null -ne $line) { Write-Host $line }
-    else { Start-Sleep -Milliseconds 250 }
+  try {
+    while ($keepRunning) {
+      if ($current.Proc.HasExited) {
+        # 意外退出:自动重启(最多 5 次),避免刷屏死循环;每次都附上服务端日志便于定位死因
+        if ($script:autoRestarts -lt 5) {
+          $script:autoRestarts++
+          # 退出码指认凶手: 1=被 taskkill 强杀, -1073741510(0xC000013A)=Ctrl+C, -1073741810(0x40010004)=控制台被关闭
+          $code = try { $current.Proc.ExitCode } catch { 'N/A' }
+          W-Warn ('[' + (Get-Date -Format 'HH:mm:ss') + '] 服务器进程退出(第 ' + $script:autoRestarts + '/5 次, 退出码=' + $code + '),5 秒后自动重启...')
+          Start-Sleep -Seconds 5
+          $new = Start-ServerProcess
+          if (Test-ServerReady -Proc $new.Proc -Port $port -TimeoutSec 150 -LogOut $new.LogOut) {
+            W-Ok '自动重启成功,继续监控新进程日志'
+            $current = $new
+            break   # 跳出内层,外层用新日志文件重开监控
+          }
+          W-Err '自动重启后服务未就绪,最近日志:'
+          Get-Content $new.LogErr -Tail 20 -ErrorAction SilentlyContinue
+          Get-Content $new.LogOut -Tail 20 -ErrorAction SilentlyContinue
+          Stop-ProcessTree $new.Proc
+          $exitCode = 1; $keepRunning = $false; break
+        }
+        W-Err ('服务器已连续退出 ' + $script:autoRestarts + ' 次,停止自动重启。最近日志:')
+        Get-Content $current.LogErr -Tail 20 -ErrorAction SilentlyContinue
+        Get-Content $current.LogOut -Tail 20 -ErrorAction SilentlyContinue
+        $exitCode = 1; $keepRunning = $false; break
+      }
+      $action = $null   # null = 无操作,继续监控
+      if ($canHotkey) {
+        try {
+          while ([Console]::KeyAvailable) {
+            try {
+              $ki = [Console]::ReadKey($true)
+              switch ($ki.Key) {
+                'R' { $action = 'restart' }
+                'S' { $action = 'stop' }
+                'Q' { $action = 'quit' }
+              }
+            } catch { break }
+          }
+        } catch { $canHotkey = $false }
+      }
+      switch ($action) {
+        'restart' {
+          W-Warn ('[' + (Get-Date -Format 'HH:mm:ss') + '] 收到 R,正在重启服务器...')
+          Stop-ProcessTree $current.Proc
+          $freed = $false
+          for ($i = 0; $i -lt 40; $i++) { if (Test-PortFree $port) { $freed = $true; break }; Start-Sleep -Milliseconds 500 }
+          if (-not $freed) {
+            W-Err ('端口 ' + $port + ' 未释放,重启失败'); $exitCode = 1; $keepRunning = $false; break
+          }
+          $new = Start-ServerProcess
+          if (Test-ServerReady -Proc $new.Proc -Port $port -TimeoutSec 150 -LogOut $new.LogOut) {
+            W-Ok ('重启完成 · 端口 ' + $port + ' 服务已就绪,继续监控新进程日志')
+            $current = $new
+          } else {
+            W-Err '重启后服务未就绪,最近日志:'
+            Get-Content $new.LogErr -Tail 20 -ErrorAction SilentlyContinue
+            Get-Content $new.LogOut -Tail 20 -ErrorAction SilentlyContinue
+            Stop-ProcessTree $new.Proc
+            $exitCode = 1; $keepRunning = $false
+          }
+          break   # 当前 reader/stream 已关闭,外层 while 会重开
+        }
+        'stop' {
+          W-Info '收到 S,停止服务器...'
+          Stop-ProcessTree $current.Proc
+          $exitCode = 0; $keepRunning = $false
+          break
+        }
+        'quit' {
+          W-Warn '收到 Q,仅关闭启动器窗口,服务器已在后台继续运行。'
+          $exitCode = 0; $keepRunning = $false
+          break
+        }
+      }
+      if (-not $keepRunning) { break }
+      $line = $reader.ReadLine()
+      if ($null -ne $line) { Write-Host $line }
+      else { Start-Sleep -Milliseconds 250 }
+    }
+  } catch {
+    # 真正异常才打印(非 Ctrl+C,trap 已处理 Ctrl+C)
+    if ($keepRunning) { W-Err ('监控异常: ' + $_.Exception.Message) }
+    $exitCode = 1; $keepRunning = $false
+  } finally {
+    if ($null -ne $reader) { $reader.Dispose() }
+    if ($null -ne $stream) { $stream.Dispose() }
   }
-  while (($line = $reader.ReadLine()) -ne $null) { Write-Host $line }
-  W-Warn '服务器进程已退出'
-} catch {
-  W-Err ('监控异常: ' + $_.Exception.Message)
-} finally {
-  if ($null -ne $reader) { $reader.Dispose() }
-  if ($null -ne $stream) { $stream.Dispose() }
-  Stop-ProcessTree $server
-  W-Info '已清理服务器进程树,再见'
-  Start-Sleep -Seconds 1
 }
+# 退出时若进程仍在跑(比如 Q 只关窗,S 已经杀过进程),兜底确保干净
+if ($null -ne $current.Proc -and -not $current.Proc.HasExited) {
+  Stop-ProcessTree $current.Proc
+}
+W-Info '已清理服务器进程树,再见'
+Start-Sleep -Seconds 1
+exit $exitCode
 } catch {
   # 顶层兜底:任何未被各 step 显式处理的异常都打印清晰原因,避免用户只看到空白窗口。
   # 不 Read-Host 阻塞(.cmd 末尾的 pause 已保证窗口不闪退),自动化/headless 调用也不会卡。
