@@ -95,6 +95,19 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
   } = useSortable({ id: photo.id })
 
   const [hasError, setHasError] = useState(false)
+  // 慢盘(H:)下 /_next/image 优化器冷启动时,并发优化大原图容易瞬时失败。
+  // 若 onError 直接永久占位,用户看到的就是"只加载一部分,其余一直不加载"。
+  // 这里做有限次自动重试(递增退避),重试时通过 key 重挂载触发全新请求;耗尽后才置错误占位。
+  const [retryCount, setRetryCount] = useState(0)
+  const MAX_RETRIES = 2
+  const handleImageError = useCallback(() => {
+    if (retryCount < MAX_RETRIES) {
+      const delay = 1500 * (retryCount + 1)
+      setTimeout(() => setRetryCount(c => c + 1), delay)
+    } else {
+      setHasError(true)
+    }
+  }, [retryCount])
   // 实况长按预览协议抽到 useLivePhotoPress(计时/播放/点击吞没)
   const hasLivePhoto = photo.type !== 'video' && !!photo.livePhotoVideoPath
   const { isLiveActive, liveVideoRef, didLongPressRef, startPress, endPress } = useLivePhotoPress({
@@ -106,7 +119,7 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
   // 视频封面两阶段升级:阶段2覆盖成 4K 后靠 updatedAt 变化破浏览器缓存重拉。
   const thumbSrc =
     photo.thumbnailPath && photo.type === 'video'
-      ? `${photo.thumbnailPath}?v=${new Date(photo.updatedAt).getTime()}`
+      ? `${photo.thumbnailPath}?v=${new Date(photo.updatedAt).getTime()}${retryCount > 0 ? `&r=${retryCount}` : ''}`
       : photo.thumbnailPath || photo.path
   const pendingCover = photo.type === 'video' && !photo.thumbnailPath
 
@@ -169,14 +182,12 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
           loading={index < 12 ? 'eager' : 'lazy'}
 
           draggable={false}
-          onError={() => {
-            console.error(`Failed to load video thumb: ${photo.path}`)
-            setHasError(true)
-          }}
+          onError={handleImageError}
         />
         </>
       ) : !pendingCover && (
       <Image
+        key={`${photo.id}-${retryCount}`}
         src={thumbSrc}
         alt={photo.description || photo.filename}
         fill
@@ -187,10 +198,7 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
         }`}
         loading={index < 12 ? 'eager' : 'lazy'}
             priority={index < 12}
-        onError={() => {
-          console.error(`Failed to load image: ${photo.path}`)
-          setHasError(true)
-        }}
+        onError={handleImageError}
       />
       )}
       {!hasError && !pendingCover && photo.type === 'video' && (
