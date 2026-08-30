@@ -21,7 +21,8 @@
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
     "electron:dev": "concurrently \"npm run dev\" \"wait-on tcp:3000 && set ELECTRON_IS_DEV=1&& electron .\"",
-    "electron:build": "next build && electron-builder"
+    "electron:build": "next build && electron-builder",
+    "preinstall": "npx only-allow npm"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.1.0",

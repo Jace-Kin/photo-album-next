@@ -2,6 +2,8 @@
 /node_modules
 /.pnp
 .pnp.js
+# pnpm 内容寻址缓存仓库(收进项目内,见 .npmrc 的 store-dir)
+/.pnpm-store
 
 # testing
 /coverage
@@ -72,6 +74,9 @@ Thumbs.db
 # Prisma 运行时锁文件 (SQLite WAL/SHM)
 prisma/dev.db-wal
 prisma/dev.db-shm
+
+# 浏览器自动化会话产物(可再生成)
+.playwright-mcp/
 
 # 用户媒体资源 (运行时上传/生成,体积大,不入库)
 public/photos/
