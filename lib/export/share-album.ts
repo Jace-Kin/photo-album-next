@@ -8,11 +8,12 @@ import { WELCOME_MESSAGE, SITE_TITLE } from '@/lib/constants'
 import type { Photo } from '@/types'
 
 // 单文件 HTML 分享相册生成器:
-// 视觉与站内影集浏览页保持一致(欢迎横幅+打字机手写字体+全宽瀑布流+灯箱),
+// 视觉与站内保持一致 —— 首页(全屏轮播+反色大标题+统计+开启时光之旅)与
+// 影集浏览页(欢迎横幅+打字机手写字体+全宽瀑布流+灯箱)逐项复刻;
 // 功能上仅保留只读浏览(无编辑/上传/删除/导出入口 —— "功能上的鉴权")。
-// 全部照片内嵌为 1280px WebP data URI,内嵌站内两款手写字体(Bellamy-Stevenson 标题 /
-// 站庆妙舞 zqmqw 欢迎语),内联 CSS/JS,file:// 双击即用。
-// 体积参考:248 张约 35~45MB(含字体 base64 约 +6.6MB)。
+// 全部照片内嵌为 1280px WebP data URI,内嵌站内三款字体(Bellamy-Stevenson 标题 /
+// zqmqw 欢迎语 / Gilroy-Bold 首页大标题),内联 CSS/JS,file:// 双击即用。
+// 体积参考:248 张约 35~45MB(含字体 base64 约 +6.8MB)。
 
 export interface AlbumItem {
   id: string
@@ -258,6 +259,79 @@ function renderLightboxJs(): string {
 `.trim()
 }
 
+/** 首页脚本:全屏轮播(0.3s 交叉淡切,复刻 BannerSlider)+ 星星粒子(复刻 ParticleOverlay)+ 进入按钮 */
+function renderHomeJs(): string {
+  return `
+(function(){
+  // 轮播:0.3s 交叉淡切 + 2s 间隔(复刻 BannerSlider,无指示器)
+  var slides = document.querySelectorAll('.home-slide');
+  var cur = 0;
+  function go(i){
+    cur = (i + slides.length) % slides.length;
+    Array.prototype.forEach.call(slides, function(s, j){ s.classList.toggle('on', j === cur); });
+  }
+  var timer = setInterval(function(){ go(cur + 1); }, 2000);
+  // 手动切换时重启定时器,复刻站内 isPaused 逻辑
+  function pause(){ clearInterval(timer); timer = setInterval(function(){ go(cur + 1); }, 2000); }
+  var ts = null;
+  var wrap = document.getElementById('home');
+  if (wrap) {
+    wrap.addEventListener('touchstart', function(e){
+      if (e.touches.length === 1) ts = e.touches[0].clientX;
+    }, { passive: true });
+    wrap.addEventListener('touchend', function(e){
+      if (ts === null) return;
+      var dx = e.changedTouches[0].clientX - ts; ts = null;
+      if (Math.abs(dx) > 50) { pause(); go(dx < 0 ? cur + 1 : cur - 1); }
+    }, { passive: true });
+  }
+  // 星星粒子:随机生成 52 颗,复刻 ParticleOverlay 分布/颜色/动画
+  var layer = document.getElementById('star-layer');
+  if (layer) {
+    var RGB = ['255,255,255','255,240,215','255,220,200','245,205,220','255,200,170'];
+    for (var i = 0; i < 52; i++) {
+      var size = 1.2 + Math.random() * 2.4;
+      var c = RGB[Math.floor(Math.random() * RGB.length)];
+      var minO = Math.max(0.05, 0.14 + Math.random() * 0.15);
+      var maxO = Math.min(1, 0.62 * (0.7 + Math.random() * 0.3));
+      var star = document.createElement('div');
+      star.className = 'home-star';
+      star.style.left = (Math.random() * 100) + '%';
+      star.style.top = (Math.random() * 100) + '%';
+      star.style.width = size + 'px';
+      star.style.height = size + 'px';
+      star.style.backgroundColor = 'rgba(' + c + ',' + maxO + ')';
+      if (size >= 2.0) star.style.boxShadow = '0 0 ' + (size * 2.5) + 'px rgba(' + c + ',' + (maxO * 0.8) + ')';
+      star.style.animation = 'star-life ' + (2.8 + Math.random() * 5.7) + 's ease-in-out ' + (Math.random() * 5) + 's infinite, star-drift ' + (22 + Math.random() * 36) + 's ease-in-out ' + (Math.random() * 12) + 's infinite';
+      star.style.setProperty('--star-min', minO);
+      star.style.setProperty('--star-max', maxO);
+      star.style.setProperty('--star-x', ((Math.random() - 0.5) * 28) + 'px');
+      star.style.setProperty('--star-y', ((Math.random() - 0.5) * 28) + 'px');
+      layer.appendChild(star);
+    }
+  }
+  // 进入按钮:淡出首页 -> 解锁滚动 -> 首次启动打字机(与站内"开启时光之旅"进浏览页同流程)
+  var entered = false;
+  function enterAlbum(){
+    if (entered) return;
+    entered = true;
+    var home = document.getElementById('home');
+    home.classList.add('leaving');
+    if (window.__startTyping) window.__startTyping();
+    setTimeout(function(){
+      home.style.display = 'none';
+      document.body.classList.remove('home-open');
+    }, 450);
+  }
+  var btn = document.getElementById('enter-btn');
+  if (btn) btn.addEventListener('click', enterAlbum);
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' && document.body.classList.contains('home-open')) enterAlbum();
+  });
+})();
+`.trim()
+}
+
 /**
  * 瀑布流布局脚本:逐项复刻站内 useResponsive/useMasonryConfig/useSpacing。
  * 断点按 min 判定(>=1536 3xl,>=1280 2xl,>=1024 xl,>=768 lg,>=640 md,>=414 sm,否则 xs);
@@ -309,12 +383,14 @@ function renderMasonryJs(): string {
 `.trim()
 }
 
-/** 打字机欢迎语脚本(80ms/字符,复刻 TypingAnimation 节奏;光标为 2px 灰条同站内) */
+/** 打字机欢迎语脚本(80ms/字符,复刻 TypingAnimation 节奏;光标为 2px 灰条同站内)。
+ *  不自动启动——首页"开启时光之旅"进入浏览页时才调用,与站内挂载时序一致。 */
 function renderTypingJs(): string {
   return `
-(function(){
+window.__startTyping = function(){
   var el = document.getElementById('welcome-text');
-  if (!el) return;
+  if (!el || el.dataset.started) return;
+  el.dataset.started = '1';
   var text = el.getAttribute('data-text') || '';
   var i = 0;
   var cursor = document.createElement('span');
@@ -329,7 +405,7 @@ function renderTypingJs(): string {
       cursor.style.display = 'none';
     }
   })();
-})();
+};
 `.trim()
 }
 
@@ -352,7 +428,7 @@ function renderHeroCarouselJs(): string {
 /** 渲染完整单文件 HTML。items 需已按拍摄日期降序(与站内默认排序一致)。 */
 export function renderShareAlbumHtml(
   items: AlbumItem[],
-  meta: { total: number; generatedAt: Date },
+  meta: { total: number; growthMonths: number; generatedAt: Date },
   opts: { welcomeMessage?: string; carousel?: HeroCarouselItem[] } = {},
 ): string {
   const carousel = opts.carousel ?? []
@@ -365,6 +441,11 @@ export function renderShareAlbumHtml(
   const heroFallback = carousel.length === 0
     ? '<div class="hero-slide on" style="background:linear-gradient(135deg,#f5d0cf,#e8b4b2)"></div>'
     : ''
+  const homeSlides = carousel.length > 0
+    ? carousel.map((c, i) =>
+        `      <div class="home-slide${i === 0 ? ' on' : ''}"><img src="${c.dataUri}" alt=""></div>`,
+      ).join('\n')
+    : ''
 
   // data-idx 为全局下标:灯箱脚本按全文档 figure 顺序收集数组
   const figures = items.map((it, idx) => figureHtml(it, idx)).join('\n')
@@ -372,12 +453,21 @@ export function renderShareAlbumHtml(
   // 欢迎语:隐藏全文占位(首帧即占定高度,复刻站内 useWelcomeTextHeight),打字机覆盖其上
   const welcomeText = escapeHtml(opts.welcomeMessage ?? WELCOME_MESSAGE)
 
-  // 站内手写字体内嵌(读不到则退化为 cursive,不阻塞导出)
+  // 首页统计(复刻 StatsDisplay):照片数 / 成长月龄(岁+个月,底部对齐小单位) / ∞
+  const years = Math.floor(meta.growthMonths / 12)
+  const rem = meta.growthMonths % 12
+  const ageHtml = years >= 1
+    ? `${years}<span class="stat-unit">岁</span>${rem >= 1 ? `<span class="stat-unit-num">${rem}</span><span class="stat-unit">个月</span>` : ''}`
+    : `${rem}<span class="stat-unit">个月</span>`
+
+  // 站内字体内嵌(读不到则退化为系统字体,不阻塞导出)
   const bellamy = fontDataUri('Bellamy-Stevenson-2.otf', 'font/otf')
   const zqmqw = fontDataUri('zqmqw.ttf', 'font/ttf')
+  const gilroy = fontDataUri('Gilroy-Bold.ttf', 'font/ttf')
   const fontFaces = [
     bellamy ? `  @font-face { font-family: 'Bellamy Stevenson'; src: url(${bellamy}) format('opentype'); font-display: swap; }` : '',
     zqmqw ? `  @font-face { font-family: 'ZQMQW'; src: url(${zqmqw}) format('truetype'); font-display: swap; }` : '',
+    gilroy ? `  @font-face { font-family: 'Gilroy'; font-weight: 700; src: url(${gilroy}) format('truetype'); font-display: swap; }` : '',
   ].filter(Boolean).join('\n')
 
   return `<!DOCTYPE html>
@@ -390,6 +480,46 @@ export function renderShareAlbumHtml(
   * { margin: 0; padding: 0; box-sizing: border-box; }
 ${fontFaces}
   body { font-family: system-ui, "Microsoft YaHei", sans-serif; background: #f0efeb; color: #1f2937; padding-bottom: 0; }
+  body.home-open { overflow: hidden; }
+  body.home-open #album-root { visibility: hidden; }
+  /* ── 首页:复刻 /home(WelcomeClient + BannerSlider + ParticleOverlay + StatsDisplay)── */
+  #home { position: fixed; inset: 0; z-index: 90; overflow: hidden; transition: opacity .4s ease; }
+  #home.leaving { opacity: 0; }
+  .home-slide { position: absolute; inset: 0; opacity: 0; transition: opacity .3s ease; }
+  .home-slide.on { opacity: 1; }
+  .home-slide img { width: 100%; height: 100%; object-fit: cover; }
+  .home-shade { position: absolute; inset: 0; background: rgba(0,0,0,.3); }
+  .home-gradient { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.6) 0%, rgba(0,0,0,.4) 50%, rgba(0,0,0,.8) 100%); }
+  #star-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; mix-blend-mode: screen; }
+  .home-star { position: absolute; border-radius: 50%; animation-name: star-life, star-drift; }
+  @keyframes star-life { 0%, 100% { opacity: var(--star-min, .2); transform: scale(.7); } 50% { opacity: var(--star-max, 1); transform: scale(1.15); } }
+  @keyframes star-drift { 0%, 100% { translate: 0 0; } 50% { translate: var(--star-x, 20px) var(--star-y, 20px); } }
+  .home-content { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: clamp(20px, 3.5vh, 32px) clamp(24px, 6vw, 64px); min-height: 100%; }
+  .home-title-section { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; width: 100%; min-height: 0; }
+  .home-title { width: 100%; margin: 0; text-align: center; font-family: 'Gilroy', sans-serif; font-weight: 700; font-size: clamp(2.25rem, 12vw, 4rem); color: #fff; mix-blend-mode: difference; white-space: normal; word-break: break-word; line-height: 1.1; pointer-events: none; }
+  .home-subtitle { width: 100%; margin: 0; text-align: center; font-family: 'Gilroy', sans-serif; font-size: clamp(1rem, 5vw, 2.5rem); color: #fff; mix-blend-mode: difference; white-space: normal; word-break: break-word; pointer-events: none; }
+  .home-title-gap { margin-top: calc(clamp(1rem, 5vw, 2.5rem) * 0.5); }
+  .home-bottom { display: flex; flex-direction: column; align-items: center; text-align: center; flex-shrink: 0; padding-bottom: clamp(4px, 1vh, 12px); }
+  .home-stats { display: flex; justify-content: center; gap: clamp(12px, 3vw, 48px); margin-bottom: clamp(6px, 1vh, 12px); }
+  .home-stat { text-align: center; color: #fff; }
+  .home-stat-value { font-size: clamp(18px, 2.5vw, 36px); font-weight: 700; margin-bottom: 4px; font-variant-numeric: tabular-nums; line-height: 1; }
+  .stat-unit, .stat-unit-num { font-size: clamp(10px, 1vw, 16px); font-weight: 500; }
+  .home-stat-label { font-size: clamp(10px, 1vw, 16px); opacity: .7; }
+  .home-enter-btn { display: inline-flex; align-items: center; justify-content: center; gap: clamp(4px, .5vw, 8px); padding: clamp(10px, 1.5vh, 18px) clamp(16px, 3vw, 28px); min-height: 44px; background: rgba(255,255,255,.1); backdrop-filter: blur(4px); border: 1px solid rgba(255,255,255,.3); border-radius: 9999px; color: #fff; font-size: clamp(12px, 2vw, 18px); font-weight: 500; letter-spacing: .05em; cursor: pointer; transition: all .5s ease-out; }
+  .home-enter-btn:hover { background: rgba(255,255,255,.2); border-color: rgba(255,255,255,.5); transform: scale(1.05); box-shadow: 0 10px 25px -5px rgba(255,255,255,.1); }
+  .home-enter-btn:active { transform: scale(.95); }
+  .home-enter-btn svg { width: 16px; height: 16px; transition: transform .3s; }
+  .home-enter-btn:hover svg { transform: translateX(4px); }
+  .home-desc1, .home-desc2 { color: #fff; font-size: clamp(9px, 1.5vw, 12px); opacity: .7; line-height: 1.5; max-width: 28rem; text-align: center; padding: 0 8px; }
+  .home-desc1 { margin-top: clamp(4px, .8vh, 8px); }
+  .home-desc2 { margin-top: clamp(2px, .4vh, 4px); }
+  .home-hint { color: #fff; font-size: clamp(9px, 1.5vw, 12px); opacity: .5; margin-top: clamp(4px, .8vh, 8px); }
+  @media (min-width: 640px) {
+    .home-title { font-size: clamp(3.5rem, 6vw, 6rem); }
+  }
+  @media (max-height: 500px) {
+    .home-desc1, .home-desc2, .home-hint { display: none; }
+  }
   /* 顶栏:复刻站内固定头部(手写体标题 + 照片数;操作按钮为管理功能,离线版不提供) */
   .topbar { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,.8); backdrop-filter: blur(12px); }
   .topbar-inner { display: flex; align-items: center; gap: 8px 16px; height: 64px; }
@@ -416,7 +546,11 @@ ${fontFaces}
   /* 瀑布流:全宽布局(留白由脚本按断点设置),与站内 useMasonryConfig 同列数/间距/基准高度 */
   .feed-main { padding: 0 40px 40px; }
   .masonry { position: relative; width: 100%; }
-  .masonry figure { position: absolute; margin: 0; background: #f3f4f6; border-radius: 8px; overflow: hidden; cursor: zoom-in; }
+  .masonry figure { position: absolute; margin: 0; background: #f3f4f6; border-radius: 8px; overflow: hidden; cursor: zoom-in; transition: box-shadow .3s, transform .3s; }
+  /* 复刻站内 .photo-card:hover(阴影 + 轻微放大) */
+  @media (hover: hover) {
+    .masonry figure:hover { box-shadow: 0 20px 25px -5px rgba(0,0,0,.1), 0 8px 10px -6px rgba(0,0,0,.1); transform: scale(1.02); z-index: 1; }
+  }
   .masonry figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .video-poster-fallback { width: 100%; height: 100%; background: linear-gradient(135deg, #4a3f3d, #2e2826); }
   figure { position: relative; }
@@ -461,7 +595,47 @@ ${fontFaces}
   @media (min-width: 1280px) { .site-title { font-size: 24px; } }
 </style>
 </head>
-<body>
+<body class="home-open">
+<section id="home">
+  ${homeSlides}
+  ${carousel.length === 0 ? '<div class="home-slide on" style="background:linear-gradient(135deg,#f5d0cf,#e8b4b2)"></div>' : ''}
+  <div class="home-shade"></div>
+  <div class="home-gradient"></div>
+  <div id="star-layer"></div>
+  <div class="home-content">
+    <div class="home-title-section">
+      <h1 class="home-title">XI XI'S GROWTH JOURNEY</h1>
+      <div class="home-title-gap">
+        <p class="home-subtitle">成长影集 · 珍贵瞬间 · 永恒回忆</p>
+      </div>
+    </div>
+    <div class="home-bottom">
+      <div class="home-stats">
+        <div class="home-stat">
+          <div class="home-stat-value">${meta.total}</div>
+          <div class="home-stat-label">珍贵瞬间</div>
+        </div>
+        <div class="home-stat">
+          <div class="home-stat-value">${ageHtml}</div>
+          <div class="home-stat-label">可爱时光</div>
+        </div>
+        <div class="home-stat">
+          <div class="home-stat-value">∞</div>
+          <div class="home-stat-label">永恒回忆</div>
+        </div>
+      </div>
+      <button id="enter-btn" class="home-enter-btn">
+        <span>开启时光之旅</span>
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+      </button>
+      <p class="home-desc1">从第一声啼哭到现在的每一个笑容，${meta.total}个瞬间记录着溪溪的成长轨迹。</p>
+      <p class="home-desc2">这些照片不仅是时间的印记，更是我们心中最珍贵的宝藏。</p>
+      <p class="home-hint">按 Enter 键进入</p>
+    </div>
+  </div>
+</section>
+
+<div id="album-root">
 <nav class="topbar">
   <div class="topbar-inner">
     <h1 class="site-title">${escapeHtml(SITE_TITLE)}</h1>
@@ -492,6 +666,7 @@ ${figures}
   </div>
 </main>
 <footer>由 溪溪成长影集 导出 · 本文件离线可用,双击即可浏览</footer>
+</div>
 
 <div id="lightbox">
   <button id="lb-close" aria-label="关闭">✕</button>
@@ -510,6 +685,7 @@ ${renderLightboxJs()}
 ${renderMasonryJs()}
 ${renderTypingJs()}
 ${renderHeroCarouselJs()}
+${renderHomeJs()}
 </script>
 </body>
 </html>`
@@ -614,6 +790,17 @@ export async function generateShareAlbum(
 
   if (failed > 0) console.warn(`[share-album] 共跳过 ${failed} 张无法读取的照片`)
 
+  // 首页统计"可爱时光":按最早/最新拍摄日期差计算月龄(与 getPhotosStats 同公式)
+  let growthMonths = 0
+  if (sorted.length > 0) {
+    const dates = sorted.map((p) => new Date(p.exifDate || p.date).getTime()).filter((t) => !isNaN(t))
+    if (dates.length > 0) {
+      const first = new Date(Math.min(...dates))
+      const last = new Date(Math.max(...dates))
+      growthMonths = Math.max(0, (last.getFullYear() - first.getFullYear()) * 12 + (last.getMonth() - first.getMonth()))
+    }
+  }
+
   // 轮播背景:内嵌为 1280 WebP(视频项用封面帧,背景有白色蒙层,画质要求可放宽)
   const heroCarousel: HeroCarouselItem[] = []
   for (const c of opts.carousel ?? []) {
@@ -635,7 +822,7 @@ export async function generateShareAlbum(
   return {
     html: renderShareAlbumHtml(
       items,
-      { total: items.length, generatedAt: new Date() },
+      { total: items.length, growthMonths, generatedAt: new Date() },
       {
         welcomeMessage: opts.welcomeMessage?.trim() || WELCOME_MESSAGE,
         carousel: heroCarousel,

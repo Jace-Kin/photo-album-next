@@ -26,7 +26,7 @@ describe('escapeHtml', () => {
 describe('renderShareAlbumHtml 结构契约', () => {
   const html = renderShareAlbumHtml(
     [item('a', { description: '<script>alert(1)</script>', ratio: 1.4, dateLabel: '2026/8/1' }), item('b')],
-    { total: 2, generatedAt: new Date('2026-08-26') },
+    { total: 2, growthMonths: 13, generatedAt: new Date('2026-08-26') },
   )
 
   it('是完整 HTML 文档且无外部资源引用', () => {
@@ -74,5 +74,23 @@ describe('renderShareAlbumHtml 结构契约', () => {
   it('内嵌站内手写字体(Bellamy-Stevenson 标题 + zqmqw 欢迎语)', () => {
     expect(html).toContain("@font-face { font-family: 'Bellamy Stevenson'")
     expect(html).toContain("@font-face { font-family: 'ZQMQW'")
+  })
+
+  it('包含首页:全屏轮播 + 反色大标题 + 统计 + 开启时光之旅', () => {
+    expect(html).toContain('id="home"')
+    expect(html).toContain("XI XI'S GROWTH JOURNEY")
+    expect(html).toContain('mix-blend-mode: difference')
+    expect(html).toContain('home-slide') // 首页轮播背景
+    expect(html).toContain('id="enter-btn"')
+    expect(html).toContain('开启时光之旅')
+    expect(html).toContain('珍贵瞬间')
+    expect(html).toContain('可爱时光')
+    expect(html).toContain('<span class="stat-unit">岁</span>') // 13 个月 = 1 岁 1 个月
+  })
+
+  it('首页进入前锁定浏览区(home-open),打字机延后启动', () => {
+    expect(html).toContain('body class="home-open"')
+    expect(html).toContain('body.home-open #album-root')
+    expect(html).toContain('window.__startTyping')
   })
 })
