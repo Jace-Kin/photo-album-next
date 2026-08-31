@@ -4,13 +4,15 @@ import { existsSync } from 'fs'
 import { spawn } from 'child_process'
 import path from 'path'
 import ffmpegPath from 'ffmpeg-static'
-import { WELCOME_MESSAGE } from '@/lib/constants'
+import { WELCOME_MESSAGE, SITE_TITLE } from '@/lib/constants'
 import type { Photo } from '@/types'
 
-// 单文件 HTML 分享相册生成器(方案 A 落地):
-// 全部照片内嵌为 1280px WebP data URI,按月分组时间线,描述文字随图,
-// 内联 CSS/JS 灯箱(无外部资源,file:// 双击即用)。
-// 体积参考:248 张约 35~45MB;视频与实况动效不内嵌(v1 只收静态图)。
+// 单文件 HTML 分享相册生成器:
+// 视觉与站内影集浏览页保持一致(欢迎横幅+打字机手写字体+全宽瀑布流+灯箱),
+// 功能上仅保留只读浏览(无编辑/上传/删除/导出入口 —— "功能上的鉴权")。
+// 全部照片内嵌为 1280px WebP data URI,内嵌站内两款手写字体(Bellamy-Stevenson 标题 /
+// 站庆妙舞 zqmqw 欢迎语),内联 CSS/JS,file:// 双击即用。
+// 体积参考:248 张约 35~45MB(含字体 base64 约 +6.6MB)。
 
 export interface AlbumItem {
   id: string
@@ -58,12 +60,6 @@ export function getRandomHeightRatio(photoId: string, index: number): number {
   return MIN_HEIGHT_RATIO + combined * (MAX_HEIGHT_RATIO - MIN_HEIGHT_RATIO)
 }
 
-export interface MonthGroup {
-  key: string // '2026-08'
-  label: string // '2026年8月'
-  items: AlbumItem[]
-}
-
 /** HTML 转义(描述/文件名来自用户输入,必须转义防注入) */
 export function escapeHtml(s: string): string {
   return s
@@ -72,22 +68,6 @@ export function escapeHtml(s: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;')
-}
-
-/** 按年月分组(组内保持传入顺序,调用方负责已按拍摄日期排序) */
-export function groupPhotosByMonth(items: AlbumItem[], monthKeyOf: (item: AlbumItem) => string): MonthGroup[] {
-  const groups = new Map<string, MonthGroup>()
-  for (const item of items) {
-    const key = monthKeyOf(item)
-    let g = groups.get(key)
-    if (!g) {
-      const [y, m] = key.split('-')
-      g = { key, label: `${y}年${Number(m)}月`, items: [] }
-      groups.set(key, g)
-    }
-    g.items.push(item)
-  }
-  return Array.from(groups.values())
 }
 
 /** 原图压成分享规格 data URI:1280px WebP q75 */
@@ -154,28 +134,53 @@ export async function transcodeLiveClip(absPath: string): Promise<string> {
   })
 }
 
-const fmtDate = (d: Date) =>
-  `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
+/** 灯箱日期与站内 PhotoModal 同款:zh-CN 数字格式(2026/7/26),手工拼接保证跨环境一致 */
+function fmtDate(d: Date): string {
+  if (isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+}
+
+// ── 站内手写字体内嵌 ──
+// 标题 Bellamy-Stevenson(~116KB)、欢迎语 zqmqw(~4.9MB,文案用户可编辑故不做子集)。
+// 读不到字体文件时跳过 @font-face,退化为系统 cursive,不阻塞导出。
+const EXPORT_FONTS: Record<string, string> = {}
+function fontDataUri(file: string, mime: string): string | null {
+  if (file in EXPORT_FONTS) return EXPORT_FONTS[file]
+  let uri: string | null = null
+  try {
+    const buf = require('fs').readFileSync(path.join(process.cwd(), 'public', 'fonts', file))
+    uri = `data:${mime};base64,` + buf.toString('base64')
+  } catch {
+    uri = null
+  }
+  EXPORT_FONTS[file] = uri as string
+  return uri
+}
 
 function figureHtml(item: AlbumItem, index: number): string {
-  const caption = item.description ? `<figcaption>${escapeHtml(item.description)}</figcaption>` : '<figcaption class="muted"></figcaption>'
-  const date = item.dateLabel ? `<time>${escapeHtml(item.dateLabel)}</time>` : ''
   const isVideo = item.kind === 'video'
   const liveAttr = item.liveDataUri ? ` data-live="${item.liveDataUri}"` : ''
   const videoAttr = isVideo && item.videoDataUri ? ` data-video="${item.videoDataUri}"` : ''
   const kindAttr = ` data-kind="${isVideo ? 'video' : 'image'}"`
-  const badge = item.liveDataUri ? '<span class="live-badge">实况</span>' : isVideo ? '<span class="video-badge">▶</span>' : ''
-  // 视频卡:封面图 + 播放角标;封面缺失时用深色占位块(空 src 会按当前页
-  // URL 解析成 404 破图——会审 P2-11)
+  // 描述/日期仅存于 data 属性供灯箱读取;悬停层与站内一致展示描述(空则默认文案)
+  const desc = item.description || '宝宝成长记录'
+  const date = item.dateLabel ? ` data-date="${escapeHtml(item.dateLabel)}"` : ' data-date=""'
+  // 视频卡:封面图 + 中央播放按钮(复刻站内 SortablePhotoCard);封面缺失时用深色占位块
   const img = isVideo && item.posterDataUri
     ? `<img src="${item.posterDataUri}" alt="${escapeHtml(item.description || '视频')}" loading="lazy">`
     : isVideo
       ? `<div class="video-poster-fallback"></div>`
       : `<img src="${item.dataUri}" alt="${escapeHtml(item.description || '照片')}" loading="lazy">`
-  // data-ratio 供内联瀑布流脚本计算卡高;描述/日期仅存于灯箱,卡片与站内一致为纯图
-  return `    <figure data-idx="${index}" data-ratio="${item.ratio ?? 1}"${kindAttr}${liveAttr}${videoAttr} loading-lazy>
-      ${badge}${img}
-      ${caption}${date}
+  const badge = item.liveDataUri
+    ? `<span class="live-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4" stroke-dasharray="1.5 2.5"/></svg>实况</span>`
+    : ''
+  const playBtn = isVideo
+    ? `<span class="video-play"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg></span>`
+    : ''
+  // data-ratio 供内联瀑布流脚本计算卡高;卡片与站内一致为纯图
+  return `    <figure data-idx="${index}" data-ratio="${item.ratio ?? 1}"${kindAttr}${liveAttr}${videoAttr} data-desc="${escapeHtml(desc)}"${date} loading-lazy>
+      ${badge}${playBtn}${img}
+      <span class="hover-cap">${escapeHtml(desc)}</span>
     </figure>`
 }
 
@@ -188,6 +193,8 @@ function renderLightboxJs(): string {
   var boxVid = document.getElementById('lb-video');   // 实况:静音循环
   var boxFull = document.getElementById('lb-full');   // 库内视频:带声音可拖动
   var boxCap = document.getElementById('lb-cap');
+  var boxDate = document.getElementById('lb-date');
+  var boxCount = document.getElementById('lb-count');
   var cur = 0;
   function stopMedia(){
     try { boxVid.pause(); } catch(e){}
@@ -201,7 +208,6 @@ function renderLightboxJs(): string {
   function show(i){
     cur = (i + figs.length) % figs.length;
     var f = figs[cur];
-    var kind = f.getAttribute('data-kind');
     var live = f.getAttribute('data-live');
     var full = f.getAttribute('data-video');
     if (live) {
@@ -219,9 +225,9 @@ function renderLightboxJs(): string {
       boxImg.style.display = 'block';
       boxImg.src = f.querySelector('img').src;
     }
-    var cap = f.querySelector('figcaption');
-    var time = f.querySelector('time');
-    boxCap.textContent = (cap && cap.textContent ? cap.textContent : '') + (time && time.textContent ? '　' + time.textContent : '');
+    boxCap.textContent = f.getAttribute('data-desc') || '';
+    boxDate.textContent = f.getAttribute('data-date') || '';
+    boxCount.textContent = (cur + 1) + ' / ' + figs.length;
     box.classList.add('open');
     document.body.style.overflow = 'hidden';
   }
@@ -252,23 +258,32 @@ function renderLightboxJs(): string {
 `.trim()
 }
 
-/** 瀑布流布局脚本:复刻站内 PhotoTileGrid 的最短列放置 + 响应式断点。 */
+/**
+ * 瀑布流布局脚本:逐项复刻站内 useResponsive/useMasonryConfig/useSpacing。
+ * 断点按 min 判定(>=1536 3xl,>=1280 2xl,>=1024 xl,>=768 lg,>=640 md,>=414 sm,否则 xs);
+ * 列数竖屏减 1;间距与容器留白用站内 SPACING_CONFIG 同表。
+ */
 function renderMasonryJs(): string {
   return `
 (function(){
-  // 断点与 lib/hooks/useBreakpoint.ts 一致
-  var BP=[[413,'xs'],[639,'sm'],[767,'md'],[1023,'lg'],[1279,'xl'],[1535,'2xl'],[1e9,'3xl']];
-  // 列数/基准高度与 useMasonryConfig/CARD_BASE_HEIGHT 一致
   var COLS={xs:2,sm:2,md:3,lg:3,xl:4,'2xl':5,'3xl':6};
+  var GAP={xs:4,sm:6,md:8,lg:10,xl:12,'2xl':14,'3xl':16};
+  var PAD={xs:12,sm:16,md:20,lg:24,xl:32,'2xl':40,'3xl':48};
   var BASE={xs:180,sm:200,md:240,lg:280,xl:300,'2xl':320,'3xl':350};
+  function bpOf(w){ if(w>=1536)return'3xl'; if(w>=1280)return'2xl'; if(w>=1024)return'xl'; if(w>=768)return'lg'; if(w>=640)return'md'; if(w>=414)return'sm'; return'xs'; }
   function layout(){
     var w=document.documentElement.clientWidth;
-    var bp='3xl';
-    for(var i=0;i<BP.length;i++){ if(w<=BP[i][0]){ bp=BP[i][1]; break; } }
+    var bp=bpOf(w);
     var landscape=window.innerHeight<=window.innerWidth;
     var cols=COLS[bp]; if(!landscape) cols=Math.max(1,cols-1);
-    var gap=bp==='xs'?4:(bp==='sm'?6:8);
+    var gap=GAP[bp];
     var base=BASE[bp];
+    var main=document.querySelector('.feed-main');
+    if(main) main.style.padding='0 '+PAD[bp]+'px 40px';
+    var strip=document.querySelector('.hero-container');
+    if(strip) strip.style.padding='0 '+PAD[bp]+'px';
+    var bar=document.querySelector('.topbar-inner');
+    if(bar) bar.style.padding='0 '+PAD[bp]+'px';
     Array.prototype.forEach.call(document.querySelectorAll('.masonry'),function(box){
       var figs=box.querySelectorAll('figure');
       var colH=[]; for(var c=0;c<cols;c++)colH.push(0);
@@ -294,7 +309,7 @@ function renderMasonryJs(): string {
 `.trim()
 }
 
-/** 打字机欢迎语脚本(80ms/字符,复刻 TypingAnimation 节奏) */
+/** 打字机欢迎语脚本(80ms/字符,复刻 TypingAnimation 节奏;光标为 2px 灰条同站内) */
 function renderTypingJs(): string {
   return `
 (function(){
@@ -304,7 +319,6 @@ function renderTypingJs(): string {
   var i = 0;
   var cursor = document.createElement('span');
   cursor.className = 'type-cursor';
-  cursor.textContent = '▍';
   el.appendChild(cursor);
   (function tick(){
     if (i <= text.length) {
@@ -312,7 +326,7 @@ function renderTypingJs(): string {
       i++;
       setTimeout(tick, 80);
     } else {
-      setTimeout(function(){ cursor.style.opacity = cursor.style.opacity === '0' ? '1' : '0'; }, 500);
+      cursor.style.display = 'none';
     }
   })();
 })();
@@ -335,15 +349,12 @@ function renderHeroCarouselJs(): string {
 `.trim()
 }
 
-/** 渲染完整单文件 HTML。groups 需已按时间排序。 */
+/** 渲染完整单文件 HTML。items 需已按拍摄日期降序(与站内默认排序一致)。 */
 export function renderShareAlbumHtml(
-  groups: MonthGroup[],
+  items: AlbumItem[],
   meta: { total: number; generatedAt: Date },
   opts: { welcomeMessage?: string; carousel?: HeroCarouselItem[] } = {},
 ): string {
-  const firstDate = groups[0]?.items[0]?.dateLabel ?? ''
-  const lastGroup = groups[groups.length - 1]
-  const lastDate = lastGroup?.items[lastGroup.items.length - 1]?.dateLabel ?? ''
   const carousel = opts.carousel ?? []
 
   const heroSlides = carousel.length > 0
@@ -355,18 +366,19 @@ export function renderShareAlbumHtml(
     ? '<div class="hero-slide on" style="background:linear-gradient(135deg,#f5d0cf,#e8b4b2)"></div>'
     : ''
 
-  // data-idx 必须是跨组全局下标:灯箱脚本按全文档 figure 顺序收集数组,
-  // 用组内索引会导致第二个月起点击打开错误照片(会审 P1-1)
-  let globalIdx = 0
-  const sections = groups.map((g) => {
-    const figures = g.items.map((it) => figureHtml(it, globalIdx++)).join('\n')
-    return `  <section>
-    <h2>${escapeHtml(g.label)} <span class="count">${g.items.length} 张</span></h2>
-    <div class="masonry">
-${figures}
-    </div>
-  </section>`
-  }).join('\n')
+  // data-idx 为全局下标:灯箱脚本按全文档 figure 顺序收集数组
+  const figures = items.map((it, idx) => figureHtml(it, idx)).join('\n')
+
+  // 欢迎语:隐藏全文占位(首帧即占定高度,复刻站内 useWelcomeTextHeight),打字机覆盖其上
+  const welcomeText = escapeHtml(opts.welcomeMessage ?? WELCOME_MESSAGE)
+
+  // 站内手写字体内嵌(读不到则退化为 cursive,不阻塞导出)
+  const bellamy = fontDataUri('Bellamy-Stevenson-2.otf', 'font/otf')
+  const zqmqw = fontDataUri('zqmqw.ttf', 'font/ttf')
+  const fontFaces = [
+    bellamy ? `  @font-face { font-family: 'Bellamy Stevenson'; src: url(${bellamy}) format('opentype'); font-display: swap; }` : '',
+    zqmqw ? `  @font-face { font-family: 'ZQMQW'; src: url(${zqmqw}) format('truetype'); font-display: swap; }` : '',
+  ].filter(Boolean).join('\n')
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -376,70 +388,108 @@ ${figures}
 <title>溪溪成长影集 · 分享相册</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: system-ui, "Microsoft YaHei", sans-serif; background: #faf7f5; color: #3a3335; padding-bottom: 60px; }
-  /* 顶栏:复刻站内固定头部(标题+日期范围) */
-  .topbar { position: sticky; top: 0; z-index: 50; height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; background: rgba(255,255,255,.85); backdrop-filter: blur(8px); border-bottom: 1px solid #f0e4e2; }
-  .topbar-title { font-weight: 600; color: #a84b47; letter-spacing: 1px; }
-  .topbar-sub { font-size: 12px; color: #b9ada0; }
-  /* 欢迎横幅:轮播背景 + 白色蒙层 + 打字机文字,复刻 GalleryWelcomeBackground 结构 */
-  .hero { background: #fff; padding: 10px 14px; }
-  .hero-inner { position: relative; max-width: 932px; margin: 0 auto; overflow: hidden; border-radius: 12px; min-height: 120px; }
+${fontFaces}
+  body { font-family: system-ui, "Microsoft YaHei", sans-serif; background: #f0efeb; color: #1f2937; padding-bottom: 0; }
+  /* 顶栏:复刻站内固定头部(手写体标题 + 照片数;操作按钮为管理功能,离线版不提供) */
+  .topbar { position: sticky; top: 0; z-index: 50; background: rgba(255,255,255,.8); backdrop-filter: blur(12px); }
+  .topbar-inner { display: flex; align-items: center; gap: 8px 16px; height: 64px; }
+  .site-title { font-family: 'Bellamy Stevenson', cursive; font-weight: 400; font-size: 14px; color: #1f2937; cursor: default; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .site-count { font-size: 12px; color: #6b7280; white-space: nowrap; }
+  .count-suffix { display: none; }
+  .topbar-note { margin-left: auto; font-size: 12px; color: #9ca3af; white-space: nowrap; }
+  /* 欢迎横幅:全宽白条 + 圆角轮播容器 + 打字机手写体,复刻 GalleryWelcomeBackground/TypingAnimation */
+  .hero-strip { background: #fff; padding: 8px 0; }
+  .hero-container { max-width: 1920px; margin: 0 auto; padding: 0 40px; }
+  .hero-inner { position: relative; overflow: hidden; border-radius: 12px; min-height: 120px; }
   .hero-media { position: absolute; inset: 0; }
   .hero-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.5s ease; }
   .hero-slide.on { opacity: 1; }
   .hero-slide img { width: 100%; height: 100%; object-fit: cover; }
   .hero-wash { position: absolute; inset: 0; background: rgba(255,255,255,.6); }
-  .hero-text { position: relative; z-index: 10; padding: 26px 18px; text-align: center; font-size: 15px; line-height: 1.8; color: #5a4a48; white-space: pre-wrap; }
-  .type-cursor { color: #a84b47; animation: blink 1s step-end infinite; }
+  .hero-text { position: relative; z-index: 10; }
+  /* 隐藏全文占位:首帧即撑起容器高度,打字机绝对覆盖其上(与站内 invisible 占位同思路) */
+  .hero-ghost { font-family: 'ZQMQW', cursive; font-size: min(1.5vw, 1.125rem); line-height: min(2.5vw, 1.75rem); color: transparent; white-space: pre-line; padding: 12px 18px; }
+  .hero-typing { position: absolute; inset: 0; padding: 12px 18px; display: flex; align-items: center; justify-content: center; text-align: center; }
+  #welcome-text { font-family: 'ZQMQW', cursive; font-size: min(1.5vw, 1.125rem); line-height: min(2.5vw, 1.75rem); color: #1f2937; white-space: pre-line; text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .type-cursor { display: inline-block; width: 2px; height: 14px; margin-left: 2px; background: rgba(156,163,175,.4); opacity: .7; animation: blink 1s step-end infinite; }
   @keyframes blink { 50% { opacity: 0; } }
-  main { max-width: 960px; margin: 0 auto; padding: 0 14px; }
-  section h2 { font-size: 18px; margin: 34px 4px 12px; color: #7c5553; border-left: 4px solid #e8b4b2; padding-left: 10px; }
-  section h2 .count { font-size: 12px; color: #b9ada0; font-weight: normal; margin-left: 6px; }
-  /* 瀑布流:与站内影集浏览页同款(最短列放置,JS 按断点计算列数与卡高) */
+  /* 瀑布流:全宽布局(留白由脚本按断点设置),与站内 useMasonryConfig 同列数/间距/基准高度 */
+  .feed-main { padding: 0 40px 40px; }
   .masonry { position: relative; width: 100%; }
-  .masonry figure { position: absolute; margin: 0; background: #f3f4f6; border-radius: 8px; overflow: hidden; cursor: zoom-in; box-shadow: 0 1px 4px rgba(90,60,55,.08); }
+  .masonry figure { position: absolute; margin: 0; background: #f3f4f6; border-radius: 8px; overflow: hidden; cursor: zoom-in; }
   .masonry figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .video-poster-fallback { width: 100%; height: 100%; background: linear-gradient(135deg, #4a3f3d, #2e2826); }
-  .masonry figcaption, .masonry time { display: none; } /* 卡片纯图,描述在灯箱中展示 */
-  figure figcaption { font-size: 13px; line-height: 1.5; padding: 8px 10px 2px; word-break: break-all; }
-  figure figcaption.muted { padding-top: 0; }
-  figure time { display: block; font-size: 11px; color: #b9ada0; padding: 2px 10px 8px; }
-  footer { text-align: center; margin-top: 48px; font-size: 12px; color: #c4bab6; }
-  /* 灯箱 */
-  #lightbox { position: fixed; inset: 0; background: rgba(20,15,15,.94); display: none; z-index: 99; align-items: center; justify-content: center; flex-direction: column; }
-  #lightbox.open { display: flex; }
-  #lb-img { max-width: 96vw; max-height: 82vh; object-fit: contain; border-radius: 6px; }
-  #lb-video { display: none; max-width: 96vw; max-height: 82vh; border-radius: 6px; }
-  #lb-full { display: none; max-width: 96vw; max-height: 82vh; border-radius: 6px; }
-  .live-badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.45); color: #fff; font-size: 10px; padding: 2px 7px; border-radius: 999px; }
-  .video-badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.45); color: #fff; font-size: 10px; padding: 2px 8px; border-radius: 999px; }
   figure { position: relative; }
-  #lb-cap { color: #eee; margin-top: 12px; font-size: 14px; max-width: 90vw; text-align: center; line-height: 1.5; }
+  /* 视频中央播放按钮:复刻站内 SortablePhotoCard 的圆形半透明播放键 */
+  .video-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.5); backdrop-filter: blur(4px); box-shadow: 0 4px 6px rgba(0,0,0,.2); display: flex; align-items: center; justify-content: center; z-index: 2; pointer-events: none; }
+  .video-play svg { width: 24px; height: 24px; color: #fff; fill: #fff; margin-left: 4px; }
+  /* 实况徽标:右上角,复刻站内(黑底半透明圆角 + 光圈图标) */
+  .live-badge { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; background: rgba(0,0,0,.45); backdrop-filter: blur(4px); color: #fff; font-size: 10px; font-weight: 500; line-height: 1; padding: 4px 8px; border-radius: 999px; pointer-events: none; }
+  .live-badge svg { width: 12px; height: 12px; }
+  /* 悬停显示描述:复刻站内底部渐变浮层(仅指针设备) */
+  .hover-cap { display: none; }
+  @media (hover: hover) {
+    figure::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.5), transparent); opacity: 0; transition: opacity .2s; pointer-events: none; }
+    figure:hover::after { opacity: 1; }
+    figure:hover .hover-cap { display: block; position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 8px 16px; color: #fff; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+  }
+  footer { text-align: center; margin-top: 48px; padding-bottom: 24px; font-size: 12px; color: #c4bab6; }
+  /* 灯箱:复刻站内 PhotoModal(黑 80% 蒙层 + 描述/日期/计数居中) */
+  #lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; z-index: 99; align-items: center; justify-content: center; flex-direction: column; }
+  #lightbox.open { display: flex; }
+  #lb-img { max-width: 90vw; max-height: 82vh; object-fit: contain; border-radius: 6px; }
+  #lb-video { display: none; max-width: 90vw; max-height: 82vh; border-radius: 6px; }
+  #lb-full { display: none; max-width: 90vw; max-height: 82vh; border-radius: 6px; }
+  #lb-cap { color: #fff; margin-top: 10px; font-size: 14px; font-weight: 500; max-width: 90vw; text-align: center; line-height: 1.5; }
+  #lb-date { color: rgba(255,255,255,.7); margin-top: 4px; font-size: 12px; text-align: center; }
+  #lb-count { color: rgba(255,255,255,.7); margin-top: 6px; font-size: 12px; text-align: center; }
   #lightbox button { position: fixed; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: none; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; font-size: 20px; cursor: pointer; }
   #lightbox button:hover { background: rgba(255,255,255,.25); }
   #lb-prev { left: 12px; } #lb-next { right: 12px; }
   #lb-close { position: fixed; top: 14px; right: 14px; transform: none; width: 40px; height: 40px; }
+  @media (min-width: 640px) {
+    .topbar-inner { height: 72px; }
+    .site-title { font-size: 16px; }
+    .site-count { font-size: 14px; }
+    .count-suffix { display: inline; }
+    .video-play { width: 56px; height: 56px; }
+    .video-play svg { width: 28px; height: 28px; }
+    .live-badge { font-size: 12px; padding: 5px 10px; }
+  }
+  @media (min-width: 768px) { .site-title { font-size: 18px; } }
+  @media (min-width: 1024px) { .site-title { font-size: 20px; } }
+  @media (min-width: 1280px) { .site-title { font-size: 24px; } }
 </style>
 </head>
 <body>
 <nav class="topbar">
-  <span class="topbar-title">溪溪成长影集</span>
-  <span class="topbar-sub">${escapeHtml(firstDate)} — ${escapeHtml(lastDate)}</span>
+  <div class="topbar-inner">
+    <h1 class="site-title">${escapeHtml(SITE_TITLE)}</h1>
+    <span class="site-count">${meta.total}<span class="count-suffix">张照片</span></span>
+    <span class="topbar-note">离线分享版</span>
+  </div>
 </nav>
 
-<section class="hero">
-  <div class="hero-inner">
-    <div class="hero-media">
-      ${heroSlides}
-      ${heroFallback}
-      <div class="hero-wash"></div>
+<section class="hero-strip">
+  <div class="hero-container">
+    <div class="hero-inner">
+      <div class="hero-media">
+        ${heroSlides}
+        ${heroFallback}
+        <div class="hero-wash"></div>
+      </div>
+      <div class="hero-text">
+        <div class="hero-ghost" aria-hidden="true">${welcomeText}</div>
+        <div class="hero-typing"><span id="welcome-text" data-text="${welcomeText}"></span></div>
+      </div>
     </div>
-    <div class="hero-text"><span id="welcome-text" data-text="${escapeHtml(opts.welcomeMessage ?? WELCOME_MESSAGE)}"></span></div>
   </div>
 </section>
 
-<main>
-${sections}
+<main class="feed-main">
+  <div class="masonry">
+${figures}
+  </div>
 </main>
 <footer>由 溪溪成长影集 导出 · 本文件离线可用,双击即可浏览</footer>
 
@@ -450,6 +500,8 @@ ${sections}
   <video id="lb-video" muted loop playsinline></video>
   <video id="lb-full" controls playsinline></video>
   <div id="lb-cap"></div>
+  <div id="lb-date"></div>
+  <div id="lb-count"></div>
   <button id="lb-next" aria-label="下一张">›</button>
 </div>
 
@@ -539,7 +591,7 @@ export async function generateShareAlbum(
           id: p.id,
           dataUri,
           description: p.description?.trim() || '',
-          dateLabel: isNaN(d.getTime()) ? '' : fmtDate(d),
+          dateLabel: fmtDate(d),
           date: isNaN(d.getTime()) ? new Date(0) : d,
           __seq: seq,
           ...(isVideo ? { kind: 'video' as const } : { kind: 'image' as const }),
@@ -559,19 +611,6 @@ export async function generateShareAlbum(
   items.sort((a, b) => a.__seq - b.__seq)
   // 复刻站内瀑布流:按全局序号生成种子比例(与浏览页同形状)
   items.forEach((it, idx) => { it.ratio = getRandomHeightRatio(it.id, idx) })
-
-  // 按拍摄年月分组(items 已按日期降序,组序即时间倒序)
-  const groupsMap = new Map<string, MonthGroup>()
-  for (const it of items) {
-    const key = `${it.date.getFullYear()}-${String(it.date.getMonth() + 1).padStart(2, '0')}`
-    let g = groupsMap.get(key)
-    if (!g) {
-      g = { key, label: `${it.date.getFullYear()}年${it.date.getMonth() + 1}月`, items: [] }
-      groupsMap.set(key, g)
-    }
-    g.items.push(it)
-  }
-  const groups = Array.from(groupsMap.values())
 
   if (failed > 0) console.warn(`[share-album] 共跳过 ${failed} 张无法读取的照片`)
 
@@ -595,7 +634,7 @@ export async function generateShareAlbum(
 
   return {
     html: renderShareAlbumHtml(
-      groups,
+      items,
       { total: items.length, generatedAt: new Date() },
       {
         welcomeMessage: opts.welcomeMessage?.trim() || WELCOME_MESSAGE,

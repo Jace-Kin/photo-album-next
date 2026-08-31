@@ -1,5 +1,8 @@
 export const APP_NAME = '溪溪成长影集'
 
+// 站点展示标题(GalleryHeader 头部与导出分享相册顶栏共用)
+export const SITE_TITLE = "Xixi's Growth Journey"
+
 // 自动播放间隔:前端唯一来源。DB Settings.autoPlayInterval 是遗留未消费字段(supa 检验前后端零引用),勿双写。
 export const AUTO_PLAY_INTERVAL = 2700
 
