@@ -4,19 +4,25 @@
 
 ## 技术栈
 
-- **框架**: Next.js 16.2 (App Router + Turbopack) / React 19.2
+- **框架**: Next.js 16.3 (App Router + Turbopack) / React 19.2
 - **样式**: Tailwind CSS 4 / framer-motion 12
-- **数据库**: Prisma 7 + SQLite (better-sqlite3)
+- **数据库**: Prisma 7 + SQLite (better-sqlite3 / libsql adapter)
 - **图像处理**: sharp 0.35 / ffmpeg-static
+- **导出**: 单文件 HTML 分享相册 / PDF 成长册 (pdfkit) / 幻灯片视频 / 全量备份包
 - **AI**: Agnes / Sapiens vision (agnes-2.5-flash) 云端图像理解(默认关闭,编辑面板首次确认后单次触发)
 - **打包**: Electron 41 桌面端(electron-builder)/ Web 双形态
 - **鉴权**: 无状态 HMAC-SHA256 签名会话令牌 (`lib/session.ts`)
-- **测试**: Vitest 4
+- **测试**: Vitest 4 (单元) / Playwright (E2E)
+- **包管理器**: 仅允许 npm (`preinstall` 钩子强制，pnpm 体系已退场)
 
 ## 快速开始
 
+**一键启动（推荐）**: 双击 `start-site.cmd`（内部调用 `start-site.ps1`）。启动器会自动判断磁盘速度选 dev/prod 模式、避让占用端口、自动安装依赖 / 生成 Prisma Client / 补 `.env`、预热图片缓存并自动打开浏览器。运行中支持热键：`R` 重启 / `S` 停止 / `Q` 关窗留服（服务器转入后台继续运行）。
+
+**手动启动**:
+
 ```bash
-# 1. 安装依赖
+# 1. 安装依赖（npm 专用，preinstall 钩子会拒绝 pnpm/yarn）
 npm install
 
 # 2. 配置环境变量
@@ -107,6 +113,18 @@ npm run electron:build
 - 原生模块(sharp / better-sqlite3 / ffmpeg-static / @prisma)用 asarUnpack 解包
 - 单实例锁:第二窗口聚焦已有窗口而非抢端口
 
+## 导出功能（gallery 三点菜单 → 导出）
+
+导出范围 = 当前筛选结果。面板内可选是否包含实况（Live Photo）动效：
+
+| 类型 | 说明 | 后端路由 |
+|------|------|----------|
+| **HTML 分享相册** | 单文件 HTML，复刻站内瀑布流排版 + 影集页顶部，图片内嵌 base64，视频自包含，含实况动效（勾选后） | `app/api/export/album` |
+| **PDF 成长册** | pdfkit 排版生成 | `app/api/export/book` |
+| **幻灯片视频** | ffmpeg 合成，素材归一化 4 并发（约 10s） | `app/api/export/video` |
+| **JSON 数据** | 照片元数据 | 前端直接生成 |
+| **全量备份包** | 照片 / 数据库 / 配置完整备份，可用 `scripts/restore-backup.ts` 恢复 | `app/api/export/backup` |
+
 ## 内网穿透 (Tunnel)
 
 支持 ngrok 和 cloudflared 两种隧道方案，将本机影集暴露到公网（`lib/tunnel-service.ts`）：
@@ -117,11 +135,23 @@ npm run electron:build
 ## 测试与 Lint
 
 ```bash
-npm run test          # Vitest 单次运行
+npm run test          # Vitest 单次运行（tests/ 下 19 个测试文件）
 npm run test:watch    # Vitest 监听模式
+npm run test:e2e      # Playwright E2E（e2e/smoke.spec.ts 核心导航冒烟）
 npm run lint          # ESLint (eslint-config-next flat config)
 npx tsc --noEmit      # 类型检查
 ```
+
+## 慢盘 / 完整性自检
+
+项目位于 USB 慢盘时，写入中断可能产生"零填充"损坏文件（文件头全 0x00）。提供两个自检脚本：
+
+```bash
+node scripts/check-node-modules.js [--fix]   # 扫描 node_modules 损坏包（零填充/解析失败），--fix 删除损坏包后需 npm install 修复
+node scripts/check-media-integrity.js        # 扫描 public 下媒体文件（photos/_videothumbs/_motionclips）的零填充损坏
+```
+
+启动器 `start-site.ps1` 已内置 node_modules 完整性预检。
 
 ## 常用 Prisma 命令
 
@@ -148,14 +178,15 @@ npm run db:migrate    # 生成并应用增量迁移,SQL 入库可追溯、可在
 
 ```
 app/
-  api/              # 后端路由（photos CRUD、auth、AI、tunnel、listen1 音乐代理）
+  api/              # 后端路由（photos CRUD、auth、AI、export、collage、tunnel、listen1 音乐代理）
   gallery/          # 影集页
   page.tsx          # 首页（欢迎页 + 轮播）
 components/
   gallery/          # 照片网格、模态、流式加载
   editor/           # 上传与编辑面板
+  export/           # 导出面板（HTML 相册 / PDF / 视频 / 备份）
   welcome/          # 欢迎页动画与标题
-  music/            # 音乐播放器
+  music/            # 音乐播放器（Listen1 iframe 桥接）
   share/            # 分享链接生成
   filter/           # 标签/日期筛选
 lib/
@@ -166,6 +197,10 @@ lib/
 prisma/
   schema.prisma     # 数据模型（Photo / Tag / PhotoTag / ShareLink / Settings / DeletedPhoto）
   seed.ts           # 初始数据
+scripts/            # 工具脚本（密码设置、备份恢复、完整性自检、保护文件校验）
+e2e/                # Playwright E2E
+tests/              # Vitest 单元测试
+start-site.cmd / start-site.ps1  # 一键启动器（受保护，严禁修改）
 ```
 
 ## 注意事项
