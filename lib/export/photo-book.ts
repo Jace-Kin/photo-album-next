@@ -103,14 +103,18 @@ async function buildAsset(photo: Photo, absPath: string, quality: { w: number; q
   const meta = await sharp(buf).metadata()
   const d = new Date(photo.exifDate || photo.date)
   const valid = !isNaN(d.getTime())
+  // 本地日期(与 fmtDay/月标签一致):UTC 切天会把凌晨照片归错组(会审 P2-6)
+  const y = valid ? d.getFullYear() : 0
+  const mo = valid ? d.getMonth() + 1 : 0
+  const day = valid ? d.getDate() : 0
   return {
     photo,
     jpeg: buf,
     width: meta.width || 1,
     height: meta.height || 1,
-    dayKey: valid ? d.toISOString().slice(0, 10) : 'unknown',
+    dayKey: valid ? `${y}-${String(mo).padStart(2, '0')}-${String(day).padStart(2, '0')}` : 'unknown',
     dateLabel: valid ? fmtDay(d) : '',
-    monthKey: valid ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` : 'unknown',
+    monthKey: valid ? `${y}-${String(mo).padStart(2, '0')}` : 'unknown',
   }
 }
 
@@ -191,16 +195,27 @@ export async function generatePhotoBook(
   }
 
   /** 量取/绘制描述文字,返回实际高度 */
+  // 量测辅助:heightOfString 返回点数,truncateToLines 约定行数——
+  // 用单字符在极宽容器下的高度求出行高(含 lineGap),换算成行数(会审 P1-2)
+  const lineHeightOf = (() => {
+    doc.font('cn').fontSize(8.5)
+    return doc.heightOfString('测', { width: 10000, lineGap: 1.5 })
+  })()
+  const measureLines = (t: string, w: number): number => {
+    doc.font('cn').fontSize(8.5)
+    return doc.heightOfString(t, { width: w, lineGap: 1.5 }) / lineHeightOf
+  }
+
   function captionHeight(text: string, width: number): number {
     if (!text) return 0
+    const capped = truncateToLines(text, width, CAPTION_MAX_LINES, measureLines)
     doc.font('cn').fontSize(8.5)
-    const capped = truncateToLines(text, width, CAPTION_MAX_LINES, (t, w) => doc.heightOfString(t, { width: w }))
-    return doc.heightOfString(capped, { width }) + 4
+    return doc.heightOfString(capped, { width, lineGap: 1.5 }) + 4
   }
   function drawCaption(text: string, x: number, y: number, width: number): number {
     if (!text) return 0
     doc.font('cn').fontSize(8.5).fillColor('#4a4340')
-    const capped = truncateToLines(text, width, CAPTION_MAX_LINES, (t, w) => doc.heightOfString(t, { width: w }))
+    const capped = truncateToLines(text, width, CAPTION_MAX_LINES, measureLines)
     doc.text(capped, x, y, { width, lineGap: 1.5 })
     return captionHeight(text, width)
   }
@@ -276,7 +291,14 @@ export async function generatePhotoBook(
         const imgH = Math.min(CELL_H_CAP, (cellW * a.height) / a.width)
         const cellH = imgH + (capH > 0 ? capH + 4 : 0)
 
-        flushPageIfNeeded(cellH + 6)
+        if (y + cellH > bottomY) {
+          // 换页时必须重置行状态:rowMaxBottom 残留旧页值会让换页后每页只放一行;
+          // 半行跨页(col===1)时列位也归零,避免孤立左列(会审 P1-5)
+          doc.addPage()
+          y = MARGIN.top
+          rowMaxBottom = y
+          col = 0
+        }
         const x = MARGIN.left + col * (cellW + GAP)
         drawCover(a, x, y, cellW, imgH)
         if (a.photo.livePhotoVideoPath) {

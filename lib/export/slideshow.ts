@@ -51,7 +51,8 @@ export function buildFilterScript(
   return { script: parts.join(';\n'), mapLabel: `[${acc}]`, totalSec }
 }
 
-/** 预归一化:cover 裁切到 2400×1350 JPEG(zoompan 的放大余量)。返回按输入顺序的文件路径列表。 */
+/** 预归一化:cover 裁切到 2400×1350 JPEG(zoompan 的放大余量)。返回按输入顺序的文件路径列表。
+ * 单张失败跳过(坏文件不毁任务),返回前过滤空洞(会审 P2-9)。 */
 export async function normalizeImages(
   photos: Array<{ id: string; path: string }>,
   absPathOf: (webPath: string) => string,
@@ -61,25 +62,34 @@ export async function normalizeImages(
   await fs.mkdir(workDir, { recursive: true })
   // 4 并发(sharp 走 libuv 线程池):串行 100 张需 30~50s,并发后 ~10s
   const CONCURRENCY = 4
-  const out: string[] = new Array(photos.length)
+  const out: (string | undefined)[] = new Array(photos.length)
   let cursor = 0
   let done = 0
+  let failed = 0
   async function worker() {
     while (cursor < photos.length) {
       const seq = cursor++
       const target = path.join(workDir, `img_${seq}.jpg`)
-      await sharp(absPathOf(photos[seq].path))
-        .rotate()
-        .resize(2400, 1350, { fit: 'cover', position: 'attention' })
-        .jpeg({ quality: 88 })
-        .toFile(target)
-      out[seq] = target
+      try {
+        await sharp(absPathOf(photos[seq].path))
+          .rotate()
+          .resize(2400, 1350, { fit: 'cover', position: 'attention' })
+          .jpeg({ quality: 88 })
+          .toFile(target)
+        out[seq] = target
+      } catch (error) {
+        failed++
+        console.warn(`[slideshow] 素材跳过 ${photos[seq].path}:`, (error as Error).message)
+      }
       done++
       onProgress?.(done, photos.length)
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, photos.length) }, worker))
-  return out
+  const clean = out.filter((p): p is string => !!p)
+  if (clean.length === 0) throw new Error('所有照片均无法读取,无法生成幻灯片')
+  if (failed > 0) console.warn(`[slideshow] 共跳过 ${failed} 张`)
+  return clean
 }
 
 /**
@@ -123,8 +133,16 @@ export async function encodeSlideshow(
     const ff = spawn(ffmpegPath as string, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
     let stderr = ''
     let actualSec = 0
+    // watchdog:10 分钟无进度输出视为挂起,强杀兜底(会审 P2-7)
+    let lastProgress = Date.now()
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastProgress > 10 * 60 * 1000) {
+        ff.kill('SIGKILL')
+      }
+    }, 30_000)
     ff.stderr.on('data', (c: Buffer) => {
       stderr += c.toString()
+      lastProgress = Date.now()
       for (const line of stderr.split('\n')) {
         const m = line.match(/out_time_us=(\d+)/)
         if (m) {
@@ -134,8 +152,9 @@ export async function encodeSlideshow(
       }
       stderr = stderr.slice(stderr.lastIndexOf('\n') + 1) // 只留未解析尾巴
     })
-    ff.on('error', reject)
+    ff.on('error', (e) => { clearInterval(watchdog); reject(e) })
     ff.on('close', (code) => {
+      clearInterval(watchdog)
       if (code === 0) {
         onProgress?.(1)
         resolve({ totalSec, actualSec })

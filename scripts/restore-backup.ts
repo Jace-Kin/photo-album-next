@@ -43,7 +43,10 @@ async function main() {
   }
 
   // 1. 拷贝媒体文件到 public/
+  // 原子落盘(先写 .tmp 再 rename):中断留下的半截文件不会冒充完整文件;
+  // 已存在但大小不一致(上次中断的截断文件)也会重拷覆盖(会审 P2-13)
   let copied = 0
+  let repaired = 0
   for (const f of manifest.files) {
     if (!f.webPath) continue
     const dest = path.join(process.cwd(), 'public', f.webPath)
@@ -52,12 +55,17 @@ async function main() {
       console.warn(`备份包内缺失: ${f.entry}`)
       continue
     }
-    if (existsSync(dest)) continue // 已存在不覆盖
+    const srcSize = (await fs.stat(src)).size
+    const destSize = existsSync(dest) ? (await fs.stat(dest)).size : -1
+    if (destSize === srcSize) continue // 完整一致,跳过
+    if (destSize >= 0) repaired++
     await fs.mkdir(path.dirname(dest), { recursive: true })
-    await fs.copyFile(src, dest)
+    const tmp = dest + '.restoring'
+    await fs.copyFile(src, tmp)
+    await fs.rename(tmp, dest)
     copied++
   }
-  console.log(`媒体文件: 拷贝 ${copied} 个(其余已存在)`)
+  console.log(`媒体文件: 拷贝 ${copied} 个(其中修复残缺 ${repaired} 个,其余已存在且完整)`)
 
   // 2. 重建 Photo 记录(按 filename 幂等)
   const photoFiles = manifest.files.filter((f) => f.photoId)
@@ -89,6 +97,7 @@ async function main() {
           exifDate: m.exifDate ? new Date(m.exifDate as string) : null,
           description: (m.description as string) || null,
           order: (m.order as number) ?? 0,
+          isCover: (m.isCover as boolean) ?? false,
           type: (m.type as string) || 'image',
           livePhotoVideoPath: (m.livePhotoVideoPath as string) || null,
           thumbnailPath: (m.thumbnailPath as string) || null,
@@ -104,6 +113,20 @@ async function main() {
       created++
     }
     console.log(`重建记录: 新建 ${created} 条(其余已存在)`)
+
+    // 回填非凭据设置(欢迎语等;凭据在备份端已剥离,不会出现在这里)
+    if (manifest.settings && Object.keys(manifest.settings).length > 0) {
+      const { id: _id, updatedAt: _u, ...rest } = manifest.settings as Record<string, unknown>
+      const safe = Object.fromEntries(Object.entries(rest).filter(([k]) => !/hash/i.test(k)))
+      if (Object.keys(safe).length > 0) {
+        await prisma.settings.upsert({
+          where: { id: 'default' },
+          update: safe,
+          create: { id: 'default', ...safe },
+        })
+        console.log(`设置回填: ${Object.keys(safe).join(', ')}`)
+      }
+    }
   }
 
   console.log('恢复完成。')

@@ -271,7 +271,9 @@ export default function PhotoModal({
     }
   }, [isLivePlaying, photo?.id])
 
-  const isVideo = photo.filename.toLowerCase().endsWith('.mp4') || photo.filename.toLowerCase().endsWith('.mov')
+  // 以库内 type 为准(webm 等扩展名不在 mp4/mov 白名单,按扩展名判定会走图片
+  // 渲染导致优化器报错且自动播放等 ended 永不触发——会审 P1-4)
+  const isVideo = photo.type === 'video' || ['.mp4', '.mov', '.webm'].includes(photo.filename.toLowerCase().slice(photo.filename.lastIndexOf('.')))
 
   const maxContainerWidth = windowSize.width * 0.9
   const maxContainerHeight = windowSize.height * 0.9

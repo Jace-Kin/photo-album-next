@@ -141,6 +141,8 @@ export function useListen1Bridge(): Listen1Bridge {
   // 避免 onLoad 触发时 useState 的 state 更新尚未提交导致 getDoc/getWin 返回 null。
   const iframeEl = useRef<HTMLIFrameElement | null>(null)
   const localMusicTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  // 初始化重试链 timer:iframe 重载时取消上一轮(会审 P2-15)
+  const initRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [ready, setReady] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentPlaying, setCurrentPlaying] = useState<Listen1Song | null>(null)
@@ -664,6 +666,12 @@ const navSongs = extractScopeArray<Listen1Song>(navScope, 'songs') || []
 
     let tries = 0
     const maxTries = 40 // 最多重试 40 次 × 200ms = 8s
+    // 重试链的 timer id:iframe 重载时先取消上一轮未完成链,防止双链各注册
+    // 一份 listener 并各起一个 3s 同步定时器(会审 P2-15)
+    if (initRetryTimerRef.current) {
+      clearTimeout(initRetryTimerRef.current)
+      initRetryTimerRef.current = null
+    }
     const tryInit = () => {
       tries++
       const w = getWin()
@@ -699,8 +707,10 @@ const navSongs = extractScopeArray<Listen1Song>(navScope, 'songs') || []
         setReady(true)
         // 从服务端加载收藏数据(确保跨端口重启后数据不丢失)
         loadFavoritesFromServer()
-        // 从服务端恢复本地音乐数据 + 定期同步
+        // 从服务端恢复本地音乐数据 + 定期同步;重建定时器前先清旧的,
+        // 防止 iframe 重载后旧 interval 失去引用而泄漏
         loadLocalMusicFromServer()
+        if (localMusicTimerRef.current) clearInterval(localMusicTimerRef.current)
         const localMusicTimer = setInterval(() => {
           syncLocalMusicToServer()
         }, 3000) // 每 3 秒同步一次本地音乐数据到服务端
@@ -708,7 +718,9 @@ const navSongs = extractScopeArray<Listen1Song>(navScope, 'songs') || []
         localMusicTimerRef.current = localMusicTimer
         return
       }
-      if (tries < maxTries) setTimeout(tryInit, 200)
+      if (tries < maxTries) {
+        initRetryTimerRef.current = setTimeout(tryInit, 200)
+      }
     }
     tryInit()
   }, [getDoc, getWin, loadFavoritesFromServer, loadLocalMusicFromServer, syncLocalMusicToServer])
@@ -751,6 +763,10 @@ const navSongs = extractScopeArray<Listen1Song>(navScope, 'songs') || []
       if (localMusicTimerRef.current) {
         clearInterval(localMusicTimerRef.current)
         localMusicTimerRef.current = null
+      }
+      if (initRetryTimerRef.current) {
+        clearTimeout(initRetryTimerRef.current)
+        initRetryTimerRef.current = null
       }
     }
   }, [])

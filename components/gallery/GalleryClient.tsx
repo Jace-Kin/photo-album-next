@@ -194,6 +194,19 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
     }
   }, [isAutoPlaying, isModalOpen, filteredPhotos.length, nextPhoto])
 
+  // 开启自动播放时若当前视频已处于 ended 状态,ended 不会再触发——立即推进
+  // (单视频集 nextPhoto 取模回原位,效果即重新播放,不会停摆;会审 P2-14)
+  const handleAutoPlayToggleFixed = useCallback(() => {
+    const wasPlaying = isAutoPlaying
+    toggleAutoPlay()
+    if (!wasPlaying && isModalOpen && isCurrentVideo) {
+      const v = document.querySelector('video[controls]') as HTMLVideoElement | null
+      if (v && v.ended) {
+        nextPhoto(filteredPhotos.length)
+      }
+    }
+  }, [isAutoPlaying, isModalOpen, isCurrentVideo, toggleAutoPlay, nextPhoto, filteredPhotos.length])
+
   const handlePhotoClick = useCallback((index: number) => {
     openModal(index, filteredPhotos)
   }, [openModal, filteredPhotos])
@@ -539,7 +552,7 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
           currentIndex={currentPhotoIndex}
           total={filteredPhotos.length}
           isAutoPlaying={isAutoPlaying}
-          onAutoPlayToggle={toggleAutoPlay}
+          onAutoPlayToggle={handleAutoPlayToggleFixed}
           onVideoEnded={handleVideoEnded}
           scrollToCurrentPhoto={() => scrollToCurrentPhoto(filteredPhotos)}
           animationOrigin={animationOrigin}

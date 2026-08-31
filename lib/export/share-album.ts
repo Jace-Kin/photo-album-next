@@ -165,10 +165,13 @@ function figureHtml(item: AlbumItem, index: number): string {
   const videoAttr = isVideo && item.videoDataUri ? ` data-video="${item.videoDataUri}"` : ''
   const kindAttr = ` data-kind="${isVideo ? 'video' : 'image'}"`
   const badge = item.liveDataUri ? '<span class="live-badge">实况</span>' : isVideo ? '<span class="video-badge">▶</span>' : ''
-  // 视频卡:封面图 + 播放角标(点击灯箱播放带声音的完整视频)
+  // 视频卡:封面图 + 播放角标;封面缺失时用深色占位块(空 src 会按当前页
+  // URL 解析成 404 破图——会审 P2-11)
   const img = isVideo && item.posterDataUri
     ? `<img src="${item.posterDataUri}" alt="${escapeHtml(item.description || '视频')}" loading="lazy">`
-    : `<img src="${item.dataUri}" alt="${escapeHtml(item.description || '照片')}" loading="lazy">`
+    : isVideo
+      ? `<div class="video-poster-fallback"></div>`
+      : `<img src="${item.dataUri}" alt="${escapeHtml(item.description || '照片')}" loading="lazy">`
   // data-ratio 供内联瀑布流脚本计算卡高;描述/日期仅存于灯箱,卡片与站内一致为纯图
   return `    <figure data-idx="${index}" data-ratio="${item.ratio ?? 1}"${kindAttr}${liveAttr}${videoAttr} loading-lazy>
       ${badge}${img}
@@ -352,8 +355,11 @@ export function renderShareAlbumHtml(
     ? '<div class="hero-slide on" style="background:linear-gradient(135deg,#f5d0cf,#e8b4b2)"></div>'
     : ''
 
+  // data-idx 必须是跨组全局下标:灯箱脚本按全文档 figure 顺序收集数组,
+  // 用组内索引会导致第二个月起点击打开错误照片(会审 P1-1)
+  let globalIdx = 0
   const sections = groups.map((g) => {
-    const figures = g.items.map((it, i) => figureHtml(it, i)).join('\n')
+    const figures = g.items.map((it) => figureHtml(it, globalIdx++)).join('\n')
     return `  <section>
     <h2>${escapeHtml(g.label)} <span class="count">${g.items.length} 张</span></h2>
     <div class="masonry">
@@ -393,6 +399,7 @@ ${figures}
   .masonry { position: relative; width: 100%; }
   .masonry figure { position: absolute; margin: 0; background: #f3f4f6; border-radius: 8px; overflow: hidden; cursor: zoom-in; box-shadow: 0 1px 4px rgba(90,60,55,.08); }
   .masonry figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .video-poster-fallback { width: 100%; height: 100%; background: linear-gradient(135deg, #4a3f3d, #2e2826); }
   .masonry figcaption, .masonry time { display: none; } /* 卡片纯图,描述在灯箱中展示 */
   figure figcaption { font-size: 13px; line-height: 1.5; padding: 8px 10px 2px; word-break: break-all; }
   figure figcaption.muted { padding-top: 0; }
@@ -489,6 +496,14 @@ export async function generateShareAlbum(
   // 并行压图:sharp 走 libuv 线程池(默认 4),串行 248 张需 ~5 分钟,4 并发约 1~2 分钟
   const CONCURRENCY = 4
   let cursor = 0
+  // 视频转码内存峰值高(产物 chunks+base64 常驻),跨 worker 串行执行,
+  // 避免 4 个长视频并发把 RSS 推上数 GB(会审 P2-10)
+  let videoLock: Promise<void> = Promise.resolve()
+  const withVideoLock = <T,>(fn: () => Promise<T>): Promise<T> => {
+    const run = videoLock.then(fn, fn)
+    videoLock = run.then(() => undefined, () => undefined)
+    return run
+  }
   async function worker() {
     while (cursor < sorted.length) {
       const seq = cursor++
@@ -502,8 +517,8 @@ export async function generateShareAlbum(
         let videoDataUri: string | undefined
         let posterDataUri: string | undefined
         if (isVideo) {
-          // 视频:封面(优先已有缩略图)+ 完整视频(720p 带声音)
-          videoDataUri = await transcodeVideoWithAudio(abs)
+          // 视频:封面(优先已有缩略图)+ 完整视频(720p 带声音,串行转码)
+          videoDataUri = await withVideoLock(() => transcodeVideoWithAudio(abs))
           if (p.thumbnailPath) {
             try { posterDataUri = await buildPhotoDataUri(absPathOf(p.thumbnailPath)) } catch { /* 封面失败不阻塞 */ }
           }

@@ -9,6 +9,8 @@ import {
 import type { Photo } from '@/types'
 import path from 'path'
 import { promises as fs } from 'fs'
+import { createReadStream } from 'fs'
+import { Readable } from 'stream'
 
 // 幻灯片视频导出(方案 D):编码耗时数分钟,采用后台任务模式——
 // POST 启动任务返回 jobId;GET ?job= 轮询进度;GET ?job=&download=1 下载成品。
@@ -28,19 +30,27 @@ interface VideoJob {
 
 const jobs = new Map<string, VideoJob>()
 
-/** 清理 24 小时前的成品与工作目录 */
+/** 清理 24 小时前的成品/工作目录与对应任务;
+ * error 任务与卡死任务按 startedAt 一并清扫(它们没有 file 可反查,会审 P2-7)。 */
 async function cleanupOld() {
+  const now = Date.now()
+  for (const [id, job] of jobs) {
+    const stale = now - job.startedAt > 24 * 3600 * 1000
+    const stuck = job.status === 'processing' && now - job.startedAt > 30 * 60 * 1000
+    if (stale || stuck) {
+      jobs.delete(id)
+      if (job.file) {
+        await fs.rm(path.dirname(job.file), { recursive: true, force: true }).catch(() => {})
+      }
+    }
+  }
   const dir = path.join(process.cwd(), 'temp', 'exports')
   try {
     const items = await fs.readdir(dir)
-    const now = Date.now()
     for (const item of items) {
       const stat = await fs.stat(path.join(dir, item))
       if (now - stat.mtimeMs > 24 * 3600 * 1000) {
         await fs.rm(path.join(dir, item), { recursive: true, force: true })
-        for (const [id, job] of jobs) {
-          if (job.file && job.file.includes(item)) jobs.delete(id)
-        }
       }
     }
   } catch {
@@ -130,12 +140,15 @@ export async function GET(request: NextRequest) {
     if (job.status !== 'done' || !job.file) {
       return NextResponse.json({ success: false, error: '任务尚未完成' }, { status: 400 })
     }
-    const file = await fs.readFile(job.file)
+    // 流式返回:成品可达 100~300MB,readFile 会双倍内存尖峰(会审 P2-8)
+    const stat = await fs.stat(job.file)
+    const nodeStream = createReadStream(job.file)
     const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-    return new NextResponse(new Uint8Array(file), {
+    return new NextResponse(Readable.toWeb(nodeStream) as unknown as ReadableStream, {
       status: 200,
       headers: {
         'Content-Type': 'video/mp4',
+        'Content-Length': String(stat.size),
         'Content-Disposition': `attachment; filename="slideshow-${stamp}.mp4"; filename*=UTF-8''${encodeURIComponent(`溪溪幻灯片-${stamp}.mp4`)}`,
         'Cache-Control': 'no-store',
       },
