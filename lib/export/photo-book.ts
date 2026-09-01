@@ -4,18 +4,31 @@ import { existsSync } from 'fs'
 import path from 'path'
 import type { Photo } from '@/types'
 
-// PDF 成长册排版引擎(方案 C):
-// A4 竖版,按"天"聚合图文:单图大版式/多图两栏网格,描述文字随图,月度章节页,
-// 封面 + 页脚页码。排版规则:天单位尽量不跨页拆散、留白优先于塞满。
-// 中文字体:读系统微软雅黑(无则回退黑体),无需下载字体文件。
+// PDF 成长册排版引擎(方案 C · 设计版):
+// A4 竖版。设计语言与站内一致:奶油底 + 酒红主色 + 玫瑰粉装饰 + 细线分隔。
+// 结构:全出血封面(大图暗化渐变+白字标题) -> 月份章节页(超大月份数字水印+底部缩略条)
+//   -> 按天图文页(日期页眉+两栏等高网格/单图大版式,圆角照片,视频中央播放键)
+//   -> 结尾页。页脚页码。
+// 中文字体:读系统微软等线(无则回退华文细黑),无需下载字体文件。
 
 const PAGE = { w: 595.28, h: 841.89 }
 const MARGIN = { top: 56, bottom: 56, left: 48, right: 48 }
 const CONTENT_W = PAGE.w - MARGIN.left - MARGIN.right
-const GAP = 10
-const CELL_H_CAP = 240 // 两栏网格单图高度上限
+const GAP = 12
+const CELL_H_CAP = 235 // 两栏网格单图高度上限
 const BIG_IMG_H_CAP = 400 // 单图版式高度上限
 const CAPTION_MAX_LINES = 4
+
+// 色板(与站内主题一致)
+const C = {
+  ink: '#3d3532', // 正文
+  wine: '#a84b47', // 主色:标题/章节
+  rose: '#e8b4b2', // 装饰线
+  cream: '#faf7f5', // 章节页底色
+  muted: '#9b8f92', // 次要文字
+  hairline: '#eadfd9', // 细分隔线
+  caption: '#5a4f4c', // 图注
+}
 
 export interface BookAsset {
   photo: Photo
@@ -78,7 +91,7 @@ export function truncateToLines(
   return cut + '…'
 }
 
-const fmtDay = (d: Date) => `${d.getMonth() + 1}月${d.getDate()}日`
+const fmtDay = (d: Date) => `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
 
 /** 按天分组(输入需已按拍摄时间降序)。 */
 export function groupByDay(assets: BookAsset[]): DayGroup[] {
@@ -155,15 +168,16 @@ export async function generatePhotoBook(
 
   // 2. 组册:按月 -> 按天
   const days = groupByDay(assets)
-  const monthMap = new Map<string, { label: string; days: DayGroup[]; count: number }>()
+  const monthMap = new Map<string, { label: string; monthNum: string; days: DayGroup[]; assets: BookAsset[]; count: number }>()
   for (const day of days) {
     let m = monthMap.get(day.monthKey)
     if (!m) {
       const [y, mo] = day.monthKey.split('-')
-      m = { label: `${y}年${Number(mo)}月`, days: [], count: 0 }
+      m = { label: `${y}年${Number(mo)}月`, monthNum: mo, days: [], assets: [], count: 0 }
       monthMap.set(day.monthKey, m)
     }
     m.days.push(day)
+    m.assets.push(...day.assets)
     m.count += day.assets.length
   }
   const months = Array.from(monthMap.values())
@@ -184,76 +198,146 @@ export async function generatePhotoBook(
 
   const bottomY = PAGE.h - MARGIN.bottom
 
-  /** 把图按 cover 裁切画进框 */
-  function drawCover(a: BookAsset, x: number, y: number, w: number, h: number) {
+  // ── 绘制工具 ──
+  /** 把图按 cover 裁切画进框(可圆角) */
+  function drawCover(a: BookAsset, x: number, y: number, w: number, h: number, radius = 0) {
     const r = computeCoverRect(a.width, a.height, w, h)
     doc.save()
-    doc.rect(x, y, w, h).clip()
+    if (radius > 0) doc.roundedRect(x, y, w, h, radius).clip()
+    else doc.rect(x, y, w, h).clip()
     doc.image(a.jpeg, x + r.x, y + r.y, { width: r.w, height: r.h })
     doc.restore()
-    doc.rect(x, y, w, h).lineWidth(0.5).strokeColor('#e8e0dd').stroke()
   }
 
-  /** 量取/绘制描述文字,返回实际高度 */
+  function hairline(x1: number, y: number, x2: number, color = C.hairline, width = 0.8) {
+    doc.save().moveTo(x1, y).lineTo(x2, y).lineWidth(width).strokeColor(color).stroke().restore()
+  }
+
+  /** 视频封面上的中央播放键(半透明圆 + 白三角) */
+  function drawPlayBadge(cx: number, cy: number, r = 20) {
+    doc.save()
+    doc.fillOpacity(0.5).circle(cx, cy, r).fill('#000')
+    doc.restore()
+    doc.save()
+    doc.moveTo(cx - r * 0.32, cy - r * 0.5).lineTo(cx + r * 0.55, cy).lineTo(cx - r * 0.32, cy + r * 0.5).closePath().fill('#ffffff')
+    doc.restore()
+  }
+
+  /** 实况徽标(酒红胶囊) */
+  function drawLiveBadge(x: number, y: number) {
+    doc.save()
+    doc.fillOpacity(0.78).roundedRect(x, y, 34, 15, 7.5).fill(C.wine)
+    doc.restore()
+    doc.font('cn-bold').fontSize(7.5).fillColor('#ffffff')
+    doc.text('实况', x, y + 3.6, { width: 34, align: 'center', lineBreak: false })
+  }
+
   // 量测辅助:heightOfString 返回点数,truncateToLines 约定行数——
   // 用单字符在极宽容器下的高度求出行高(含 lineGap),换算成行数(会审 P1-2)
   const lineHeightOf = (() => {
-    doc.font('cn').fontSize(8.5)
-    return doc.heightOfString('测', { width: 10000, lineGap: 1.5 })
+    doc.font('cn').fontSize(9)
+    return doc.heightOfString('测', { width: 10000, lineGap: 2 })
   })()
-  const measureLines = (t: string, w: number): number => {
-    doc.font('cn').fontSize(8.5)
-    return doc.heightOfString(t, { width: w, lineGap: 1.5 }) / lineHeightOf
+  const measureLines = (t: string, w: number, size = 9): number => {
+    doc.font('cn').fontSize(size)
+    return doc.heightOfString(t, { width: w, lineGap: 2 }) / lineHeightOf
   }
 
-  function captionHeight(text: string, width: number): number {
+  function captionHeight(text: string, width: number, size = 9): number {
     if (!text) return 0
-    const capped = truncateToLines(text, width, CAPTION_MAX_LINES, measureLines)
-    doc.font('cn').fontSize(8.5)
-    return doc.heightOfString(capped, { width, lineGap: 1.5 }) + 4
+    const capped = truncateToLines(text, width, CAPTION_MAX_LINES, (t, w) => measureLines(t, w, size))
+    doc.font('cn').fontSize(size)
+    return doc.heightOfString(capped, { width, lineGap: 2 }) + 3
   }
-  function drawCaption(text: string, x: number, y: number, width: number): number {
+  function drawCaption(text: string, x: number, y: number, width: number, size = 9): number {
     if (!text) return 0
-    doc.font('cn').fontSize(8.5).fillColor('#4a4340')
-    const capped = truncateToLines(text, width, CAPTION_MAX_LINES, measureLines)
-    doc.text(capped, x, y, { width, lineGap: 1.5 })
-    return captionHeight(text, width)
+    doc.font('cn').fontSize(size).fillColor(C.caption)
+    const capped = truncateToLines(text, width, CAPTION_MAX_LINES, (t, w) => measureLines(t, w, size))
+    doc.text(capped, x, y, { width, lineGap: 2 })
+    return captionHeight(text, width, size)
   }
 
-  // ── 封面 ──
+  // ════ 封面:全出血大图 + 暗化渐变 + 白字标题 ════
   const cover = assets[0]
-  const coverH = 470
-  drawCover(cover, MARGIN.left, MARGIN.top, CONTENT_W, coverH)
-  doc.font('cn-bold').fontSize(26).fillColor('#a84b47')
-  doc.text(title, MARGIN.left, MARGIN.top + coverH + 40, { width: CONTENT_W, align: 'center' })
+  const coverRect = computeCoverRect(cover.width, cover.height, PAGE.w, PAGE.h)
+  doc.image(cover.jpeg, coverRect.x, coverRect.y, { width: coverRect.w, height: coverRect.h })
+  // 顶部浅、底部深的暗化渐变,保证文字可读(与站内首页 bg-gradient-welcome 同思路)
+  const shade = doc.linearGradient(0, 0, 0, PAGE.h)
+  shade.stop(0, '#000000', 0.42).stop(0.45, '#000000', 0.12).stop(1, '#000000', 0.66)
+  doc.rect(0, 0, PAGE.w, PAGE.h).fill(shade)
+
+  doc.font('cn').fontSize(9).fillColor('#ffffff')
+  doc.text('G R O W T H   M E M O R Y   B O O K', 0, 64, { width: PAGE.w, align: 'center', characterSpacing: 2 })
+  doc.save().fillOpacity(0.75)
+  hairline(PAGE.w / 2 - 26, 86, PAGE.w / 2 + 26, C.rose, 1.2)
+  doc.restore()
+
+  const titleY = PAGE.h * 0.68
+  doc.save().fillOpacity(0.9)
+  hairline(PAGE.w / 2 - 30, titleY - 26, PAGE.w / 2 + 30, C.rose, 1.2)
+  doc.restore()
+  doc.font('cn-bold').fontSize(32).fillColor('#ffffff')
+  doc.text(title, 0, titleY, { width: PAGE.w, align: 'center' })
   const first = assets[assets.length - 1]
   const last = assets[0]
-  doc.font('cn').fontSize(10).fillColor('#9b8f92')
+  doc.font('cn').fontSize(10.5).fillColor('#ffffff')
   doc.text(
     `${first.dateLabel || first.dayKey} — ${last.dateLabel || last.dayKey} · 共 ${assets.length} 个瞬间`,
-    MARGIN.left,
-    MARGIN.top + coverH + 76,
-    { width: CONTENT_W, align: 'center' },
+    0, titleY + 48, { width: PAGE.w, align: 'center' },
   )
 
-  // ── 月份章节 ──
+  // ════ 月份章节页:奶油底 + 超大月份数字水印 + 底部缩略条 ════
   for (const month of months) {
     doc.addPage()
-    const midY = PAGE.h * 0.38
-    doc.font('cn-bold').fontSize(30).fillColor('#a84b47')
-    doc.text(month.label, MARGIN.left, midY, { width: CONTENT_W, align: 'center' })
-    doc.font('cn').fontSize(11).fillColor('#b9ada0')
-    doc.text(`──  ${month.count} 张  ──`, MARGIN.left, midY + 44, { width: CONTENT_W, align: 'center' })
+    doc.rect(0, 0, PAGE.w, PAGE.h).fill(C.cream)
+
+    // 右下超大月份数字水印
+    doc.save()
+    doc.fillOpacity(0.07)
+    doc.font('cn-bold').fontSize(210).fillColor(C.wine)
+    doc.text(month.monthNum, 0, PAGE.h - 300, { width: PAGE.w - 20, align: 'right', lineBreak: false })
+    doc.restore()
+
+    // 居中章节标题组
+    const midY = PAGE.h * 0.36
+    doc.font('cn').fontSize(10).fillColor(C.muted)
+    doc.text('C H A P T E R', 0, midY - 40, { width: PAGE.w, align: 'center', characterSpacing: 3 })
+    doc.font('cn-bold').fontSize(34).fillColor(C.wine)
+    doc.text(month.label, 0, midY, { width: PAGE.w, align: 'center' })
+    hairline(PAGE.w / 2 - 34, midY + 52, PAGE.w / 2 + 34, C.rose, 1.2)
+    const dayCount = month.days.length
+    doc.font('cn').fontSize(11).fillColor(C.muted)
+    doc.text(`${month.count} 张照片 · ${dayCount} 个日子`, 0, midY + 64, { width: PAGE.w, align: 'center' })
+
+    // 底部缩略条:当月前 6 张,等宽圆角小图
+    const thumbs = month.assets.slice(0, 6)
+    if (thumbs.length > 0) {
+      const th = 74
+      const tw = th + 8 // 1:1 方图
+      const totalW = thumbs.length * tw + (thumbs.length - 1) * GAP
+      let tx = (PAGE.w - totalW) / 2
+      const ty = PAGE.h - 150
+      for (const a of thumbs) {
+        drawCover(a, tx, ty, th + 8, th, 6)
+        tx += tw + GAP
+      }
+    }
   }
 
-  // ── 按天图文页 ──
+  // ════ 按天图文页 ════
   for (const month of months) {
     for (const day of month.days) {
       doc.addPage()
-      // 日期小节标题
-      doc.font('cn-bold').fontSize(13).fillColor('#7c5553')
-      doc.text(`${day.dateLabel}`, MARGIN.left, MARGIN.top)
-      let y = MARGIN.top + 26
+
+      // 日期页眉:左侧日期 + 右侧张数 + 玫瑰细线
+      doc.font('cn-bold').fontSize(15).fillColor(C.wine)
+      doc.text(day.dateLabel, MARGIN.left, MARGIN.top, { lineBreak: false })
+      const countText = `${day.assets.length} 张`
+      doc.font('cn').fontSize(9).fillColor(C.muted)
+      const countW = doc.widthOfString(countText)
+      doc.text(countText, MARGIN.left + CONTENT_W - countW, MARGIN.top + 5, { lineBreak: false })
+      hairline(MARGIN.left, MARGIN.top + 26, MARGIN.left + CONTENT_W, C.rose, 0.9)
+      let y = MARGIN.top + 40
 
       const flushPageIfNeeded = (needed: number) => {
         if (y + needed > bottomY) {
@@ -262,68 +346,78 @@ export async function generatePhotoBook(
         }
       }
 
+      // 单图大版式
       if (day.assets.length === 1) {
-        // 单图大版式
         const a = day.assets[0]
         const h = Math.min(BIG_IMG_H_CAP, (CONTENT_W * a.height) / a.width)
-        flushPageIfNeeded(h + 40)
-        drawCover(a, MARGIN.left, y, CONTENT_W, h)
-        y += h + 8
+        flushPageIfNeeded(h + 46)
+        const imgY = y
+        drawCover(a, MARGIN.left, imgY, CONTENT_W, h, 10)
+        y += h + 10
         const cap = a.photo.description?.trim() || ''
-        const capH = captionHeight(cap, CONTENT_W)
-        drawCaption(cap, MARGIN.left, y, CONTENT_W)
-        y += capH
-        if (a.photo.type === 'video' || a.photo.livePhotoVideoPath) {
-          doc.font('cn').fontSize(8).fillColor('#b9ada0')
-          doc.text('🎬 含动态画面,请查看原文件', MARGIN.left, y)
-          y += 14
+        y += drawCaption(cap, MARGIN.left, y, CONTENT_W, 10)
+        const isVideo = a.photo.type === 'video'
+        if (isVideo) drawPlayBadge(MARGIN.left + CONTENT_W / 2, imgY + h / 2)
+        if (a.photo.livePhotoVideoPath && !isVideo) drawLiveBadge(MARGIN.left + 10, imgY + 10)
+        if (isVideo || a.photo.livePhotoVideoPath) {
+          doc.font('cn').fontSize(8.5).fillColor(C.muted)
+          doc.text('🎬 含动态画面,请查看原文件', MARGIN.left, y + 2)
+          y += 16
         }
         continue
       }
 
-      // 两栏网格
+      // 两栏网格:同一行取最大单元格高度,两图顶对齐,行底整齐(节奏感)
       const cellW = (CONTENT_W - GAP) / 2
-      let col = 0
-      let rowMaxBottom = y
-      for (const a of day.assets) {
-        const cap = a.photo.description?.trim() || ''
-        const capH = captionHeight(cap, cellW)
-        const imgH = Math.min(CELL_H_CAP, (cellW * a.height) / a.width)
-        const cellH = imgH + (capH > 0 ? capH + 4 : 0)
+      for (let i = 0; i < day.assets.length; i += 2) {
+        const pair = day.assets.slice(i, i + 2)
+        const cells = pair.map((a) => {
+          const cap = a.photo.description?.trim() || ''
+          const capH = captionHeight(cap, cellW)
+          const imgH = Math.min(CELL_H_CAP, (cellW * a.height) / a.width)
+          return { a, cap, capH, imgH, cellH: imgH + (capH > 0 ? capH + 4 : 0) }
+        })
+        const rowH = Math.max(...cells.map((c) => c.cellH))
 
-        if (y + cellH > bottomY) {
-          // 换页时必须重置行状态:rowMaxBottom 残留旧页值会让换页后每页只放一行;
-          // 半行跨页(col===1)时列位也归零,避免孤立左列(会审 P1-5)
-          doc.addPage()
-          y = MARGIN.top
-          rowMaxBottom = y
-          col = 0
-        }
-        const x = MARGIN.left + col * (cellW + GAP)
-        drawCover(a, x, y, cellW, imgH)
-        if (a.photo.livePhotoVideoPath) {
-          doc.font('cn').fontSize(7).fillColor('#fff')
-          doc.text('实况', x + 5, y + 5)
-        }
-        drawCaption(cap, x, y + imgH + 4, cellW)
-        rowMaxBottom = Math.max(rowMaxBottom, y + cellH)
+        flushPageIfNeeded(rowH)
 
-        col++
-        if (col === 2) {
-          col = 0
-          y = rowMaxBottom + GAP
-          rowMaxBottom = y
+        for (let j = 0; j < cells.length; j++) {
+          const { a, cap, capH, imgH } = cells[j]
+          const x = MARGIN.left + j * (cellW + GAP)
+          drawCover(a, x, y, cellW, imgH, 8)
+          const isVideo = a.photo.type === 'video'
+          if (isVideo) drawPlayBadge(x + cellW / 2, y + imgH / 2)
+          if (a.photo.livePhotoVideoPath && !isVideo) drawLiveBadge(x + 8, y + 8)
+          if (capH > 0) drawCaption(cap, x, y + imgH + 5, cellW)
         }
+        y += rowH + GAP
       }
-      if (col === 1) y = rowMaxBottom + GAP
     }
   }
 
-  // ── 页脚(所有页统一:页码居中)──
+  // ════ 结尾页 ════
+  doc.addPage()
+  doc.rect(0, 0, PAGE.w, PAGE.h).fill(C.cream)
+  // 贝塞尔手绘心形水印(系统字体可能缺 ♥ 字形,不依赖字体)
+  doc.save()
+  doc.translate(PAGE.w / 2, PAGE.h * 0.36)
+  doc.scale(130, 130)
+  doc.fillOpacity(0.07).fillColor(C.wine)
+  doc.path('M 0 0.12 C 0 -0.12 -0.42 -0.12 -0.42 0.08 C -0.42 0.24 -0.12 0.34 0 0.5 C 0.12 0.34 0.42 0.24 0.42 0.08 C 0.42 -0.12 0 -0.12 0 0.12')
+  doc.fill()
+  doc.restore()
+  const endY = PAGE.h * 0.44
+  doc.font('cn-bold').fontSize(16).fillColor(C.wine)
+  doc.text('每一帧,都是时光写给我们的情书', 0, endY, { width: PAGE.w, align: 'center' })
+  hairline(PAGE.w / 2 - 30, endY + 34, PAGE.w / 2 + 30, C.rose, 1.2)
+  doc.font('cn').fontSize(10).fillColor(C.muted)
+  doc.text(`${title} · 与你同行`, 0, endY + 48, { width: PAGE.w, align: 'center' })
+
+  // ── 页脚(除封面外:页码居中)──
   const range = doc.bufferedPageRange()
-  for (let i = range.start; i < range.start + range.count; i++) {
+  for (let i = range.start + 1; i < range.start + range.count; i++) {
     doc.switchToPage(i)
-    doc.font('cn').fontSize(8).fillColor('#c4bab6')
+    doc.font('cn').fontSize(8).fillColor(C.muted)
     doc.text(`— ${i + 1} —`, MARGIN.left, PAGE.h - 34, { width: CONTENT_W, align: 'center' })
   }
 
