@@ -137,46 +137,73 @@ export default function VideoPhotoPicker({ photos, onConfirm, onCancel }: VideoP
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-2 sm:p-6">
       <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-4xl h-full max-h-[92vh] flex flex-col overflow-hidden">
-        {/* 头部:标题 + 工具条 */}
-        <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3 border-b border-gray-100 dark:border-gray-700">
-          <h3 className="text-base sm:text-lg font-medium text-gray-800 dark:text-gray-100 whitespace-nowrap">选择幻灯片照片</h3>
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        {/* 头部:移动端两行(标题+关闭 / 全选清空+计数),桌面单行 */}
+        <div className="px-3 sm:px-4 pt-3 sm:pt-4 pb-2 sm:pb-3 border-b border-gray-100 dark:border-gray-700 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm sm:text-lg font-medium text-gray-800 dark:text-gray-100 truncate">选择幻灯片照片</h3>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="w-8 h-8 shrink-0 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400"
+              aria-label="关闭"
+            >
+              <X size={18} />
+            </button>
+          </div>
+          <div className="flex items-center gap-2 mt-2 sm:hidden">
             <button
               type="button"
               onClick={selectAll}
-              className="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg text-xs bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200"
             >
               全选
             </button>
             <button
               type="button"
               onClick={clearAll}
-              className="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600 whitespace-nowrap"
+              className="px-3 py-1.5 rounded-lg text-xs bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200"
             >
               清空
             </button>
             <span
-              className={`ml-1 text-xs sm:text-sm tabular-nums whitespace-nowrap ${
+              className={`ml-auto text-xs tabular-nums ${
                 isOverLimit ? 'text-red-500 font-bold' : count > 0 ? 'text-primary font-medium' : 'text-gray-400 dark:text-gray-500'
               }`}
             >
               已选 {count}/{SLIDESHOW.MAX_PHOTOS}
             </span>
-            <button
-              type="button"
-              onClick={onCancel}
-              className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400"
-              aria-label="关闭"
-            >
-              <X size={18} />
-            </button>
           </div>
         </div>
 
-        {/* 提示行:操作方式 + 分档时长 */}
-        <div className="px-4 py-2 bg-gray-50 dark:bg-gray-900/40 text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 flex flex-wrap gap-x-4 gap-y-0.5">
-          <span>点击选择 · Ctrl+点击加减 · Shift+点击连选 · 按住拖动刷选</span>
-          <span className="ml-auto tabular-nums">
+        {/* 桌面单行工具条(全选/清空/计数);移动端已在上方两行布局中呈现 */}
+        <div className="hidden sm:flex items-center gap-2 px-4 pt-3 pb-2 shrink-0">
+          <button
+            type="button"
+            onClick={selectAll}
+            className="px-3 py-1.5 rounded-lg text-sm bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600"
+          >
+            全选
+          </button>
+          <button
+            type="button"
+            onClick={clearAll}
+            className="px-3 py-1.5 rounded-lg text-sm bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-600"
+          >
+            清空
+          </button>
+          <span
+            className={`ml-auto text-sm tabular-nums ${
+              isOverLimit ? 'text-red-500 font-bold' : count > 0 ? 'text-primary font-medium' : 'text-gray-400 dark:text-gray-500'
+            }`}
+          >
+            已选 {count}/{SLIDESHOW.MAX_PHOTOS}
+          </span>
+        </div>
+
+        {/* 提示行:鼠标操作说明仅桌面显示(触屏无用);时长预估全端显示 */}
+        <div className="px-3 sm:px-4 py-2 bg-gray-50 dark:bg-gray-900/40 text-[11px] sm:text-xs text-gray-500 dark:text-gray-400 flex flex-wrap gap-x-4 gap-y-0.5 shrink-0">
+          <span className="hidden sm:inline">点击选择 · Ctrl+点击加减 · Shift+点击连选 · 按住拖动刷选</span>
+          <span className="sm:ml-auto tabular-nums">
             将采用每张 <b className="text-gray-700 dark:text-gray-200">{perPhoto}</b> 秒 · 成片约{' '}
             <b className="text-gray-700 dark:text-gray-200">{fmtDur(duration)}</b>
           </span>
@@ -263,7 +290,9 @@ export default function VideoPhotoPicker({ photos, onConfirm, onCancel }: VideoP
               onClick={() => onConfirm(selectable.filter((p) => selected.has(p.id)).map((p) => p.id))}
               className="px-5 py-2.5 rounded-lg text-sm font-medium bg-primary text-white hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              开始导出{count > 0 ? `(${count} 张 · 约 ${fmtDur(duration)})` : ''}
+              开始导出{count > 0 ? `(${count} 张` : ''}
+              {count > 0 && <span className="hidden sm:inline"> · 约 {fmtDur(duration)}</span>}
+              {count > 0 ? ')' : ''}
             </button>
           </div>
         </div>
