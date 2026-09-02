@@ -3,20 +3,14 @@ import { spawn } from 'child_process'
 import { promises as fs } from 'fs'
 import path from 'path'
 import ffmpegPath from 'ffmpeg-static'
+import { SLIDESHOW, resolvePerPhoto } from './slideshow-config'
 
 // 幻灯片视频(方案 D):照片序列 → Ken Burns 缓推 + 交叉淡切的 1080p MP4。
 // 管线:sharp 预归一化为 2400×1350 cover 裁切 JPEG(给 zoompan 留放大余量)→
 // ffmpeg zoompan 生成运动帧 + xfade 链式转场 → libx264。
-// 无音轨(v1);照片数上限 100(248 张全量约 12 分钟片长,编码时间不可接受)。
+// 无音轨(v1);上限与停留时长分档见 ./slideshow-config(照片越多单张越短,控制片长)。
 
-export const SLIDESHOW = {
-  W: 1920,
-  H: 1080,
-  FPS: 25,
-  PER_PHOTO: 3, // 每张停留秒数
-  FADE: 0.5, // 转场时长
-  MAX_PHOTOS: 100,
-}
+export { SLIDESHOW, resolvePerPhoto } from './slideshow-config'
 
 const TRANSITIONS = ['fade', 'smoothleft', 'circleopen']
 
@@ -94,6 +88,7 @@ export async function normalizeImages(
 
 /**
  * 编码幻灯片视频。onProgress(0~1) 由 ffmpeg out_time_us 解析。
+ * perPhoto:每张停留秒数(缺省用 SLIDESHOW.PER_PHOTO;调用方应传 resolvePerPhoto(n) 的分档值)。
  * 返回 { totalSec, actualSec }。
  */
 export async function encodeSlideshow(
@@ -101,8 +96,10 @@ export async function encodeSlideshow(
   outPath: string,
   workDir: string,
   onProgress?: (ratio: number) => void,
+  perPhoto?: number,
 ): Promise<{ totalSec: number; actualSec: number }> {
-  const { script, mapLabel, totalSec } = buildFilterScript(imagePaths.length)
+  const cfg = perPhoto ? { ...SLIDESHOW, PER_PHOTO: perPhoto } : SLIDESHOW
+  const { script, mapLabel, totalSec } = buildFilterScript(imagePaths.length, cfg)
   const scriptFile = path.join(workDir, 'filter.txt')
   await fs.writeFile(scriptFile, script, 'utf-8')
 

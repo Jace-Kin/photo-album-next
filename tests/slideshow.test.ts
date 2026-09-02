@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildFilterScript, SLIDESHOW } from '@/lib/export/slideshow'
+import { resolvePerPhoto, estimateDurationSec, DURATION_TIERS } from '@/lib/export/slideshow-config'
 
 // 幻灯片滤镜链契约测试:xfade 的 offset 数学是视频能否正确衔接的关键
 
@@ -36,5 +37,39 @@ describe('buildFilterScript', () => {
     const { script } = buildFilterScript(n)
     expect(script.match(/zoompan/g)).toHaveLength(n)
     expect(script).toContain(`d=${Math.round(SLIDESHOW.PER_PHOTO * SLIDESHOW.FPS)}`)
+  })
+})
+
+describe('resolvePerPhoto(停留时长分档)', () => {
+  it('数量越多单张停留越短:60→3s,120→2.5s,180→2s,250→1.5s', () => {
+    expect(resolvePerPhoto(1)).toBe(3.0)
+    expect(resolvePerPhoto(60)).toBe(3.0)
+    expect(resolvePerPhoto(61)).toBe(2.5)
+    expect(resolvePerPhoto(120)).toBe(2.5)
+    expect(resolvePerPhoto(121)).toBe(2.0)
+    expect(resolvePerPhoto(180)).toBe(2.0)
+    expect(resolvePerPhoto(181)).toBe(1.5)
+    expect(resolvePerPhoto(250)).toBe(1.5)
+  })
+
+  it('各分档总片长都有界(≤6.5 分钟),保证编码时间可控', () => {
+    for (const t of DURATION_TIERS) {
+      const n = Math.min(t.max, SLIDESHOW.MAX_PHOTOS)
+      const total = estimateDurationSec(n, t.sec)
+      expect(total).toBeLessThanOrEqual(6.5 * 60)
+    }
+  })
+
+  it('分档最小停留必须大于转场时长(xfade 数学约束)', () => {
+    for (const t of DURATION_TIERS) {
+      expect(t.sec).toBeGreaterThan(SLIDESHOW.FADE)
+    }
+  })
+
+  it('buildFilterScript 接受自定义 cfg:200 张用 1.5s 停留', () => {
+    const per = resolvePerPhoto(200)
+    const { totalSec, script } = buildFilterScript(200, { ...SLIDESHOW, PER_PHOTO: per })
+    expect(script.match(/xfade/g)).toHaveLength(199)
+    expect(totalSec).toBeCloseTo(estimateDurationSec(200, per), 5)
   })
 })

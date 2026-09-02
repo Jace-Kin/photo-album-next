@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { X, Download, Film, Image, FileText, BookOpen, DatabaseBackup, Loader } from 'lucide-react'
+import { X, Download, Film, Image, FileText, BookOpen, DatabaseBackup, Loader, LayoutGrid, CheckSquare } from 'lucide-react'
 import type { Photo } from '@/types'
+import VideoPhotoPicker from './VideoPhotoPicker'
+import { SLIDESHOW, resolvePerPhoto, estimateDurationSec } from '@/lib/export/slideshow-config'
 
 interface ExportPanelProps {
   photos: Photo[]
@@ -14,8 +16,58 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
   const [isExporting, setIsExporting] = useState(false)
   const [progress, setProgress] = useState(0)
   const [includeLive, setIncludeLive] = useState(false)
+  // 视频导出两段式:choose=选择来源模式;picker=手动挑选;null=未进入视频流程
+  const [videoStep, setVideoStep] = useState<null | 'choose' | 'picker'>(null)
 
-  const handleExport = async () => {
+  const videoImageIds = photos.filter((p) => p.type !== 'video').map((p) => p.id)
+
+  /** 启动幻灯片编码任务并轮询下载。ids:入册照片(非视频)。 */
+  const runVideoExport = async (ids: string[]) => {
+    const start = await fetch('/api/export/video', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    })
+    if (!start.ok) {
+      const err = await start.json().catch(() => ({}))
+      throw new Error(err.error || `服务器错误(${start.status})`)
+    }
+    const { jobId, omitted, estimatedSec } = await start.json()
+    if (omitted > 0) {
+      console.warn(`[export] 照片超出 ${SLIDESHOW.MAX_PHOTOS} 张上限,已省略 ${omitted} 张;片长约 ${Math.round(estimatedSec / 60)} 分钟`)
+    }
+    const poll = async (): Promise<Blob> => {
+      for (;;) {
+        await new Promise(r => setTimeout(r, 2000))
+        const res = await fetch(`/api/export/video?job=${jobId}`)
+        const state = await res.json()
+        if (!state.success) throw new Error(state.error || '任务查询失败')
+        setProgress(Math.max(5, state.progress))
+        if (state.status === 'done') {
+          const file = await fetch(`/api/export/video?job=${jobId}&download=1`)
+          if (!file.ok) throw new Error('成品下载失败')
+          return file.blob()
+        }
+        if (state.status === 'error') throw new Error(state.error || '编码失败')
+      }
+    }
+    const blob = await poll()
+    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `溪溪幻灯片-${stamp}.mp4`
+    a.click()
+    URL.revokeObjectURL(url)
+    setProgress(100)
+  }
+
+  const handleExport = async (overrideVideoIds?: string[]) => {
+    // 视频首次点击"开始导出":先进入来源选择步骤(当前筛选 / 手动挑选)
+    if (exportType === 'video' && !overrideVideoIds && !videoStep) {
+      setVideoStep('choose')
+      return
+    }
     setIsExporting(true)
     setProgress(0)
 
@@ -107,49 +159,16 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
         setProgress(100)
       } else if (exportType === 'video') {
         // 幻灯片视频:后台任务模式(编码数分钟)——启动后轮询进度,完成后自动下载
-        const start = await fetch('/api/export/video', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: photos.filter(p => p.type !== 'video').map(p => p.id) }),
-        })
-        if (!start.ok) {
-          const err = await start.json().catch(() => ({}))
-          throw new Error(err.error || `服务器错误(${start.status})`)
-        }
-        const { jobId, omitted, estimatedSec } = await start.json()
-        if (omitted > 0) {
-          console.warn(`[export] 照片超出 100 张上限,已省略 ${omitted} 张;片长约 ${Math.round(estimatedSec / 60)} 分钟`)
-        }
-        const poll = async (): Promise<Blob> => {
-          for (;;) {
-            await new Promise(r => setTimeout(r, 2000))
-            const res = await fetch(`/api/export/video?job=${jobId}`)
-            const state = await res.json()
-            if (!state.success) throw new Error(state.error || '任务查询失败')
-            setProgress(Math.max(5, state.progress))
-            if (state.status === 'done') {
-              const file = await fetch(`/api/export/video?job=${jobId}&download=1`)
-              if (!file.ok) throw new Error('成品下载失败')
-              return file.blob()
-            }
-            if (state.status === 'error') throw new Error(state.error || '编码失败')
-          }
-        }
-        const blob = await poll()
-        const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `溪溪幻灯片-${stamp}.mp4`
-        a.click()
-        URL.revokeObjectURL(url)
-        setProgress(100)
+        const ids = overrideVideoIds ?? videoImageIds
+        if (ids.length === 0) throw new Error('没有可入册的照片')
+        await runVideoExport(ids)
       }
     } catch (error) {
       console.error('Export failed:', error)
         alert('导出失败：' + ((error as Error).message || '请重试'))
     } finally {
       setIsExporting(false)
+      setVideoStep(null)
     }
   }
 
@@ -183,7 +202,7 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
       type: 'video' as const,
       icon: Film,
       title: '幻灯片视频',
-      description: `照片缓推+转场的 1080p MP4(无声),最多 100 张,编码需数分钟`,
+      description: `照片缓推+转场的 1080p MP4(无声),最多 ${SLIDESHOW.MAX_PHOTOS} 张;>60 张自动缩短单张停留;可手动挑选`,
       available: imageCount > 0,
     },
     {
@@ -258,6 +277,44 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
           </label>
         )}
 
+        {/* 视频来源选择步骤:当前筛选 / 手动挑选 */}
+        {exportType === 'video' && videoStep === 'choose' && (
+          <div className="mx-4 mb-3 space-y-2">
+            <p className="text-xs text-gray-500">选择视频的照片来源:</p>
+            <button
+              type="button"
+              onClick={() => handleExport()}
+              disabled={isExporting || videoImageIds.length === 0}
+              className="w-full p-3.5 rounded-xl border-2 border-gray-100 hover:border-primary/60 text-left transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
+            >
+              <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                <CheckSquare size={18} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-gray-800">使用当前筛选</div>
+                <div className="text-xs text-gray-500">
+                  影集页当前展示的 {videoImageIds.length} 张照片(不含视频)
+                  {videoImageIds.length > SLIDESHOW.MAX_PHOTOS && ` · 超出上限将取前 ${SLIDESHOW.MAX_PHOTOS} 张`}
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setVideoStep('picker')}
+              disabled={isExporting || imageCount === 0}
+              className="w-full p-3.5 rounded-xl border-2 border-gray-100 hover:border-primary/60 text-left transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
+            >
+              <div className="w-9 h-9 rounded-lg bg-gray-100 text-gray-500 flex items-center justify-center">
+                <LayoutGrid size={18} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-medium text-gray-800">手动挑选</div>
+                <div className="text-xs text-gray-500">网格中点选/拖动刷选,支持 Shift 连选与 Ctrl 加减</div>
+              </div>
+            </button>
+          </div>
+        )}
+
         {isExporting && (
           <div className="px-4 pb-2">
             <div className="flex items-center gap-2 text-sm text-gray-600">
@@ -280,24 +337,39 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
           >
             取消
           </button>
-          <button
-            onClick={handleExport}
-            disabled={isExporting}
-            className="flex-1 py-3 px-4 rounded-lg text-sm font-medium bg-primary text-white hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-          >
-            {isExporting ? (
-              <>
-                <Loader size={16} className="animate-spin" />
-                导出中..
-              </>
-            ) : (
-              <>
-                <Download size={16} />
-                开始导出              </>
-            )}
-          </button>
+          {!(exportType === 'video' && videoStep === 'choose') && (
+            <button
+              onClick={() => handleExport()}
+              disabled={isExporting}
+              className="flex-1 py-3 px-4 rounded-lg text-sm font-medium bg-primary text-white hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            >
+              {isExporting ? (
+                <>
+                  <Loader size={16} className="animate-spin" />
+                  导出中..
+                </>
+              ) : (
+                <>
+                  <Download size={16} />
+                  {exportType === 'video' ? '使用当前筛选导出' : '开始导出'}
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
+
+      {/* 手动挑选选择器:独立全屏层,确认后回传 ids 进入导出 */}
+      {videoStep === 'picker' && (
+        <VideoPhotoPicker
+          photos={photos}
+          onConfirm={(ids) => {
+            setVideoStep(null)
+            handleExport(ids)
+          }}
+          onCancel={() => setVideoStep(null)}
+        />
+      )}
     </div>
   )
 }

@@ -6,6 +6,7 @@ import {
   encodeSlideshow,
   normalizeImages,
 } from '@/lib/export/slideshow'
+import { estimateDurationSec, resolvePerPhoto } from '@/lib/export/slideshow-config'
 import type { Photo } from '@/types'
 import path from 'path'
 import { promises as fs } from 'fs'
@@ -84,6 +85,8 @@ export async function POST(request: NextRequest) {
   }
 
   const capped = photos.slice(0, SLIDESHOW.MAX_PHOTOS)
+  // 停留时长按数量分档:照片越多单张越短,片长与编码时间控制在可接受范围
+  const perPhoto = resolvePerPhoto(capped.length)
 
   const jobId = `v_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
   const workDir = path.join(process.cwd(), 'temp', 'exports', jobId)
@@ -104,7 +107,7 @@ export async function POST(request: NextRequest) {
       job.stage = '编码视频'
       await encodeSlideshow(imgs, outFile, workDir, (ratio) => {
         job.progress = 0.3 + 0.7 * ratio
-      })
+      }, perPhoto)
       job.status = 'done'
       job.progress = 1
       job.stage = '完成'
@@ -120,7 +123,8 @@ export async function POST(request: NextRequest) {
     jobId,
     used: capped.length,
     omitted: photos.length - capped.length,
-    estimatedSec: Math.round((capped.length - 1) * (SLIDESHOW.PER_PHOTO - SLIDESHOW.FADE) + SLIDESHOW.PER_PHOTO),
+    perPhoto,
+    estimatedSec: Math.round(estimateDurationSec(capped.length, perPhoto)),
   })
 }
 
