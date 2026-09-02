@@ -1,4 +1,5 @@
 import { prisma, queryWithTimeout } from '@/lib/db'
+import { computeFullMonths } from '@/lib/utils/growth'
 import type { Photo } from '@/types'
 
 interface RawPhotoRow {
@@ -12,6 +13,7 @@ interface RawPhotoRow {
   description: string | null
   order: number
   isCover: boolean
+  isFavorite: boolean
   type: string
   tags: { tag: { id: string; name: string } }[]
   createdAt: string | Date
@@ -112,16 +114,11 @@ export async function getPhotosStats() {
     orderBy: { date: 'asc' },
     select: { date: true },
   })
-  const last = await prisma.photo.findFirst({
-    orderBy: { date: 'desc' },
-    select: { date: true },
-  })
 
   let growthMonths = 0
-  if (first?.date && last?.date) {
-    const fd = new Date(first.date)
-    const ld = new Date(last.date)
-    growthMonths = Math.max(0, (ld.getFullYear() - fd.getFullYear()) * 12 + (ld.getMonth() - fd.getMonth()))
+  if (first?.date) {
+    // 月龄以"现在"为参照:溪溪在持续成长,统计的是截至今天的完整月数
+    growthMonths = computeFullMonths(new Date(first.date), new Date())
   }
 
   return { count: total, growthMonths, tags: allTags }
@@ -209,6 +206,16 @@ export async function setCoverPhoto(id: string): Promise<void> {
   ])
 }
 
+/** 收藏开关:幂等写入 isFavorite,返回该行最新值。行不存在抛 Prisma P2025。 */
+export async function setPhotoFavorite(id: string, isFavorite: boolean): Promise<boolean> {
+  const row = await prisma.photo.update({
+    where: { id },
+    data: { isFavorite },
+    select: { isFavorite: true },
+  })
+  return row.isFavorite
+}
+
 function toPhotoDTO(row: RawPhotoRow): Photo {
   return {
     id: row.id,
@@ -221,6 +228,7 @@ function toPhotoDTO(row: RawPhotoRow): Photo {
     description: row.description,
     order: row.order,
     isCover: row.isCover,
+    isFavorite: row.isFavorite,
     type: row.type as 'image' | 'video' | undefined,
     tags: row.tags.map((rt) => ({ id: rt.tag.id, name: rt.tag.name })),
     createdAt: new Date(row.createdAt),

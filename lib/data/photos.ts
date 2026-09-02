@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db'
+import { computeFullMonths } from '@/lib/utils/growth'
 import type { Photo } from '@/types'
 
 export async function getPhotos(): Promise<Photo[]> {
@@ -30,19 +31,14 @@ export async function getPhotos(): Promise<Photo[]> {
 
 export async function getPhotosStats(): Promise<{ count: number; growthMonths: number }> {
   try {
-    const [total, first, last] = await Promise.all([
+    const [total, first] = await Promise.all([
       prisma.photo.count(),
       prisma.photo.findFirst({ orderBy: { date: 'asc' }, select: { date: true } }),
-      prisma.photo.findFirst({ orderBy: { date: 'desc' }, select: { date: true } }),
     ])
-    
-    let growthMonths = 0
-    if (first?.date && last?.date) {
-      const fd = new Date(first.date)
-      const ld = new Date(last.date)
-      growthMonths = Math.max(0, (ld.getFullYear() - fd.getFullYear()) * 12 + (ld.getMonth() - fd.getMonth()))
-    }
-    
+
+    // 月龄以"现在"为参照,按完整月计(不满一个月不计入),与首页统计一致
+    const growthMonths = first?.date ? computeFullMonths(new Date(first.date), new Date()) : 0
+
     return { count: total, growthMonths }
   } catch {
     return { count: 0, growthMonths: 0 }

@@ -5,6 +5,7 @@ import { spawn } from 'child_process'
 import path from 'path'
 import ffmpegPath from 'ffmpeg-static'
 import { WELCOME_MESSAGE, SITE_TITLE } from '@/lib/constants'
+import { computeFullMonths } from '@/lib/utils/growth'
 import type { Photo } from '@/types'
 
 // 单文件 HTML 分享相册生成器:
@@ -790,14 +791,13 @@ export async function generateShareAlbum(
 
   if (failed > 0) console.warn(`[share-album] 共跳过 ${failed} 张无法读取的照片`)
 
-  // 首页统计"可爱时光":按最早/最新拍摄日期差计算月龄(与 getPhotosStats 同公式)
+  // 统计页脚"可爱时光":最早拍摄日→生成时点,按完整月计(与首页同规则)
   let growthMonths = 0
   if (sorted.length > 0) {
     const dates = sorted.map((p) => new Date(p.exifDate || p.date).getTime()).filter((t) => !isNaN(t))
     if (dates.length > 0) {
       const first = new Date(Math.min(...dates))
-      const last = new Date(Math.max(...dates))
-      growthMonths = Math.max(0, (last.getFullYear() - first.getFullYear()) * 12 + (last.getMonth() - first.getMonth()))
+      growthMonths = computeFullMonths(first, new Date())
     }
   }
 
