@@ -19,6 +19,12 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
   // 视频导出两段式:choose=选择来源模式;picker=手动挑选;null=未进入视频流程
   const [videoStep, setVideoStep] = useState<null | 'choose' | 'picker'>(null)
 
+  // 切换导出类型时重置视频流程;选中"幻灯片视频"即直接进入来源选择,省一次点击
+  const switchType = (t: 'video' | 'html' | 'book' | 'json' | 'backup') => {
+    setExportType(t)
+    setVideoStep(t === 'video' ? 'choose' : null)
+  }
+
   const videoImageIds = photos.filter((p) => p.type !== 'video').map((p) => p.id)
 
   /** 启动幻灯片编码任务并轮询下载。ids:入册照片(非视频)。 */
@@ -63,11 +69,6 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
   }
 
   const handleExport = async (overrideVideoIds?: string[]) => {
-    // 视频首次点击"开始导出":先进入来源选择步骤(当前筛选 / 手动挑选)
-    if (exportType === 'video' && !overrideVideoIds && !videoStep) {
-      setVideoStep('choose')
-      return
-    }
     setIsExporting(true)
     setProgress(0)
 
@@ -233,7 +234,7 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
             return (
               <button
                 key={option.type}
-                onClick={() => setExportType(option.type)}
+                onClick={() => switchType(option.type)}
                 disabled={!option.available}
                 className={`w-full p-4 rounded-xl border-2 transition-all text-left ${
                   exportType === option.type
@@ -337,7 +338,7 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
           >
             取消
           </button>
-          {!(exportType === 'video' && videoStep === 'choose') && (
+          {!(exportType === 'video' && videoStep !== null) && (
             <button
               onClick={() => handleExport()}
               disabled={isExporting}
