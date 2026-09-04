@@ -50,10 +50,20 @@ export function useMasonryConfig(): MasonryConfig {
   const mounted = useMounted()
 
   return useMemo(() => {
+    // 竖屏列数按"每列 250~380px 密度目标"独立成表,不再机械减 1:
+    // 手机竖屏 375 宽与 iPad 竖屏 768 宽差一倍,一条减法公式覆盖不了。
+    // 横屏仍用基础表。两表对照(宽度档):
+    //   xs 0-413:  横 2 / 竖 2     md 640-767:   横 3 / 竖 2
+    //   sm 414-639: 横 2 / 竖 2    lg 768-1023:  横 3 / 竖 3
+    //   xl 1024-1279: 横 4 / 竖 4  2xl 1280-1535: 横 5 / 竖 5
+    //   3xl >=1536:  横 6 / 竖 6
     const baseColumns: Record<Breakpoint, number> = {
       xs: 2, sm: 2, md: 3, lg: 3, xl: 4, '2xl': 5, '3xl': 6,
     }
-    const cols = isLandscape ? baseColumns[breakpoint] : Math.max(1, baseColumns[breakpoint] - 1)
+    const portraitColumns: Record<Breakpoint, number> = {
+      xs: 2, sm: 2, md: 2, lg: 3, xl: 4, '2xl': 5, '3xl': 6,
+    }
+    const cols = isLandscape ? baseColumns[breakpoint] : portraitColumns[breakpoint]
     const gap = breakpoint === 'xs' ? 4 : breakpoint === 'sm' ? 6 : 8
     return mounted ? { columns: cols, gap } : { columns: 2, gap: 4 }
   }, [breakpoint, isLandscape, mounted])
