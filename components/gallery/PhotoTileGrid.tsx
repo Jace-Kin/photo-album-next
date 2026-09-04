@@ -148,9 +148,12 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
       maxHeight: `${height}px`,
     }
   }, [photo.aspectRatio, breakpoint])
-  // sizes 按本项目的瀑布流列数声明(xs/sm 2列50vw, md/lg 3列33vw, xl 4列25vw, 2xl 5列20vw, 3xl 6列16vw)。
+  // sizes 按本项目瀑布流列数声明,并取竖屏大值对齐(竖屏列数=横屏-1:
+  // xs/sm 1列~96vw, md/lg 2列48vw, xl 3列33vw, 2xl 4列25vw, 3xl 5列20vw)。
+  // 旧值按横屏列数声明(50/33/25/20/16vw),手机竖屏 1 列时浏览器只给约一半位图,
+  // 是网格照片发糊的主因;桌面端取竖屏值会过量供给,以少量字节换清晰度。
   // min-width 条件必须从大到小排列:浏览器取第一个命中的项,从小到大写会导致 ≥640px 恒取 33vw。
-  const imageSizes = '(min-width: 1536px) 16vw, (min-width: 1280px) 20vw, (min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw'
+  const imageSizes = '(min-width: 1536px) 20vw, (min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 48vw, 96vw'
 
   return (
     <div
