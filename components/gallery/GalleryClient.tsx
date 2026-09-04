@@ -27,7 +27,8 @@ import { isReadOnlyMode } from '@/lib/share-mode'
 import { 
   updatePhoto, 
   deletePhoto,
-  saveAllPhotos
+  saveAllPhotos,
+  setPhotoFavoriteAction
 } from '@/lib/actions/photos'
 import { uploadPhoto } from '@/lib/actions/upload'
 import { setCarouselPhotoIds } from '@/lib/actions/carousel'
@@ -268,6 +269,18 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
     }
   }, [photos, isModalOpen, filteredPhotos, currentPhotoIndex, closeModal])
 
+  // 收藏开关:乐观更新本地列表态(函数式更新,失败仅回滚该张,不吞并发更新)。
+  // 编辑态不开放收藏入口(localPhotos 由 useGalleryEdit 持有),故无需同步编辑态。
+  const handleToggleFavorite = useCallback(async (photoId: string, next: boolean) => {
+    const flip = (v: boolean) => (list: Photo[]) => list.map(p => (p.id === photoId ? { ...p, isFavorite: v } : p))
+    setPhotos(flip(next))
+    const result = await setPhotoFavoriteAction({ id: photoId, isFavorite: next })
+    if (!result.success) {
+      setPhotos(flip(!next))
+      console.error('Failed to set favorite:', result.error)
+    }
+  }, [])
+
   const handleReturnToWelcome = useCallback(() => {
     router.push('/home')
   }, [router])
@@ -427,7 +440,12 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
 
   useKeyboard({
     onEscape: () => {
-      if (showExportPanel) setShowExportPanel(false)
+      // 顺序即 z-index 优先级:最上层的上传面板最先响应,否则 Esc 会关掉底下的弹层而面板不动
+      if (showUploadPanel) {
+        setShowUploadPanel(false)
+        setPendingUploadFile(null)
+      }
+      else if (showExportPanel) setShowExportPanel(false)
       else if (isModalOpen) handleModalClose()
       else if (isShareModalOpen) setIsShareModalOpen(false)
       else if (isMusicPlayerOpen) setIsMusicPlayerOpen(false)
@@ -440,8 +458,8 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
   })
 
   return (
-    <div 
-      className="min-h-screen bg-background dark:bg-gray-900"
+    <div
+      className="min-h-dvh bg-background dark:bg-gray-900"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -537,6 +555,7 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
           onEditPhoto={handleEditPhoto}
           onDeletePhoto={isEditMode ? deleteLocalPhoto : handleDeletePhoto}
           onReorder={isEditMode ? reorderPhotos : undefined}
+          onToggleFavorite={isEditMode ? undefined : handleToggleFavorite}
           highlightedPhotoId={isModalOpen ? filteredPhotos[currentPhotoIndex]?.id : null}
           photoCardRefs={photoCardRefs}
         />
@@ -554,6 +573,7 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
           isAutoPlaying={isAutoPlaying}
           onAutoPlayToggle={handleAutoPlayToggleFixed}
           onVideoEnded={handleVideoEnded}
+          onToggleFavorite={isReadOnly ? undefined : () => handleToggleFavorite(filteredPhotos[currentPhotoIndex].id, !filteredPhotos[currentPhotoIndex].isFavorite)}
           scrollToCurrentPhoto={() => scrollToCurrentPhoto(filteredPhotos)}
           animationOrigin={animationOrigin}
         />

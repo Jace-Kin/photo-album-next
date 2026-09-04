@@ -136,7 +136,7 @@ export default function VideoPhotoPicker({ photos, onConfirm, onCancel }: VideoP
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-2 sm:p-6">
-      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-4xl h-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-4xl h-full max-h-[92dvh] flex flex-col overflow-hidden">
         {/* 头部:移动端两行(标题+关闭 / 全选清空+计数),桌面单行 */}
         <div className="px-3 sm:px-4 pt-3 sm:pt-4 pb-2 sm:pb-3 border-b border-gray-100 dark:border-gray-700 shrink-0">
           <div className="flex items-center justify-between gap-2">

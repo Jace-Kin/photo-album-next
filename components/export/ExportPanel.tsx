@@ -216,15 +216,18 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
   ]
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 max-h-[92vh] flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between p-4 border-b border-gray-100 shrink-0">
-          <h3 className="text-lg font-medium text-gray-800">导出影集</h3>
+    <div
+      className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center"
+      onClick={() => { if (videoStep === null && !isExporting) onClose() }}
+    >
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md mx-4 max-h-[92dvh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-700 shrink-0">
+          <h3 className="text-lg font-medium text-gray-800 dark:text-gray-100">导出影集</h3>
           <button
             onClick={onClose}
-            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 transition-colors"
+            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
           >
-            <X size={20} className="text-gray-500" />
+            <X size={20} className="text-gray-500 dark:text-gray-400" />
           </button>
         </div>
 
@@ -241,20 +244,20 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
                 className={`w-full p-4 rounded-xl border-2 transition-all text-left ${
                   exportType === option.type
                     ? 'border-primary bg-primary/5'
-                    : 'border-gray-100 hover:border-gray-200'
+                    : 'border-gray-100 dark:border-gray-700 hover:border-gray-200 dark:hover:border-gray-600'
                 } ${!option.available ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
                 <div className="flex items-start gap-3">
                   <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                    exportType === option.type ? 'bg-primary/10 text-primary' : 'bg-gray-100 text-gray-500'
+                    exportType === option.type ? 'bg-primary/10 text-primary' : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
                   }`}>
                     <Icon size={20} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="font-medium text-gray-800">{option.title}</div>
-                    <div className="text-sm text-gray-500">{option.description}</div>
+                    <div className="font-medium text-gray-800 dark:text-gray-100">{option.title}</div>
+                    <div className="text-sm text-gray-500 dark:text-gray-400">{option.description}</div>
                     {!option.available && (
-                      <div className="text-xs text-amber-600 mt-1">开发中</div>
+                      <div className="text-xs text-amber-600 dark:text-amber-400 mt-1">开发中</div>
                     )}
                   </div>
                 </div>
@@ -264,16 +267,16 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
           </div>
 
           {exportType === 'html' && liveCount > 0 && (
-            <label className="mx-4 mb-3 flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-gray-100 cursor-pointer select-none">
+            <label className="mx-4 mb-3 flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-gray-100 dark:border-gray-700 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={includeLive}
                 onChange={(e) => setIncludeLive(e.target.checked)}
                 className="w-4 h-4 accent-primary"
               />
-              <span className="text-sm text-gray-700">
+              <span className="text-sm text-gray-700 dark:text-gray-300">
                 包含实况动效
-                <span className="text-xs text-gray-400 ml-1.5">
+                <span className="text-xs text-gray-400 dark:text-gray-500 ml-1.5">
                   {liveCount} 张可含,按住照片看动态;体积增加约 {Math.ceil(liveCount * 0.45)}MB,生成更久
                 </span>
               </span>
@@ -283,19 +286,19 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
           {/* 视频来源选择步骤:当前筛选 / 手动挑选 */}
           {exportType === 'video' && videoStep === 'choose' && (
             <div className="mx-4 mb-3 space-y-2">
-              <p className="text-xs text-gray-500">选择视频的照片来源:</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">选择视频的照片来源:</p>
               <button
                 type="button"
                 onClick={() => handleExport()}
                 disabled={isExporting || videoImageIds.length === 0}
-                className="w-full p-3.5 rounded-xl border-2 border-gray-100 hover:border-primary/60 text-left transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
+                className="w-full p-3.5 rounded-xl border-2 border-gray-100 dark:border-gray-700 hover:border-primary/60 text-left transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
               >
                 <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                   <CheckSquare size={18} />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-medium text-gray-800">使用当前筛选</div>
-                  <div className="text-xs text-gray-500">
+                  <div className="text-sm font-medium text-gray-800 dark:text-gray-100">使用当前筛选</div>
+                  <div className="text-xs text-gray-500 dark:text-gray-400">
                     影集页当前展示的 {videoImageIds.length} 张照片(不含视频)
                     {videoImageIds.length > SLIDESHOW.MAX_PHOTOS && ` · 超出上限将取前 ${SLIDESHOW.MAX_PHOTOS} 张`}
                   </div>
@@ -305,14 +308,14 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
                 type="button"
                 onClick={() => setVideoStep('picker')}
                 disabled={isExporting || imageCount === 0}
-                className="w-full p-3.5 rounded-xl border-2 border-gray-100 hover:border-primary/60 text-left transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
+                className="w-full p-3.5 rounded-xl border-2 border-gray-100 dark:border-gray-700 hover:border-primary/60 text-left transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-3"
               >
-                <div className="w-9 h-9 rounded-lg bg-gray-100 text-gray-500 flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400 flex items-center justify-center shrink-0">
                   <LayoutGrid size={18} />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-sm font-medium text-gray-800">手动挑选</div>
-                  <div className="text-xs text-gray-500">网格中点选/拖动刷选,支持 Shift 连选与 Ctrl 加减</div>
+                  <div className="text-sm font-medium text-gray-800 dark:text-gray-100">手动挑选</div>
+                  <div className="text-xs text-gray-500 dark:text-gray-400">网格中点选/拖动刷选,支持 Shift 连选与 Ctrl 加减</div>
                 </div>
               </button>
             </div>
@@ -321,11 +324,11 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
 
         {isExporting && (
           <div className="px-4 pb-2 shrink-0">
-            <div className="flex items-center gap-2 text-sm text-gray-600">
+            <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
               <Loader size={16} className="animate-spin" />
               导出中.. {progress}%
             </div>
-            <div className="mt-2 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+            <div className="mt-2 h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
                 <div
                   className="h-full bg-primary transition-all duration-300"
                   style={{ width: `${progress}%` }}
@@ -334,10 +337,10 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 p-4 border-t border-gray-100 bg-gray-50 shrink-0">
+        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/40 shrink-0">
           <button
             onClick={onClose}
-            className="flex-1 py-3 px-4 rounded-lg text-sm font-medium text-gray-600 hover:bg-gray-200 transition-colors"
+            className="flex-1 py-3 px-4 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
           >
             取消
           </button>

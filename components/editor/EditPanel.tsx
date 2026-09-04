@@ -212,13 +212,16 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
   if (!photo) return null
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-4 border-b">
-          <h3 className="text-lg font-semibold">编辑照片信息</h3>
+    <div
+      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+      onClick={onClose}
+    >
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl w-full max-w-md max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">编辑照片信息</h3>
           <button
             onClick={onClose}
-            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100"
+            className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400"
           >
             <X size={20} />
           </button>
@@ -226,7 +229,7 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
 
         <form onSubmit={handleSubmit} className="p-4 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               拍摄日期
             </label>
             <div className="flex items-center gap-2">
@@ -235,7 +238,7 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
                 disabled={isDateLocked}
-                className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary disabled:bg-gray-100 disabled:cursor-not-allowed"
+                className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary disabled:bg-gray-100 dark:disabled:bg-gray-700 disabled:cursor-not-allowed bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
               />
               <button
                 type="button"
@@ -243,7 +246,7 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
                 className={`p-2 rounded-lg transition-colors ${
                   isDateLocked
                     ? 'bg-primary text-white'
-                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                    : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
                 }`}
                 title={isDateLocked ? '解锁日期' : '锁定日期'}
               >
@@ -257,13 +260,13 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-sm font-medium text-gray-700">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                 照片描述
               </label>
               {getAIButton('description', handleAIGenerateDescription, isGeneratingDescription)}
             </div>
             {aiError?.type === 'description' && (
-              <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <p className="text-xs text-red-500 dark:text-red-400 mt-1 flex items-center gap-1">
                 <AlertCircle size={12} />
                 {aiError.msg}
               </p>
@@ -273,24 +276,24 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
               placeholder="添加照片描述..."
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary resize-none"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary/30 focus:border-primary resize-none bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-sm font-medium text-gray-700">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                 标签
               </label>
               {getAIButton('tags', handleAIGenerateTags, isGeneratingTags)}
             </div>
             {aiError?.type === 'tags' && (
-              <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
+              <p className="text-xs text-red-500 dark:text-red-400 mt-1 flex items-center gap-1">
                 <AlertCircle size={12} />
                 {aiError.msg}
               </p>
             )}
-            <div className="border border-gray-300 rounded-lg p-2 bg-gray-50">
+            <div className="border border-gray-300 dark:border-gray-600 rounded-lg p-2 bg-gray-50 dark:bg-gray-900">
               <div className="flex flex-wrap gap-2 mb-2">
                 {tags.map((tag) => (
                   <span
@@ -314,17 +317,17 @@ export default function EditPanel({ photo, onSave, onClose }: EditPanelProps) {
                 onChange={(e) => setNewTag(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="添加标签..."
-                className="w-full px-2 py-1 text-sm border-none bg-transparent focus:outline-none"
+                className="w-full px-2 py-1 text-sm border-none bg-transparent focus:outline-none text-gray-900 dark:text-gray-100"
               />
             </div>
-            <p className="text-xs text-gray-500 mt-1">按回车添加标签</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">按回车添加标签</p>
           </div>
 
           <div className="flex justify-end gap-2 pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+              className="px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
             >
               取消
             </button>

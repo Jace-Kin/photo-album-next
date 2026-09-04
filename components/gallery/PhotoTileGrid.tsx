@@ -20,7 +20,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Play, Aperture, Loader2, Pencil, Trash2 } from 'lucide-react'
+import { GripVertical, Play, Aperture, Loader2, Pencil, Trash2, Heart } from 'lucide-react'
 import type { Photo } from '@/types'
 import { useMasonryConfig, useImageQuality, useSpacing, useResponsive } from '@/lib/hooks'
 import { useLivePhotoPress } from './useLivePhotoPress'
@@ -55,6 +55,7 @@ interface PhotoGridProps {
   onEditPhoto: (photoId: string) => void
   onDeletePhoto: (photoId: string) => void
   onReorder?: (photos: Photo[]) => void
+  onToggleFavorite?: (photoId: string, isFavorite: boolean) => void
   highlightedPhotoId?: string | null
   photoCardRefs?: React.MutableRefObject<Map<string, HTMLDivElement>>
 }
@@ -71,6 +72,7 @@ interface SortablePhotoCardProps {
   onPhotoClick: (index: number) => void
   onEditPhoto: (photoId: string) => void
   onDeletePhoto: (photoId: string) => void
+  onToggleFavorite?: (photoId: string, isFavorite: boolean) => void
   highlighted?: boolean
   photoCardRef?: (node: HTMLDivElement | null) => void
 }
@@ -82,6 +84,7 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
   onPhotoClick,
   onEditPhoto,
   onDeletePhoto,
+  onToggleFavorite,
   highlighted = false,
   photoCardRef,
 }: SortablePhotoCardProps) {
@@ -139,12 +142,15 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
     const baseHeight = CARD_BASE_HEIGHT[breakpoint] ?? CARD_BASE_HEIGHT.xs
     // 取整像素，避免 SSR/CSR 浮点字符串化精度差异触发 hydration mismatch（与 PhotoGrid.tsx 一致）。
     const height = Math.round(baseHeight / photo.aspectRatio)
-    return { 
+    return {
       height: `${height}px`,
       minHeight: `${height}px`,
       maxHeight: `${height}px`,
     }
   }, [photo.aspectRatio, breakpoint])
+  // sizes 按本项目的瀑布流列数声明(xs/sm 2列50vw, md/lg 3列33vw, xl 4列25vw, 2xl 5列20vw, 3xl 6列16vw)。
+  // min-width 条件必须从大到小排列:浏览器取第一个命中的项,从小到大写会导致 ≥640px 恒取 33vw。
+  const imageSizes = '(min-width: 1536px) 16vw, (min-width: 1280px) 20vw, (min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw'
 
   return (
     <div
@@ -191,7 +197,7 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
         src={thumbSrc}
         alt={photo.description || photo.filename}
         fill
-        sizes="50vw, (min-width: 640px) 33vw, (min-width: 1024px) 25vw, (min-width: 1280px) 20vw, (min-width: 1536px) 16vw"
+        sizes={imageSizes}
         quality={imageQuality}
         className={`object-cover transition-opacity duration-300 ${
           !hasError ? 'opacity-100' : 'opacity-0'
@@ -213,6 +219,29 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
           <Aperture className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           实况
         </div>
+      )}
+      {/* 收藏按钮:左上角(与右上实况徽章镜像);未收藏为淡色描边心,已收藏为实心红心。
+          编辑模式隐藏,避免与拖拽手柄叠压;pointerdown 阻断冒泡,防误触卡片长按实况预览。
+          触控面积不足 44px,用负 margin 伪热区(-inset)扩展点击范围而视觉尺寸不变。 */}
+      {onToggleFavorite && !isEditMode && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggleFavorite(photo.id, !photo.isFavorite)
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          className={`absolute top-1.5 left-1.5 sm:top-2 sm:left-2 z-[2] flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full backdrop-blur-sm text-white shadow-sm transition-all touch-manipulation active:scale-90 hover:scale-110 before:absolute before:-inset-1.5 before:content-[''] before:rounded-full ${
+            photo.isFavorite
+              ? 'bg-black/45 text-rose-400 hover:bg-black/60'
+              : 'bg-black/30 text-white/75 hover:bg-black/50 hover:text-white'
+          }`}
+          aria-label={photo.isFavorite ? '取消收藏' : '收藏'}
+          aria-pressed={!!photo.isFavorite}
+          title={photo.isFavorite ? '取消收藏' : '收藏'}
+        >
+          <Heart className={`w-4 h-4 sm:w-4.5 sm:h-4.5 ${photo.isFavorite ? 'fill-rose-400' : ''}`} />
+        </button>
       )}
       {/* 长按实况时叠加播放动态视频,不突破卡片范围,不拦截点击/拖拽 */}
       {hasLivePhoto && (
@@ -251,8 +280,10 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
         </div>
       </div>
 
+      {/* 编辑模式操作条:hover 设备悬停浮现;触屏(hover:none)常显——v4 的 group-hover 被
+          @media(hover:hover) 门控,触屏上原方案按钮永不出现。 */}
       {isEditMode && (
-        <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent flex items-end justify-center gap-2.5 pb-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity duration-200">
+        <div className="edit-actions-bar absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent flex items-end justify-center gap-2.5 pb-3 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto transition-opacity duration-200">
           <button
             onClick={(e) => {
               e.stopPropagation()
@@ -339,6 +370,7 @@ export default function PhotoGrid({
   onEditPhoto,
   onDeletePhoto,
   onReorder,
+  onToggleFavorite,
   highlightedPhotoId,
   photoCardRefs,
 }: PhotoGridProps) {
@@ -349,6 +381,7 @@ export default function PhotoGrid({
   
   const masonryConfig = useMasonryConfig()
   const spacing = useSpacing()
+  const { breakpoint: gridBreakpoint } = useResponsive()
   const photosWithDimensions = usePhotosWithDimensions(isEditMode ? localPhotos : photos, visibleCount)
   
   const visiblePhotos = useMemo(() => {
@@ -468,6 +501,7 @@ export default function PhotoGrid({
                 onPhotoClick={onPhotoClick}
                 onEditPhoto={onEditPhoto}
                 onDeletePhoto={onDeletePhoto}
+                onToggleFavorite={onToggleFavorite}
                 highlighted={highlightedPhotoId === photo.id}
                 photoCardRef={(node) => {
                   if (node && photoCardRefs) {
@@ -510,9 +544,12 @@ export default function PhotoGrid({
         <DragOverlay>
           {activePhoto && (
             <div className="photo-card relative bg-gray-100 dark:bg-gray-800 overflow-hidden rounded-lg shadow-2xl opacity-90">
-              <div 
+              <div
                 className="relative w-full"
-                style={{ height: `${350 / activePhoto.aspectRatio}px` }}
+                style={{
+                  // 与实际卡片同源的高度公式(CARD_BASE_HEIGHT/宽高比),拖起时不再视觉跳变
+                  height: `${Math.round((CARD_BASE_HEIGHT[gridBreakpoint] ?? CARD_BASE_HEIGHT.xs) / activePhoto.aspectRatio)}px`,
+                }}
               >
                 <Image
                   src={activePhoto.path}

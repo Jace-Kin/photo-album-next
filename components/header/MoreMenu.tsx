@@ -195,7 +195,7 @@ export default function MoreMenu({
       </button>
 
       {isOpen && (
-        <div className="absolute top-full right-0 mt-2 bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-gray-200 dark:border-gray-700 z-50 min-w-[180px] overflow-hidden">
+        <div className="absolute top-full right-0 mt-2 bg-white dark:bg-gray-800 rounded-xl shadow-xl border border-gray-200 dark:border-gray-700 z-50 min-w-[180px] max-h-[70vh] overflow-y-auto">
           <div className="py-1">
             {groups.map((g, i) => (
               <Fragment key={g.key}>

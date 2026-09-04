@@ -80,8 +80,8 @@ export function NowPlaying({ bridge, onClose }: NowPlayingProps) {
           </div>
         </div>
 
-        {/* 右:歌词 */}
-        <div ref={lyricRef} className="flex-1 max-w-lg lg:max-h-[60vh] lg:overflow-y-auto scrollbar-hide text-center lg:text-left">
+        {/* 右:歌词(竖排小屏也限高滚动,长歌词不再溢出不可见) */}
+        <div ref={lyricRef} className="flex-1 min-h-0 max-w-lg max-h-[55vh] overflow-y-auto scrollbar-hide text-center lg:text-left lg:max-h-[60vh]">
           {lyrics.length === 0 ? (
             <div className="flex items-center justify-center h-full text-gray-400 text-sm">暂无歌词</div>
           ) : (
@@ -101,8 +101,8 @@ export function NowPlaying({ bridge, onClose }: NowPlayingProps) {
         </div>
       </div>
 
-      {/* 底部:进度 + 控制 */}
-      <div className="relative z-20 shrink-0 px-6 py-4 space-y-3">
+      {/* 底部:进度 + 控制(底部小横条安全区) */}
+      <div className="relative z-20 shrink-0 px-6 py-4 space-y-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-3 max-w-2xl mx-auto">
           <span className="text-xs tabular-nums text-gray-500 dark:text-gray-400 w-10 text-right">{formatTime(progress.pos)}</span>
           <div className="flex-1 h-1.5 rounded-full bg-white/30 dark:bg-white/10 overflow-hidden">

@@ -2,9 +2,10 @@
 
 import { useEffect, useCallback, useState, useRef, useMemo } from 'react'
 import Image from 'next/image'
-import { X, ChevronLeft, ChevronRight, Play, Pause, Aperture } from 'lucide-react'
+import { X, ChevronLeft, ChevronRight, Play, Pause, Aperture, Heart } from 'lucide-react'
 import type { Photo } from '@/types'
 import { useModalKeyboard } from './useModalKeyboard'
+import { useResponsive } from '@/lib/hooks'
 
 interface AnimationOrigin {
   x: number
@@ -26,14 +27,19 @@ interface PhotoModalProps {
   onAutoPlayToggle: () => void
   /** 自动播放遇到视频时,视频自然播完触发(照片仍按间隔切换) */
   onVideoEnded?: () => void
+  /** 收藏开关:仅浏览态提供;未传(只读分享/编辑态)则不渲染按钮 */
+  onToggleFavorite?: () => void
   scrollToCurrentPhoto?: () => void
   animationOrigin?: AnimationOrigin | null
 }
 
-// 竖屏单手操作位移偏小,阈值按屏幕宽度自适应:小屏 40、大屏 56,兼顾灵敏与防误触。
-const SWIPE_THRESHOLD = typeof window !== "undefined" && window.innerWidth < 640 ? 40 : 56
-// 下滑关闭:竖屏 80 更易触发(手势自然向上/下滑距短),大屏 120 防误关。
-const CLOSE_SWIPE_THRESHOLD = typeof window !== "undefined" && window.innerWidth < 640 ? 80 : 120
+// 手势阈值按屏宽分档(竖屏单手位移小用低阈值):从响应式 hook 取,旋转/分屏后随窗口更新,
+// 不再在模块加载时读一次 window.innerWidth(旋转后不更新的缺陷)。
+function swipeThresholds(width: number) {
+  return width < 640
+    ? { swipe: 40, close: 80 }
+    : { swipe: 56, close: 120 }
+}
 const ANIMATION_DURATION = 300
 
 export default function PhotoModal({
@@ -48,10 +54,10 @@ export default function PhotoModal({
   isAutoPlaying,
   onAutoPlayToggle,
   onVideoEnded,
+  onToggleFavorite,
   scrollToCurrentPhoto,
   animationOrigin,
 }: PhotoModalProps) {
-  const [windowSize, setWindowSize] = useState({ width: 0, height: 0 })
   const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null)
   const [touchDelta, setTouchDelta] = useState<{ x: number; y: number }>({ x: 0, y: 0 })
   const [isSwiping, setIsSwiping] = useState(false)
@@ -66,6 +72,8 @@ export default function PhotoModal({
   const contentRef = useRef<HTMLDivElement>(null)
   const isPinchingRef = useRef(false)
   const animationOriginRef = useRef(animationOrigin)
+  // 视口尺寸统一走 useResponsive(150ms debounce,与全站响应式体系一致)
+  const { width: windowWidth, height: windowHeight } = useResponsive()
 
   useEffect(() => {
     animationOriginRef.current = animationOrigin
@@ -93,17 +101,6 @@ export default function PhotoModal({
     }
     return list
   }, [photos, currentIndex, preloadCount, photo?.id])
-
-  useEffect(() => {
-    const updateWindowSize = () => {
-      setWindowSize({ width: window.innerWidth, height: window.innerHeight })
-    }
-
-    updateWindowSize()
-    window.addEventListener('resize', updateWindowSize)
-
-    return () => window.removeEventListener('resize', updateWindowSize)
-  }, [])
 
   useEffect(() => {
     scrollToCurrentPhoto?.()
@@ -223,6 +220,8 @@ export default function PhotoModal({
     setTouchDelta({ x: deltaX, y: deltaY })
   }, [touchStart])
 
+  const { swipe: SWIPE_THRESHOLD, close: CLOSE_SWIPE_THRESHOLD } = swipeThresholds(windowWidth)
+
   const handleTouchEnd = useCallback(() => {
     if (isPinchingRef.current) {
       isPinchingRef.current = false
@@ -252,7 +251,7 @@ export default function PhotoModal({
     setTouchStart(null)
     setTouchDelta({ x: 0, y: 0 })
     setIsSwiping(false)
-  }, [touchStart, touchDelta, handleClose, onPrev, onNext])
+  }, [touchStart, touchDelta, handleClose, onPrev, onNext, SWIPE_THRESHOLD, CLOSE_SWIPE_THRESHOLD])
 
   const toggleLive = useCallback(() => {
     setIsLivePlaying((v) => !v)
@@ -275,10 +274,12 @@ export default function PhotoModal({
   // 渲染导致优化器报错且自动播放等 ended 永不触发——会审 P1-4)
   const isVideo = photo.type === 'video' || ['.mp4', '.mov', '.webm'].includes(photo.filename.toLowerCase().slice(photo.filename.lastIndexOf('.')))
 
-  const maxContainerWidth = windowSize.width * 0.9
-  const maxContainerHeight = windowSize.height * 0.9
+  const maxContainerWidth = windowWidth * 0.9
+  const maxContainerHeight = windowHeight * 0.9
   // Narrow screens wrap info controls; reserve more height to avoid image overflowing them.
-  const infoHeight = windowSize.height < 600 ? 110 : 80
+  // 窄且不高的屏三控件会换行成两行,预留 140;仅矮(横屏手机)预留 110(控件单行,略宽裕);
+  // 常规竖屏手机高度充足,80 即可。
+  const infoHeight = windowWidth < 640 && windowHeight < 700 ? 140 : windowHeight < 600 ? 110 : 80
   const maxImageHeight = maxContainerHeight - infoHeight
 
   const getTransformStyle = (): React.CSSProperties => {
@@ -335,7 +336,7 @@ export default function PhotoModal({
           e.stopPropagation()
           handleClose()
         }}
-        className="absolute top-4 right-4 w-11 h-11 flex items-center justify-center rounded-full bg-white/90 hover:bg-white text-gray-600 transition-colors z-10 touch-manipulation"
+        className="absolute top-[calc(1rem+env(safe-area-inset-top))] right-[calc(1rem+env(safe-area-inset-right))] w-11 h-11 flex items-center justify-center rounded-full bg-white/90 hover:bg-white text-gray-600 transition-colors z-10 touch-manipulation"
         aria-label="关闭"
       >
         <X size={24} />
@@ -346,7 +347,7 @@ export default function PhotoModal({
           e.stopPropagation()
           onPrev()
         }}
-        className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center rounded-full bg-white/90 hover:bg-white text-gray-600 transition-colors z-10 touch-manipulation"
+        className="absolute left-[calc(0.5rem+env(safe-area-inset-left))] sm:left-[calc(1rem+env(safe-area-inset-left))] top-1/2 -translate-y-1/2 w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center rounded-full bg-white/90 hover:bg-white text-gray-600 transition-colors z-10 touch-manipulation"
         aria-label="上一张"
       >
         <ChevronLeft size={24} className="sm:hidden" />
@@ -358,7 +359,7 @@ export default function PhotoModal({
           e.stopPropagation()
           onNext()
         }}
-        className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center rounded-full bg-white/90 hover:bg-white text-gray-600 transition-colors z-10 touch-manipulation"
+        className="absolute right-[calc(0.5rem+env(safe-area-inset-right))] sm:right-[calc(1rem+env(safe-area-inset-right))] top-1/2 -translate-y-1/2 w-11 h-11 sm:w-12 sm:h-12 flex items-center justify-center rounded-full bg-white/90 hover:bg-white text-gray-600 transition-colors z-10 touch-manipulation"
         aria-label="下一张"
       >
         <ChevronRight size={24} className="sm:hidden" />
@@ -368,7 +369,7 @@ export default function PhotoModal({
       <div
         ref={contentRef}
         tabIndex={-1}
-        className="flex flex-col items-center bg-transparent max-w-[90vw] max-h-[90vh] focus:outline-none"
+        className="flex flex-col items-center bg-transparent max-w-[90vw] max-h-[90dvh] focus:outline-none"
         onClick={(e) => e.stopPropagation()}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
@@ -435,7 +436,7 @@ export default function PhotoModal({
           )}
         </div>
 
-        <div className="flex flex-col items-center w-full mt-2 sm:mt-3 px-2 sm:px-4 max-w-[90vw]">
+        <div className="flex flex-col items-center w-full mt-2 sm:mt-3 px-2 sm:px-4 max-w-[90vw] pb-[env(safe-area-inset-bottom)]">
           {/* 描述与日期随图片加载同步淡入，避免文字先于图切换。 */}
           <p
             className={`text-sm sm:text-base font-medium text-white text-center bg-transparent line-clamp-2 transition-opacity duration-300 ${
@@ -455,6 +456,22 @@ export default function PhotoModal({
 
           {/* 竖屏三控件(实况/自动播放/计数)水平易溢出,允许换行+居中,避免横向滚动与按压重叠 */}
           <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 mt-1.5 sm:mt-2">
+            {onToggleFavorite && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onToggleFavorite()
+                }}
+                className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-full transition-colors touch-manipulation ${
+                  photo.isFavorite
+                    ? 'bg-rose-500 text-white hover:bg-rose-600'
+                    : 'bg-white/90 hover:bg-white text-gray-700'
+                }`}
+              >
+                <Heart size={14} className={`sm:w-4 sm:h-4 ${photo.isFavorite ? 'fill-current' : ''}`} />
+                <span className="text-xs sm:text-sm">{photo.isFavorite ? '已收藏' : '收藏'}</span>
+              </button>
+            )}
             {photo.livePhotoVideoPath && !isVideo && (
               <button
                 onClick={(e) => {

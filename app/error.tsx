@@ -14,11 +14,11 @@ export default function Error({
   }, [error])
 
   return (
-    <div className="fixed inset-0 bg-background flex items-center justify-center">
+    <div className="fixed inset-0 bg-background dark:bg-gray-900 flex items-center justify-center">
       <div className="text-center max-w-md px-4">
-        <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-destructive/10 flex items-center justify-center">
+        <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
           <svg
-            className="w-8 h-8 text-destructive"
+            className="w-8 h-8 text-red-500 dark:text-red-400"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -31,13 +31,13 @@ export default function Error({
             />
           </svg>
         </div>
-        <h2 className="text-xl font-semibold mb-2">出错了</h2>
-        <p className="text-muted-foreground mb-4">
+        <h2 className="text-xl font-semibold mb-2 text-foreground dark:text-gray-100">出错了</h2>
+        <p className="text-gray-500 dark:text-gray-400 mb-4">
           {error.message || '加载页面时发生错误'}
         </p>
         <button
           onClick={reset}
-          className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
+          className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors"
         >
           重试
         </button>

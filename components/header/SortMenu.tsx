@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { ArrowUpWideNarrow, ArrowDownNarrowWide } from 'lucide-react'
 import type { SortType } from '@/lib/hooks/useUrlFilterState'
 
 // 桌面端排序下拉菜单(从 ActionButtons 抽出的自包含组件):
-// 触发按钮 + 遮罩关闭 + 升/降序选项,当前项高亮。
+// 触发按钮 + 遮罩关闭 + Esc 关闭 + 升/降序选项,当前项高亮。
 interface SortMenuProps {
   sortType: SortType
   buttonClass: string
@@ -14,6 +14,16 @@ interface SortMenuProps {
 
 export default function SortMenu({ sortType, buttonClass, onSortChange }: SortMenuProps) {
   const [open, setOpen] = useState(false)
+
+  // Esc 关闭,与 FilterButton 行为一致
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
 
   return (
     <div className="relative">

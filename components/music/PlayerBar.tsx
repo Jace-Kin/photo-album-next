@@ -131,14 +131,14 @@ export function PlayerBar({ bridge, onTogglePlaylist, onOpenNowPlaying, playlist
           </button>
           <button
             onClick={onTogglePlaylist}
-            className={`hidden sm:grid place-items-center w-8 h-8 rounded-full transition-colors ${playlistOpen ? 'text-primary' : 'text-gray-500 dark:text-gray-400 hover:text-primary'}`}
+            className={`grid place-items-center w-8 h-8 rounded-full transition-colors ${playlistOpen ? 'text-primary' : 'text-gray-500 dark:text-gray-400 hover:text-primary'}`}
             title="播放队列"
           >
             <ListMusic size={15} />
           </button>
         </div>
-        {/* 进度条 */}
-        <div className="hidden sm:flex items-center gap-2 w-full max-w-xl">
+        {/* 进度条:全端可见(pointer 事件天然支持触屏拖动),小屏窄一点但可 seek */}
+        <div className="flex items-center gap-2 w-full max-w-xl">
           <span className="text-[11px] tabular-nums text-gray-400 dark:text-gray-500 w-9 text-right">
             {formatTime((dragging && hoverRatio !== null ? hoverRatio : 1) * progress.duration || progress.pos)}
           </span>

@@ -1,6 +1,7 @@
 'use client'
 
-import { Home, Search, Disc3, Music2, Heart, ChevronLeft, ChevronRight, Radio, Flame, Library, User } from 'lucide-react'
+import { useState } from 'react'
+import { Home, Search, Disc3, Music2, Heart, ChevronLeft, ChevronRight, Radio, Flame } from 'lucide-react'
 
 // 7 个音乐平台(对应 Listen1 app.js sourceList)
 const PLATFORMS: { id: string; label: string; color: string }[] = [
@@ -42,7 +43,7 @@ export function Sidebar({
 }: SidebarProps) {
   return (
     <aside
-      className="hidden sm:flex flex-col w-56 shrink-0 border-r border-black/5 dark:border-white/5"
+      className="hidden lg:flex flex-col w-56 shrink-0 border-r border-black/5 dark:border-white/5"
       onWheel={(e) => e.stopPropagation()}
     >
       {/* 品牌区:Music 花体字标识(保留并强化) */}
@@ -157,5 +158,73 @@ function PlatformButton({
       <span className="truncate font-medium">{label}</span>
       {active && <Radio size={13} className="ml-auto text-primary" />}
     </button>
+  )
+}
+
+/**
+ * 移动端底部导航栏:<414px 时侧边栏整体隐藏,原本 7 个平台/收藏/排行榜入口全部不可达。
+ * 双排图标栏把核心入口还回来;返回/前进交给 ContentView 顶栏的返回键,不在此重复。
+ */
+export function MobileTabBar({
+  activeTag,
+  activePlatform,
+  onTag,
+  onPlatform,
+  onSearch,
+  onLocalMusic,
+  onNowPlaying,
+  onFavorites,
+  onTopLists,
+}: Pick<SidebarProps, 'activeTag' | 'activePlatform' | 'onTag' | 'onPlatform' | 'onSearch' | 'onLocalMusic' | 'onNowPlaying' | 'onFavorites' | 'onTopLists'>) {
+  const [platformsOpen, setPlatformsOpen] = useState(false)
+
+  const tabs: { key: string; icon: typeof Home; label: string; active: boolean; onClick: () => void }[] = [
+    { key: 'home', icon: Home, label: '发现', active: activeTag === 2 && !activePlatform, onClick: () => onTag(2) },
+    { key: 'toplists', icon: Flame, label: '排行榜', active: false, onClick: onTopLists },
+    { key: 'search', icon: Search, label: '搜索', active: activeTag === 3, onClick: onSearch },
+    { key: 'favorites', icon: Heart, label: '收藏', active: false, onClick: onFavorites },
+    { key: 'local', icon: Disc3, label: '本地', active: false, onClick: onLocalMusic },
+    { key: 'playing', icon: Music2, label: '播放', active: false, onClick: onNowPlaying },
+  ]
+
+  return (
+    <nav className="lg:hidden shrink-0 border-t border-black/5 dark:border-white/5 bg-white/60 dark:bg-gray-900/60 pb-[env(safe-area-inset-bottom)]">
+      {/* 平台展开区:7 个平台按色点排列,选中高亮 */}
+      {platformsOpen && (
+        <div className="flex flex-wrap gap-1.5 px-3 pt-2.5 pb-1">
+          {PLATFORMS.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => onPlatform(p.id)}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                activePlatform === p.id
+                  ? 'bg-primary/15 text-primary'
+                  : 'text-gray-600 dark:text-gray-300 bg-black/5 dark:bg-white/5'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ background: p.color }} />
+              {p.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex items-center justify-around px-1 py-1.5">
+        {tabs.map(({ key, icon: Icon, label, active, onClick }) => (
+          <button
+            key={key}
+            onClick={() => {
+              if (key === 'home') setPlatformsOpen(false)
+              onClick()
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 min-w-[44px] py-1 rounded-lg transition-colors ${
+              active ? 'text-primary' : 'text-gray-500 dark:text-gray-400'
+            }`}
+          >
+            <Icon size={20} />
+            <span className="text-[10px] leading-none">{label}</span>
+          </button>
+        ))}
+      </div>
+    </nav>
   )
 }

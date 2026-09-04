@@ -24,17 +24,17 @@ export default function ShareModal({ onClose }: ShareModalProps) {
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl)
-      alert('Link copied')
+      alert('链接已复制')
     } catch {
-      prompt('Copy link:', shareUrl)
+      prompt('复制链接：', shareUrl)
     }
   }
 
   return (
     <div className="fixed inset-0 bg-black/50 dark:bg-black/70 flex items-center justify-center z-50 p-2 sm:p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-md sm:max-w-lg shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl w-full max-w-md sm:max-w-lg shadow-2xl max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center justify-between p-3 sm:p-4 border-b border-gray-200 dark:border-gray-700 sticky top-0 bg-white dark:bg-gray-800 z-10">
-          <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100">Share Album</h3>
+          <h3 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100">分享影集</h3>
           <button
             onClick={onClose}
             className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400 touch-manipulation"
@@ -46,37 +46,37 @@ export default function ShareModal({ onClose }: ShareModalProps) {
           <div className="flex gap-2">
             <button
               onClick={() => setActiveTab('lan')}
-              className={'flex-1 py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition-colors ' + (activeTab === 'lan' ? 'bg-primary text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300')}
+              className={'flex-1 py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition-colors ' + (activeTab === 'lan' ? 'bg-primary text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300')}
             >
               <Wifi size={16} className="inline mr-1" />
-              LAN
+              局域网
             </button>
             <button
               onClick={() => setActiveTab('public')}
-              className={'flex-1 py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition-colors ' + (activeTab === 'public' ? 'bg-primary text-white' : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300')}
+              className={'flex-1 py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition-colors ' + (activeTab === 'public' ? 'bg-primary text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300')}
             >
               <Globe size={16} className="inline mr-1" />
-              Public
+              公网
             </button>
           </div>
           <div>
             <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Expiry (days)
+              有效期（天）
             </label>
             <select
               value={expiry}
               onChange={(e) => setExpiry(Number(e.target.value))}
               className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm touch-manipulation"
             >
-              <option value={1}>1 day</option>
-              <option value={3}>3 days</option>
-              <option value={7}>7 days</option>
-              <option value={30}>30 days</option>
-              <option value={0}>Never</option>
+              <option value={1}>1 天</option>
+              <option value={3}>3 天</option>
+              <option value={7}>7 天</option>
+              <option value={30}>30 天</option>
+              <option value={0}>永久</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Share Link</label>
+            <label className="block text-xs sm:text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">分享链接</label>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -89,7 +89,7 @@ export default function ShareModal({ onClose }: ShareModalProps) {
                 onClick={handleCopy}
                 className="px-3 sm:px-4 py-2 rounded-lg font-medium transition-colors bg-primary text-white hover:bg-primary/90 text-xs sm:text-sm touch-manipulation"
               >
-                Copy
+                复制
               </button>
             </div>
           </div>

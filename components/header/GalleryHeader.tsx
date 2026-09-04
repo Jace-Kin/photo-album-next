@@ -13,6 +13,7 @@ interface FilterState {
   tags: string[]
   dateStart: string | null
   dateEnd: string | null
+  favoritesOnly?: boolean
 }
 
 interface GalleryHeaderProps {

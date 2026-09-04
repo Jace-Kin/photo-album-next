@@ -28,41 +28,6 @@ export const metadata: Metadata = {
   authors: [{ name: '溪溪的爸爸妈妈' }],
   manifest: '/manifest.json',
 }
-const spacingScript = `
-(function() {
-  function getComputedFontSize(cssVarName, fallback) {
-    var tempDiv = document.createElement('div');
-    tempDiv.style.fontSize = 'var(' + cssVarName + ')';
-    tempDiv.style.position = 'absolute';
-    tempDiv.style.visibility = 'hidden';
-    tempDiv.style.pointerEvents = 'none';
-    document.documentElement.appendChild(tempDiv);
-    var computedSize = window.getComputedStyle(tempDiv).fontSize;
-    document.documentElement.removeChild(tempDiv);
-    if (computedSize) {
-      var parsed = parseFloat(computedSize);
-      if (!isNaN(parsed) && parsed > 0) {
-        return parsed;
-      }
-    }
-    return fallback;
-  }
-  
-  function calculateAndSetSpacing() {
-    var titleFontSize = getComputedFontSize('--font-size-hero-title', 48);
-    var subtitleFontSize = getComputedFontSize('--font-size-hero-subtitle', 16);
-    
-    var heroLineSpacing = titleFontSize * 0.1;
-    var heroTitleGap = subtitleFontSize * 0.5;
-    
-    document.documentElement.style.setProperty('--hero-line-spacing', heroLineSpacing + 'px');
-    document.documentElement.style.setProperty('--hero-title-gap', heroTitleGap + 'px');
-  }
-  
-  calculateAndSetSpacing();
-  window.addEventListener('resize', calculateAndSetSpacing);
-})();
-`
 
 export default function RootLayout({
   children,
@@ -79,7 +44,6 @@ export default function RootLayout({
           href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400;500;600;700&display=swap"
           rel="stylesheet"
         />
-        <script dangerouslySetInnerHTML={{ __html: spacingScript }} />
       </head>
       <body className="">
         <ThemeProvider>

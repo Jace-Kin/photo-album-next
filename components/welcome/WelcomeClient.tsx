@@ -49,9 +49,6 @@ export default function WelcomeClient({
   
   const [photosCount] = useState(initialStats.count)
   const [growthMonths] = useState(initialStats.growthMonths)
-  const [titleFontSize, setTitleFontSize] = useState<number | null>(null)
-  const [subtitleFontSize, setSubtitleFontSize] = useState<number | null>(null)
-  const [heightBreakpoint, setHeightBreakpoint] = useState<'short' | 'medium' | 'tall'>('tall')
 
   useEffect(() => {
     setWelcomePageReady(true)
@@ -64,44 +61,6 @@ export default function WelcomeClient({
     }
   }, [welcomePageReady, initialCollagePhotos, gridPhotoIndicesLoaded, setGridPhotoIndices])
 
-  useEffect(() => {
-    const calculateAndSetSpacing = () => {
-      const getComputedCSSValue = (cssVarName: string): number => {
-        const tempDiv = document.createElement('div')
-        tempDiv.style.cssText = `font-size: var(${cssVarName}); position: absolute; visibility: hidden; pointer-events: none;`
-        document.documentElement.appendChild(tempDiv)
-        const computedSize = window.getComputedStyle(tempDiv).fontSize
-        document.documentElement.removeChild(tempDiv)
-        if (computedSize) {
-          const parsed = parseFloat(computedSize)
-          if (!isNaN(parsed) && parsed > 0) {
-            return parsed
-          }
-        }
-        return 0
-      }
-      
-      const titleFontSize = getComputedCSSValue('--font-size-hero-title')
-      const subtitleFontSize = getComputedCSSValue('--font-size-hero-subtitle')
-      
-      setTitleFontSize(titleFontSize || 48)
-      setSubtitleFontSize(subtitleFontSize || 16)
-      
-      const vh = window.innerHeight
-      if (vh < 500) {
-        setHeightBreakpoint('short')
-      } else if (vh < 700) {
-        setHeightBreakpoint('medium')
-      } else {
-        setHeightBreakpoint('tall')
-      }
-    }
-    
-    calculateAndSetSpacing()
-    window.addEventListener('resize', calculateAndSetSpacing)
-    return () => window.removeEventListener('resize', calculateAndSetSpacing)
-  }, [])
-
   const handleEnterGallery = () => {
     enterGallery()
     router.push('/gallery')
@@ -113,7 +72,7 @@ export default function WelcomeClient({
   })
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden">
+    <div className="relative h-dvh w-full overflow-hidden">
       <BannerSlider items={initialCarouselItems} />
       
       <div className="absolute inset-0 bg-gradient-welcome" />
@@ -129,7 +88,7 @@ export default function WelcomeClient({
             fontFamily="Gilroy, sans-serif"
             fullScreen
             allowWrap
-            lineSpacing={titleFontSize ? titleFontSize * 0.1 : undefined}
+            lineSpacing={1}
           />
           
           <div className="welcome-title-gap">
@@ -144,7 +103,7 @@ export default function WelcomeClient({
           </div>
         </div>
         
-        <div className="welcome-bottom-section">
+        <div className="welcome-bottom-section safe-pad-bottom">
           <div className="welcome-stats-wrapper">
             <StatsDisplay count={photosCount} months={growthMonths} />
           </div>

@@ -1,6 +1,6 @@
 export default function GalleryLoading() {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-dvh bg-background">
       <div className="h-16 bg-card border-b animate-pulse" />
       
       <div className="pt-20 px-4">

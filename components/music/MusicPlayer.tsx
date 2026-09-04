@@ -8,7 +8,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { Rnd } from 'react-rnd'
 import { Music, X, Minus, Square } from 'lucide-react'
 import { useListen1Bridge, TAG_HOME, TAG_SEARCH } from '@/lib/hooks/useListen1Bridge'
-import { Sidebar } from './Sidebar'
+import { useMediaQuery, useWindowSize } from '@/lib/hooks'
+import { Sidebar, MobileTabBar } from './Sidebar'
 
 // 支持排行榜榜单的平台的加载顺序
 const TOPLIST_PLATFORMS = ['netease', 'qq', 'migu']
@@ -50,17 +51,18 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
   const [size, setSize] = useState(() => ({ width: initialGeom().width, height: initialGeom().height }))
   const [pos, setPos] = useState(() => ({ x: initialGeom().x, y: initialGeom().y }))
   const prevGeom = useRef<{ width: number; height: number; x: number; y: number } | null>(null)
+  // 设备判定收敛到 useMediaQuery(边界 768 保持不变:桌面窗口 minWidth=560,640-767 走全屏更从容)
+  const isDesktopViewport = useMediaQuery('(min-width: 768px)')
+  // 最大化尺寸的驱动源:窗口尺寸变化(含播放器打开期间 resize)经此同步
+  const viewport = useWindowSize()
   // 所有平台排行榜合并数据
   const [topListData, setTopListData] = useState<{ id?: string; cover_img_url?: string; title?: string }[]>([])
   const [topListLoading, setTopListLoading] = useState(false)
   const topListLoadingRef = useRef(false)
 
   useEffect(() => {
-    const update = () => setIsMobile(window.innerWidth < 768)
-    update()
-    window.addEventListener('resize', update)
-    return () => window.removeEventListener('resize', update)
-  }, [])
+    setIsMobile(!isDesktopViewport)
+  }, [isDesktopViewport])
 
   // 打开音乐播放器时禁止背景页面滚动（非最小化状态）
   useEffect(() => {
@@ -129,7 +131,7 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
     return (
       <button
         onClick={() => setIsMinimized(false)}
-        className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 pl-3.5 pr-5 py-2.5 rounded-full text-white shadow-2xl shadow-primary/40 transition-all duration-300 hover:scale-105 touch-manipulation group"
+        className="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-[calc(1.25rem+env(safe-area-inset-right))] z-50 flex items-center gap-2.5 pl-3.5 pr-5 py-2.5 rounded-full text-white shadow-2xl shadow-primary/40 transition-all duration-300 hover:scale-105 touch-manipulation group"
         style={{ background: 'linear-gradient(135deg, #c96f6c 0%, #a84b47 55%, #8a3835 100%)' }}
         title="展开播放器"
       >
@@ -203,6 +205,19 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
         onOpenNowPlaying={() => setNowPlayingOpen(true)}
         playlistOpen={playlistOpen}
       />
+
+      {/* 移动端底部导航:<414px 时侧边栏隐藏,平台/收藏/排行榜入口由 tab 栏接管 */}
+      <MobileTabBar
+        activeTag={activeTag}
+        activePlatform={activePlatform}
+        onTag={(t) => { setActiveTag(t); setActivePlatform(null); setShowFavorites(false); setResourceView(null); bridge.nav.showTag(t) }}
+        onPlatform={(p) => { setActiveTag(2); setActivePlatform(p); setShowFavorites(false); setResourceView(null); bridge.nav.switchPlatform(p) }}
+        onSearch={() => { setActiveTag(TAG_SEARCH); setActivePlatform(null); setShowFavorites(false); setResourceView(null); bridge.nav.showTag(TAG_SEARCH) }}
+        onLocalMusic={() => { setActiveTag(2); setActivePlatform(null); setShowFavorites(false); setResourceView(null); bridge.nav.showPlaylist('lmplaylist_reserve') }}
+        onNowPlaying={() => setNowPlayingOpen(true)}
+        onFavorites={() => { setShowFavorites(true); setActiveTag(2); setActivePlatform(null); setResourceView(null) }}
+        onTopLists={() => { setResourceView('toplists'); setShowFavorites(false); setActiveTag(2); setActivePlatform(null); bridge.nav.showTag(TAG_HOME); loadAllPlatformTopLists() }}
+      />
     </div>
   )
 
@@ -213,19 +228,19 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
     </div>
   )
 
-  // 移动端:接近全屏
+  // 移动端:接近全屏(dvh 避开 iOS 地址栏;底部留 safe-area 给小横条)
   if (isMobile) {
     return (
       <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onWheel={(e) => e.stopPropagation()}>
         <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} aria-hidden />
-        <div className="relative w-full h-[92vh] sm:h-[88vh] sm:max-w-2xl">{windowChrome}</div>
+        <div className="relative w-full h-[92dvh] sm:h-[88dvh] sm:max-w-2xl pb-[env(safe-area-inset-bottom)]">{windowChrome}</div>
       </div>
     )
   }
 
-  // 桌面端:可拖拽 + 可调整大小
-  const maxW = typeof window !== 'undefined' ? window.innerWidth : 1280
-  const maxH = typeof window !== 'undefined' ? window.innerHeight - 8 : 720
+  // 桌面端:可拖拽 + 可调整大小(最大化尺寸由 viewport 状态驱动,窗口 resize 时跟随)
+  const maxW = Math.max(MIN_W, viewport.width)
+  const maxH = Math.max(MIN_H, viewport.height - 8)
   const rndSize = isMaximized ? { width: maxW, height: maxH } : size
   const rndPos = isMaximized ? { x: 0, y: 0 } : pos
 

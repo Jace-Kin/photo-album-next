@@ -14,6 +14,7 @@ import {
   Search,
   Calendar,
   Tag,
+  Heart,
 } from 'lucide-react'
 
 import type { Photo } from '@/types'
@@ -27,6 +28,7 @@ interface FilterState {
   tags: string[]
   dateStart: string | null
   dateEnd: string | null
+  favoritesOnly?: boolean
 }
 
 interface ActionButtonsProps {
@@ -73,7 +75,8 @@ function FilterButton({
 }: FilterButtonProps) {
   const [open, setOpen] = useState(false)
   const [showAllTags, setShowAllTags] = useState(false)
-  const hasActiveFilter = filter.tags.length > 0 || !!filter.dateStart || !!filter.dateEnd
+  const hasActiveFilter =
+    filter.tags.length > 0 || !!filter.dateStart || !!filter.dateEnd || !!filter.favoritesOnly
 
   useEffect(() => {
     if (!open) return
@@ -84,7 +87,7 @@ function FilterButton({
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
 
-  // 面板定位：小屏向上、桌面端向下，避免遮挡。
+  // 面板定位:挂在按钮正下方向下展开(w-64/80vw + 80vh 滚动护栏,各屏向均不遮挡)。
   const panelPos = 'right-0 top-full mt-2'
 
   const toggleTag = (tag: string) => {
@@ -96,7 +99,6 @@ function FilterButton({
 
   const activeTagCount = filter.tags.length
   const dateText = [filter.dateStart, filter.dateEnd].filter(Boolean).join(' ~ ')
-
   // 折叠态只展示前 N 个热门标签；已选中的标签即使不在前 N 也始终保留，否则用户会找不到当前筛选条件。
   const visibleTags = useMemo(() => {
     if (showAllTags || tagStats.length <= TAG_PREVIEW_COUNT) return tagStats
@@ -157,11 +159,33 @@ function FilterButton({
 
               {hasActiveFilter && (
                 <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {filter.favoritesOnly && '收藏'}
+                  {filter.favoritesOnly && (activeTagCount > 0 || dateText) && ' · '}
                   {activeTagCount > 0 && `已选 ${activeTagCount} 个标签`}
                   {activeTagCount > 0 && dateText && ' · '}
                   {dateText && dateText}
                 </p>
               )}
+
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">
+                  <Heart size={14} />
+                  收藏
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onFilterChange({ favoritesOnly: !filter.favoritesOnly })}
+                    className={
+                      filter.favoritesOnly
+                        ? 'px-2.5 py-1 rounded-full text-xs bg-primary text-white'
+                        : 'px-2.5 py-1 rounded-full text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                    }
+                  >
+                    仅看收藏
+                  </button>
+                </div>
+              </div>
 
               <div>
                 <div className="flex items-center justify-between mb-2">
