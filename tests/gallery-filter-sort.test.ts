@@ -21,6 +21,7 @@ function photo(p: Partial<Photo> & { id: string }): Photo {
 const A = photo({ id: 'a', order: 1, tags: [{ id: 't1', name: '周岁' }] })
 const B = photo({ id: 'b', order: 2 })
 const C = photo({ id: 'c', order: 3, description: '抓周礼' })
+const F = photo({ id: 'f', order: 4, isFavorite: true })
 
 describe('gallery 筛选/排序契约', () => {
   it('无筛选条件时:同日期按 order 升序(自定义顺序)', () => {
@@ -43,6 +44,23 @@ describe('gallery 筛选/排序契约', () => {
   it('标签筛选:任一 tag 命中即保留', () => {
     const r = filterAndSortPhotos([A, B], { searchQuery: '', filter: { tags: ['周岁'], dateStart: null, dateEnd: null }, sortType: 'desc' })
     expect(r.map((p) => p.id)).toEqual(['a'])
+  })
+
+  it('收藏筛选:favoritesOnly 仅保留 isFavorite;false/未传不过滤', () => {
+    const all = [A, B, F]
+    expect(filterAndSortPhotos(all, { searchQuery: '', filter: { tags: [], dateStart: null, dateEnd: null, favoritesOnly: true }, sortType: 'desc' }).map((p) => p.id)).toEqual(['f'])
+    expect(filterAndSortPhotos(all, { searchQuery: '', filter: { tags: [], dateStart: null, dateEnd: null, favoritesOnly: false }, sortType: 'desc' }).map((p) => p.id)).toEqual(['a', 'b', 'f'])
+    expect(filterAndSortPhotos(all, { searchQuery: '', filter: { tags: [], dateStart: null, dateEnd: null }, sortType: 'desc' }).map((p) => p.id)).toEqual(['a', 'b', 'f'])
+  })
+
+  it('收藏筛选与标签筛选叠加:交集语义', () => {
+    const favTagged = photo({ id: 'g', order: 5, isFavorite: true, tags: [{ id: 't2', name: '周岁' }] })
+    const r = filterAndSortPhotos([A, F, favTagged], {
+      searchQuery: '',
+      filter: { tags: ['周岁'], dateStart: null, dateEnd: null, favoritesOnly: true },
+      sortType: 'desc',
+    })
+    expect(r.map((p) => p.id)).toEqual(['g'])
   })
 
   it('日期范围:end 含当日;exifDate 优先于 date', () => {

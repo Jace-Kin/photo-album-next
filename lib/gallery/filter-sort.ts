@@ -4,6 +4,7 @@ import type { Photo } from '@/types'
 // 行为契约——
 // - 搜索:文件名/描述/标签名 任一包含关键词(不区分大小写)
 // - 标签:photo.tags 中任一 name 命中 filter.tags 即保留
+// - 收藏:filter.favoritesOnly 为 true 时仅保留 isFavorite 为真的照片
 // - 日期:end 含当日(end 设为 23:59:59.999)
 // - 主排序:拍摄日期(exifDate 优先于 date)降序;同日期按 order 升序;
 //   asc = 在综合结果上整体倒转(日期方向与组内顺序一并反转)
@@ -12,6 +13,8 @@ export interface GalleryFilter {
   tags: string[]
   dateStart: string | null
   dateEnd: string | null
+  /** 仅看收藏的照片 */
+  favoritesOnly?: boolean
 }
 
 export function filterAndSortPhotos(
@@ -36,6 +39,10 @@ export function filterAndSortPhotos(
 
   if (opts.filter.tags.length > 0) {
     result = result.filter((p) => p.tags?.some((t) => opts.filter.tags.includes(t.name)))
+  }
+
+  if (opts.filter.favoritesOnly) {
+    result = result.filter((p) => !!p.isFavorite)
   }
 
   if (opts.filter.dateStart) {

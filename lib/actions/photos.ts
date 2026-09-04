@@ -8,7 +8,7 @@ import { revalidateGallery } from './revalidation'
 import type { Photo } from '@/types'
 import { requireAdminOrThrow } from '@/lib/auth-guard'
 import { sanitizeDescription, sanitizeTagNames } from '@/lib/utils/sanitize'
-import { tagReplaceCreate } from '@/lib/services/photos'
+import { tagReplaceCreate, setPhotoFavorite } from '@/lib/services/photos'
 
 // P2: 安全删除 public 下的元素材文件(web 路径如 /_videothumbs/x.jpg -> public/_videothumbs/x.jpg)。
 // 防路径穿越:必须以 / 开头、不含 ..、resolve 后仍在 public 目录内。删除失败静默,不阻断删除流程。
@@ -47,6 +47,27 @@ export interface DeletePhotoInput {
 
 export interface ReorderPhotosInput {
   photos: Array<{ id: string; order: number }>
+}
+
+export interface SetFavoriteInput {
+  id: string
+  isFavorite: boolean
+}
+
+/**
+ * 收藏/取消收藏。本机/内网与管理员均可操作(同 requireAdminOrThrow 的角色模型);
+ * 无需 revalidate——收藏态由前端本地 state 即时同步,不影响列表内容与服务端渲染缓存。
+ */
+export async function setPhotoFavoriteAction(input: SetFavoriteInput): Promise<ActionResult<boolean>> {
+  try {
+    await requireAdminOrThrow('setPhotoFavorite')
+    const value = await setPhotoFavorite(input.id, input.isFavorite)
+    await checkpointDb()
+    return { success: true, data: value }
+  } catch (error) {
+    console.error('Error setting photo favorite:', error)
+    return { success: false, error: error instanceof Error ? error.message : 'Failed to set favorite' }
+  }
 }
 
 export async function updatePhoto(input: UpdatePhotoInput): Promise<PhotoActionResult> {
@@ -190,6 +211,7 @@ function toPhotoDTO(row: any): Photo {
     description: row.description,
     order: row.order,
     isCover: row.isCover,
+    isFavorite: row.isFavorite,
     type: row.type as 'image' | 'video' | undefined,
     tags: row.tags?.map((rt: any) => ({ id: rt.tag.id, name: rt.tag.name })) || [],
     createdAt: new Date(row.createdAt),

@@ -104,6 +104,7 @@ function toPhotoDTO(row: any): Photo {
     description: row.description,
     order: row.order,
     isCover: row.isCover,
+    isFavorite: row.isFavorite,
     type: row.type as 'image' | 'video' | undefined,
     tags: row.tags?.map((rt: any) => ({ id: rt.tag.id, name: rt.tag.name })) || [],
     createdAt: new Date(row.createdAt),

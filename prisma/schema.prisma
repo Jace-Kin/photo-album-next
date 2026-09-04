@@ -27,6 +27,7 @@ model Photo {
   description String?
   order       Int      @default(0)
   isCover     Boolean  @default(false)
+  isFavorite  Boolean  @default(false)
   type        String   @default("image")
   width       Int?
   height      Int?
@@ -98,6 +99,7 @@ model DeletedPhoto {
   description      String?
   order            Int      @default(0)
   isCover          Boolean  @default(false)
+  isFavorite       Boolean  @default(false)
   type             String   @default("image")
   thumbnailPath    String?
   livePhotoVideoPath String?

@@ -7,6 +7,7 @@ export interface Photo {
   description?: string | null
   order: number
   isCover: boolean
+  isFavorite?: boolean
   tags: { id: string; name: string }[]
   createdAt: Date
   updatedAt: Date

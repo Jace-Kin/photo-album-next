@@ -9,6 +9,8 @@ interface FilterState {
   tags: string[]
   dateStart: string | null
   dateEnd: string | null
+  /** 仅看收藏 */
+  favoritesOnly: boolean
 }
 
 interface UseUrlFilterStateReturn {
@@ -41,12 +43,14 @@ export function useUrlFilterState(): UseUrlFilterStateReturn {
   const tags = useMemo(() => (tagsParam ? tagsParam.split(',').filter(Boolean) : []), [tagsParam])
   const dateStart = params.get('start')
   const dateEnd = params.get('end')
-  
+  const favoritesOnly = params.get('fav') === '1'
+
   const filter: FilterState = useMemo(() => ({
     tags,
     dateStart,
     dateEnd,
-  }), [tags, dateStart, dateEnd])
+    favoritesOnly,
+  }), [tags, dateStart, dateEnd, favoritesOnly])
   
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -92,12 +96,15 @@ export function useUrlFilterState(): UseUrlFilterStateReturn {
     if ('dateEnd' in newFilter) {
       updates.end = newFilter.dateEnd || null
     }
-    
+    if ('favoritesOnly' in newFilter) {
+      updates.fav = newFilter.favoritesOnly ? '1' : null
+    }
+
     updateParams(updates)
   }, [updateParams])
-  
+
   const clearFilter = useCallback(() => {
-    updateParams({ tags: null, start: null, end: null })
+    updateParams({ tags: null, start: null, end: null, fav: null })
   }, [updateParams])
   
   const clearAll = useCallback(() => {
@@ -124,10 +131,11 @@ export function buildFilterUrl(
     tags?: string[]
     dateStart?: string | null
     dateEnd?: string | null
+    favoritesOnly?: boolean
   }
 ): string {
   const params = new URLSearchParams()
-  
+
   if (options.sort && options.sort !== 'desc') {
     params.set('sort', options.sort)
   }
@@ -142,6 +150,9 @@ export function buildFilterUrl(
   }
   if (options.dateEnd) {
     params.set('end', options.dateEnd)
+  }
+  if (options.favoritesOnly) {
+    params.set('fav', '1')
   }
   
   const queryString = params.toString()
