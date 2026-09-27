@@ -8,13 +8,26 @@ param(
   [switch]$Rebuild,                   # 生产模式强制重新构建
   [switch]$Restart,                   # 应用已在运行时:先停止旧实例再全新启动
   [switch]$NoBrowser,                 # 不自动开浏览器
-  [switch]$NoWarmup,                  # 跳过图片缓存预热(就绪后直接开浏览器)
+  [switch]$NoWarmup,                  # 完全跳过图片缓存预热
+  [switch]$WarmupSync,                # 同步等待预热完成(默认后台异步,不阻塞启动)
   [switch]$NoInstall,                 # 缺依赖也不自动 npm install
+  [switch]$SlowProbe,                 # 强制重判磁盘类型(忽略 7 天缓存,换盘/改接线后用)
   [int]$ProbeStart = 3000             # 端口探测起点
 )
 
 $ErrorActionPreference = 'Stop'
-try { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new() } catch {}
+# ---- 编码(中文乱码的根因防线)----
+# 三处都要设,缺一即乱码:
+#   1) [Console]::OutputEncoding —— Write-Host 写控制台时的编码
+#   2) $OutputEncoding            —— 管道给外部命令(npm/node)时的编码
+#   3) .cmd 里的 chcp 65001       —— 控制台代码页
+# 显式传 $false 禁 BOM:Encoding.UTF8 默认带 BOM,写出去会在行首显示 ï»¿ 之类的鬼字符。
+try {
+  $script:Utf8 = [System.Text.UTF8Encoding]::new($false)
+  [Console]::OutputEncoding = $script:Utf8
+  [Console]::InputEncoding  = $script:Utf8
+  $OutputEncoding           = $script:Utf8
+} catch {}
 try { $ErrorView = 'NormalView' } catch {}
 # 静默 PowerShell 内置进度记录:Invoke-WebRequest 默认为每个请求渲染进度条,
 # 308 次预热请求 = 308 次缓冲区重绘,既是老 conhost 滚动重影的主要来源,也拖慢请求速度。
@@ -31,12 +44,6 @@ function W-Err($m)  { Write-Host $m -ForegroundColor Red }
 function W-Die($m)  { W-Err $m; Start-Sleep -Seconds 3; exit 1 }
 
 $script:stepSw = [Diagnostics.Stopwatch]::StartNew()
-# 步骤指示(仿 Claude Code 的 "* n/m 任务名"):整行单次输出,不用 -NoNewline,
-# 规避老 conhost 对分段写入 + 双宽中文的光标错位(表现为文字叠加)。
-function W-Step([int]$n, [int]$total, [string]$name) {
-  Write-Host ''
-  Write-Host ('* ' + $n + '/' + $total + ' ' + $name + ' ...') -ForegroundColor Magenta
-}
 
 # ---------- 标题横幅(仿 Claude Code 圆角欢迎框) ----------
 # 设计约束(均为实测踩坑结论):
@@ -53,26 +60,51 @@ function Get-DisplayWidth([string]$s) {
   }
   return $w
 }
-$script:BoxInner = 46   # 盒内容宽(列)
-function W-BannerLine([string]$text, [string]$fg = 'Gray') {
-  $pad = [Math]::Max($script:BoxInner - (Get-DisplayWidth $text), 0)
-  Write-Host ('│' + $text + (' ' * $pad) + '│') -ForegroundColor $fg
+# 盒宽随最长内容自适应(Claude Code 的框就是跟着内容走的),并夹在合理区间内
+$script:BoxPad = 2      # 内容与边框之间的留白
+$script:BoxMin = 44
+$script:BoxMax = 64
+$script:BoxInner = 46   # 盒内容区宽(列),Show-Banner 启动时按实际内容重算
+function Set-BoxWidth([string[]]$lines) {
+  $max = 0
+  foreach ($l in $lines) { $w = Get-DisplayWidth $l; if ($w -gt $max) { $max = $w } }
+  $inner = $max + ($script:BoxPad * 2)
+  if ($inner -lt $script:BoxMin) { $inner = $script:BoxMin }
+  if ($inner -gt $script:BoxMax) { $inner = $script:BoxMax }
+  $script:BoxInner = $inner
 }
-function W-BannerEdge([string]$l, [string]$r, [string]$fg = 'DarkCyan') {
+function W-BoxLine([string]$text, [string]$fg = 'Gray') {
+  $pad = [Math]::Max($script:BoxInner - (Get-DisplayWidth $text) - ($script:BoxPad * 2), 0)
+  $lead = ' ' * $script:BoxPad
+  Write-Host ('│' + $lead + $text + (' ' * $pad) + $lead + '│') -ForegroundColor $fg
+}
+function W-BoxEdge([string]$l, [string]$r, [string]$fg = 'DarkGray') {
   Write-Host ($l + ('─' * $script:BoxInner) + $r) -ForegroundColor $fg
 }
 function Show-Banner {
+  # 仿 Claude Code:标题 + 副标 + 提示 + cwd,内容左对齐、无多余空行
+  $title  = '* 溪溪成长影集 · Photo Album'
+  $sub    = '一键启动 · 自动选模式 · 自动避让端口 · 手机同局域网可访问'
+  $hint   = '启动后按 R 重启 / S 停止 / Q 仅关窗(服务器续跑)'
+  $cwd    = 'cwd: ' + $root
+  Set-BoxWidth @($title, $sub, $hint, $cwd)
   Write-Host ''
-  W-BannerEdge '╭' '╮'
-  W-BannerLine '' 'DarkCyan'
-  W-BannerLine '  * 溪溪成长影集 · Photo Album' 'White'
-  W-BannerLine '' 'DarkCyan'
-  W-BannerLine '  一键启动 / 自动选模式 / 自动避让端口' 'Gray'
-  W-BannerLine ('  cwd: ' + $root) 'DarkGray'
-  W-BannerLine '' 'DarkCyan'
-  W-BannerEdge '╰' '╯'
+  W-BoxEdge '╭' '╮'
+  W-BoxLine $title 'White'
+  W-BoxLine $sub   'DarkGray'
+  W-BoxLine $hint  'DarkGray'
+  W-BoxLine $cwd   'DarkGray'
+  W-BoxEdge '╰' '╯'
   Write-Host ''
 }
+
+# 步骤行:标题带 * 标记,右侧挂灰色序号。整行一次输出(不用 -NoNewline,见上方规则 1)。
+function W-Step([int]$n, [int]$total, [string]$name) {
+  Write-Host ''
+  Write-Host ('* ' + $name + '  (' + $n + '/' + $total + ')') -ForegroundColor Magenta
+}
+# 步骤下的结果行:统一 2 空格缩进 + 结果色,视觉上从属于上面的步骤
+function W-Sub($m, $fg) { Write-Host ('  ' + $m) -ForegroundColor $fg }
 
 function Get-LanIp {
   # 用 ipconfig 解析更稳健:Get-NetIPConfiguration 在无 console / pipe 上下文会抛 Win32 0xE9
@@ -164,11 +196,63 @@ function Test-PersistThroughput {
   }
 }
 
-# 慢盘判定:总线优先(USB/外接物理盘最可靠),WMI 兜底,吞吐兜底。理由:USB 机械盘 UASP 下连续写可达 58MB/s,
-# 仅凭吞吐会误判 SSD;原 4MB 不 fsync 落 OS 缓存时也不稳。
+# 慢盘判定:【7 天结果缓存 → 盘符快筛 → 总线属性 → WMI 兜底 → 吞吐兜底】。
+#
+# 为什么加缓存:一块物理盘的"是不是慢盘"在几天内不会变,而判定链上最慢的是
+# Get-Partition / Get-PhysicalDisk 这类 WMI 查询(实测 Get-Partition 单次 1.6s,
+# 整条判定链 2~3s)。缓存命中后这一步接近 0ms。
+# 缓存键 = 盘符;缓存文件放 .dev-logs(已被 gitignore)。
+# 用 -SlowProbe 强制跳过缓存重判(换盘/改接线后可用)。
 function Test-IsSlowPath {
-  param([Parameter(Mandatory=$true)][string]$Path)
+  param([Parameter(Mandatory=$true)][string]$Path, [switch]$SlowProbe)
   $letter = ($Path -replace '^([A-Za-z]):.*','$1').ToUpper()
+
+  # ---- 缓存:7 天有效 ----
+  if (-not $SlowProbe) {
+    try {
+      $cacheFile = Join-Path $root ('.dev-logs\disk-' + $letter + '.json')
+      if (Test-Path $cacheFile) {
+        $c = Get-Content $cacheFile -Raw -Encoding UTF8 -ErrorAction SilentlyContinue | ConvertFrom-Json
+        if (((Get-Date) - [datetime]$c.at).TotalDays -lt 7) {
+          return @{ IsSlow = [bool]$c.IsSlow; Reason = ([string]$c.Reason + ' (缓存)'); Source = [string]$c.Source; MBps = $c.MBps }
+        }
+      }
+    } catch {}
+  }
+
+  $r = Invoke-SlowPathProbe -Letter $letter -ProbePath $Path
+  # 回写缓存(仅在总线/WMI 判定时缓存;纯吞吐兜底不缓存,避免把临时抖动固化)
+  if ($null -ne $r -and $r.Source -ne 'Throughput') {
+    try {
+      $cacheFile = Join-Path $root ('.dev-logs\disk-' + $letter + '.json')
+      New-Item -ItemType Directory -Path (Split-Path $cacheFile) -Force | Out-Null
+      @{ at = (Get-Date).ToString('o'); IsSlow = $r.IsSlow; Reason = $r.Reason; Source = $r.Source; MBps = $r.MBps } |
+        ConvertTo-Json -Compress | Set-Content $cacheFile -Encoding UTF8
+    } catch {}
+  }
+  return $r
+}
+
+# 实际的慢盘探测(原 Test-IsSlowPath 主体)
+function Invoke-SlowPathProbe {
+  param([Parameter(Mandatory=$true)][string]$letter, [Parameter(Mandatory=$true)][string]$ProbePath)
+
+  # ---- A0) 盘符属性快筛(毫秒级,命中即返回) ----
+  try {
+    $drv = Get-PSDrive -Name $letter -ErrorAction Stop
+    if ($drv.DisplayRoot -like '\\*' -or $drv.DisplayRoot -like '*网络*') {
+      return @{ IsSlow = $true; Reason = '网络驱动器'; Source = 'DriveType'; MBps = $null }
+    }
+  } catch {}
+  try {
+    $di = New-Object System.IO.DriveInfo($letter + ':\')
+    if ($di.DriveType -eq [System.IO.DriveType]::Network) {
+      return @{ IsSlow = $true; Reason = '网络驱动器'; Source = 'DriveType'; MBps = $null }
+    }
+    if ($di.DriveType -eq [System.IO.DriveType]::Removable) {
+      return @{ IsSlow = $true; Reason = '可移动驱动器'; Source = 'DriveType'; MBps = $null }
+    }
+  } catch {}
   # ---- A) 总线属性(物理信号最可靠) ----
   try {
     $partInfo = Get-Partition -DriveLetter $letter -ErrorAction Stop
@@ -202,7 +286,7 @@ function Test-IsSlowPath {
     }
   } catch {}
   # ---- C) 吞吐兜底(总线拿不到,如网络盘/NAS) ----
-  $bench = Test-PersistThroughput -Path $Path
+  $bench = Test-PersistThroughput -Path $ProbePath
   $mbps = [Math]::Round($bench.MBps, 1)
   if ($mbps -lt 15) {
     return @{ IsSlow = $true; Reason = ('持久吞吐=' + $mbps + ' MB/s < 15(总线未知)'); Source = 'Throughput'; MBps = $mbps }
@@ -225,86 +309,99 @@ function Stop-InstanceByPort([int]$p) {
   return $false
 }
 
-# 图片缓存预热:拉取 /gallery SSR HTML,提取首屏全部 /_next/image 优化请求,串行预取。
-# 动机:影集图片走 next/image 现场优化,慢盘(H:)冷启动时浏览器 20+ 并发请求会同时触发
-# 大原图读取+sharp 优化,部分请求超时失败 → 卡片 onError → 出现"只加载一部分"。
-# 预热把优化工作提前、串行化完成,浏览器打开时首屏全部命中缓存;滚动加载靠应用层重试兜底。
-function Warm-ImageCache([int]$p) {
-  try {
-    $html = Invoke-WebRequest ("http://127.0.0.1:" + $p + "/gallery") -UseBasicParsing -TimeoutSec 60
-    if (-not $html.Content) { return }
-    # 注意排除空白字符:srcSet 属性里多个 URL 用 " 128w, " 分隔,若不排空格会把多个 URL
-    # 拼成一个畸形串(实测导致一半"失败")。排除后 srcSet 中每个尺寸 URL 独立匹配,正合预热需求。
-    $found = [regex]::Matches($html.Content, '/_next/image\?[^"''\\\s]+')
-    $urls = @()
-    foreach ($m in $found) {
-      $u = $m.Value -replace '&amp;', '&'
-      if ($urls -notcontains $u) { $urls += $u }
-    }
-    if ($urls.Count -eq 0) { W-Info '  预热: 页面无优化图片,跳过'; return }
-    W-Info ('  预热: 发现 ' + $urls.Count + ' 张首屏图片,串行预取中(慢盘需 1-3 分钟)...')
-    $ok = 0; $fail = 0; $sw = [Diagnostics.Stopwatch]::StartNew()
-    for ($i = 0; $i -lt $urls.Count; $i++) {
-      try {
-        $null = Invoke-WebRequest ("http://127.0.0.1:" + $p + $urls[$i]) -UseBasicParsing -TimeoutSec 90
-        $ok++
-      } catch {
-        $fail++
-        W-Warn ('  预热失败(浏览器端会自动重试): ' + $urls[$i].Substring(0, [Math]::Min(80, $urls[$i].Length)))
-      }
-      # 进度每 30 张报一行:高频逐行输出会加剧老 conhost 滚动时的重影伪影
-      if (($i + 1) % 30 -eq 0) {
-        W-Info ('  预热进度: ' + ($i + 1) + '/' + $urls.Count + '  已用 ' + [int]$sw.Elapsed.TotalSeconds + 's')
-      }
-    }
-    $sw.Stop()
-    W-Ok ('  预热完成: 成功 ' + $ok + ' / 失败 ' + $fail + '  用时 ' + [int]$sw.Elapsed.TotalSeconds + 's')
-  } catch {
-    W-Warn ('  预热跳过: ' + $_.Exception.Message)
-  }
-}
-
-# 启动 Next 服务器进程(dev/start 由 $resolvedMode 决定),返回 @{Proc;LogOut;LogErr}。
+# 启动 Next 服务器进程,返回 @{Proc;LogOut;LogErr}。
 # 独立成函数:首次启动、-Restart、热键 R 重启共用同一路径,行为一致。
-# 关键:服务器用【独立隐藏控制台】启动,不共享启动器控制台。这样启动器关闭窗口(退出)
-# 后服务器仍可在后台继续服务;停止/重启由启动器通过 PID 显式 taskkill,行为可控。
+# 关键 1:服务器用【独立隐藏控制台】启动,不共享启动器控制台。这样启动器窗口关闭(退出)
+#         后服务器仍可在后台继续服务;停止/重启由启动器通过 PID 显式 taskkill,行为可控。
+# 关键 2:【绕过 npm 直接调 node】。实测慢盘上 `npm run start` 要 25s 才监听端口,
+#         而 `node node_modules/next/dist/bin/next start` 只要 1s —— 差的 24s 全是
+#         npm 包装层(读 package.json、解析 scripts、找 .bin shim)的开销,不是 Next 本身。
+#         npm 只在"需要构建"时用(见上方构建步骤),启动一律走 node 直调。
 function Start-ServerProcess {
   $logDir = Join-Path $root '.dev-logs'
   New-Item -ItemType Directory -Path $logDir -Force | Out-Null
   $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
   $logOut = Join-Path $logDir ('server-' + $stamp + '.log')
   $logErr = Join-Path $logDir ('server-' + $stamp + '.err')
-  if ($resolvedMode -eq 'dev') {
-    $argList = @('/c','npm','run','dev','--','-p',"$port",'-H',$HostName)
-  } else {
-    $argList = @('/c','npm','run','start','--','-p',"$port",'-H',$HostName)
-  }
-  W-Info ('启动: ' + ($argList -join ' '))
-  $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList $argList -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput $logOut -RedirectStandardError $logErr
-  W-Ok ('服务器进程 PID=' + $proc.Id + '  (独立后台运行) 日志: ' + $logOut)
+
+  $nextBin = Join-Path $root 'node_modules\next\dist\bin\next'
+  $subCmd = if ($resolvedMode -eq 'dev') { 'dev' } else { 'start' }
+  $nodeArgs = @($subCmd, '-p', "$port", '-H', $HostName)
+  # dev 模式额外带 --turbopack,与 package.json 的 "dev": "next dev --turbopack" 保持一致
+  if ($resolvedMode -eq 'dev') { $nodeArgs += '--turbopack' }
+
+  W-Sub ('next ' + $subCmd + ' -p ' + $port) 'DarkGray'
+  # 用 node 直调,不过 npm。node.exe 路径取自 Get-Command,避免依赖 PATH 顺序。
+  $nodeExe = (Get-Command node -ErrorAction SilentlyContinue).Source
+  if (-not $nodeExe) { $nodeExe = 'node' }
+  # 脚本路径必须【显式加引号】:Start-Process 的 ArgumentList 数组只做空格拼接,
+  # 项目路径含空格("08_AI Agent")时会被截断成 "H:\08_AI",node 报 MODULE_NOT_FOUND。
+  $quotedNext = '"' + $nextBin + '"'
+  $allArgs = @($quotedNext) + $nodeArgs
+  $proc = Start-Process -FilePath $nodeExe -ArgumentList $allArgs `
+    -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput $logOut -RedirectStandardError $logErr
+  W-Sub ('PID ' + $proc.Id + ' · 日志 ' + (Split-Path $logOut -Leaf)) 'DarkGray'
   return @{ Proc = $proc; LogOut = $logOut; LogErr = $logErr }
 }
 
-# 就绪探测:HTTP 轮询 + 每 15s 进度提示 + 日志旁证延长确认。
-# 慢盘下 Next.js 虽自报 Ready,但首次 GET /home 要加载 chunk/初始化 SQLite/跑 middleware,
-# 实际响应可能远超常规时间,故超时后看日志旁证再给一次 30s 确认探测,避免误杀。
+# 就绪探测:以【TCP 端口可连】为主信号,HTTP 轻量请求为确认。
+#
+# 为什么不用"页面渲染成功"当健康检查:慢盘上 Next.js 打印 Ready 后,真正的耗时在
+# 首次页面渲染(加载 chunk、跑 middleware、初始化 SQLite、现场优化大图),单次可达
+# 30~100s。拿页面响应当健康检查,等于把渲染耗时算进"启动等待",用户看到的就是"卡住"。
+#
+# 为什么不用日志当主信号:服务器 stdout 被重定向到文件时存在缓冲,Next.js 的
+# "✓ Ready in" 未必在监听生效的同一时刻落盘,读日志会滞后或漏读。
+#
+# 现在的信号链(TcpClient 连端口 → 毫秒级,无 HTTP 开销):
+#   1) 轮询 TCP 端口,连上即说明 Next 已 listen → 进入 HTTP 确认;
+#   2) 发一次 GET /(仅重定向,不渲染页面)确认 HTTP 栈通畅 → 判定就绪;
+#   3) 端口一直不通 → 看日志确认进程是否已死,并给出最后 30 行日志。
+# 页面渲染耗时交给随后的图片预热承担,不阻塞"就绪"。
 function Test-ServerReady {
   param([object]$Proc, [int]$Port, [int]$TimeoutSec, [string]$LogOut)
+  $sw = [Diagnostics.Stopwatch]::StartNew()
   $deadline = (Get-Date).AddSeconds($TimeoutSec)
-  $probe = [Diagnostics.Stopwatch]::StartNew()
+  $portOpen = $false
+
   while ((Get-Date) -lt $deadline) {
     if ($Proc.HasExited) { W-Err '服务器进程意外退出'; return $false }
-    try {
-      $r = Invoke-WebRequest ('http://127.0.0.1:' + $Port + '/home') -UseBasicParsing -TimeoutSec 10
-      if ($r) { return $true }
-    } catch { Start-Sleep -Milliseconds 700 }
-    if (($probe.Elapsed.TotalSeconds -ge 15) -and (([int]$probe.Elapsed.TotalSeconds) % 15 -eq 0)) {
-      W-Info ('  仍在等待服务就绪... 已用 ' + [int]$probe.Elapsed.TotalSeconds + 's(慢盘较慢属正常)')
-      Start-Sleep -Milliseconds 1500
+
+    # 信号 1:TCP 端口可连(Next listen 后立即可连,毫秒级)
+    if (-not $portOpen) {
+      try {
+        $tcp = New-Object System.Net.Sockets.TcpClient
+        $iar = $tcp.BeginConnect('127.0.0.1', $Port, $null, $null)
+        if ($iar.AsyncWaitHandle.WaitOne(400, $false) -and $tcp.Connected) { $portOpen = $true }
+        $tcp.Close()
+      } catch {}
+    }
+
+    # 信号 2:HTTP 确认(根路径重定向,不触发页面渲染)
+    if ($portOpen) {
+      try {
+        $null = Invoke-WebRequest ('http://127.0.0.1:' + $Port + '/') -UseBasicParsing -TimeoutSec 8 -MaximumRedirection 0 -ErrorAction Stop
+        return $true
+      } catch [System.Net.WebException] {
+        $code = $null
+        try { $code = [int]$_.Exception.Response.StatusCode } catch {}
+        if ($code -ge 300 -and $code -lt 400) { return $true }   # 308 重定向 = HTTP 栈已通
+        # 连不上说明端口刚开、HTTP 还没绑好,继续等
+        Start-Sleep -Milliseconds 500
+      } catch {
+        Start-Sleep -Milliseconds 500
+      }
+    } else {
+      if (([int]$sw.Elapsed.TotalSeconds % 5 -eq 0) -and $sw.Elapsed.TotalSeconds -ge 5) {
+        W-Sub ('等待 Next.js 监听端口 ' + [int]$sw.Elapsed.TotalSeconds + 's') 'DarkGray'
+      }
+      Start-Sleep -Milliseconds 400
     }
   }
+
+  # ---- 超时兜底:日志旁证 + 最后一次完整页面确认 ----
   $nextReady = $false
-  $logTail = Get-Content $LogOut -Tail 50 -ErrorAction SilentlyContinue
+  $logTail = Get-Content $LogOut -Tail 50 -Encoding UTF8 -ErrorAction SilentlyContinue
   if ($logTail) {
     foreach ($l in $logTail) { if ($l -match 'Ready in|Local:\s+http://localhost') { $nextReady = $true; break } }
   }
@@ -329,7 +426,7 @@ if (-not (Test-Path (Join-Path $root 'package.json'))) {
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
   W-Die '未检测到 Node.js,请先安装 Node 18+ : https://nodejs.org'
 }
-W-Ok ('Node.js ' + (node -v 2>$null) + ' OK')
+W-Sub ('Node.js ' + (node -v 2>$null)) 'DarkGray'
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { W-Die '未检测到 npm' }
 
 # 磁盘空间预检:构建产物(.next 可达 500MB+)与依赖安装都需要可写空间,
@@ -341,7 +438,6 @@ try {
   if ($freeGB -lt $MIN_FREE_GB) {
     W-Die ("磁盘剩余空间仅 {0} GB(低于 {1} GB 预检线),构建/安装可能失败。`n请清理 {2}: 盘空间后重试(清理 .next\cache 与 npm cache 见效最快)。" -f $freeGB, $MIN_FREE_GB, $drive.Name)
   }
-  W-Ok ('磁盘剩余 ' + $freeGB + ' GB OK')
 } catch {
   # 取不到盘符信息(罕见环境)不阻塞启动
 }
@@ -350,12 +446,10 @@ try {
 W-Step 1 7 '依赖检查'
 if (-not (Test-Path (Join-Path $root 'node_modules'))) {
   if ($NoInstall) { W-Die '缺少 node_modules 且 -NoInstall 已指定,无法启动' }
-  W-Info '缺少 node_modules,执行 npm install (首次较慢)...'
+  W-Sub '缺少 node_modules,执行 npm install (首次较慢)...' 'DarkGray'
   & cmd /c 'npm install'
   if ($LASTEXITCODE -ne 0) { W-Die '依赖安装失败' }
-  W-Ok '依赖安装完成'
-} else {
-  W-Ok '依赖已就绪(node_modules)'
+  W-Sub '依赖安装完成' 'Green'
 }
 # 依赖完整性自检:慢盘上安装若被中断,会出现 package.json 零填充损坏,
 # 运行时表现为各种莫名其妙的 500/SyntaxError。
@@ -379,9 +473,11 @@ if ((Test-Path $integrityScript) -and (Test-Path (Join-Path $root 'node_modules'
       $iproc.WaitForExit()   # 无参调用:确保重定向流刷完,否则 ExitCode 可能不可靠
       # 判定依据用脚本输出文本而非 ExitCode —— Start-Process -PassThru 在重定向场景下
       # ExitCode 偶发为 $null,曾导致"误判损坏 → 触发 1.5 小时重装"。
-      $report = (Get-Content $tmpOut -Raw -ErrorAction SilentlyContinue)
+      # 必须显式 -Encoding UTF8:node 写 stdout 用 UTF-8 无 BOM,而 PowerShell 5.1 的
+      # Get-Content 默认按系统 ANSI(GBK)解码,会把中文读成"渚濊禫瀹屾暣..."这类乱码。
+      $report = (Get-Content $tmpOut -Raw -Encoding UTF8 -ErrorAction SilentlyContinue)
       $firstLine = ($report -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
-      if ($firstLine) { W-Info ('  ' + $firstLine.Trim()) }
+      if ($firstLine) { W-Sub $firstLine.Trim() 'DarkGray' }
       if ($report -match 'FOUND\s+\d+\s+corrupted') {
         W-Warn '检测到 node_modules 存在损坏的包,自动修复中(删除损坏包 + 重新安装)...'
         $null = & cmd /c ('node "' + $integrityScript + '" --fix 2>&1')
@@ -392,8 +488,7 @@ if ((Test-Path $integrityScript) -and (Test-Path (Join-Path $root 'node_modules'
       }
     } else {
       # 不杀它:让它在后台跑完并写缓存(下次启动即命中),启动流程立即继续
-      W-Info '  首次体检较慢(慢盘需数分钟),已在后台进行,完成后下次启动秒过'
-      W-Info '  如需立即强制体检: node scripts/check-node-modules.js --force'
+      W-Sub '首次体检较慢(慢盘需数分钟),后台进行中,完成后下次启动秒过' 'DarkGray'
     }
   } finally {
     # 只在进程已结束时清理;若体检被放到后台继续跑,保留输出文件给它写完
@@ -419,13 +514,13 @@ if (-not (Test-Path $envFile) -and (Test-Path (Join-Path $root '.env.example')))
 $existing = Find-RunningInstance
 if ($existing -gt 0) {
   if ($Restart) {
-    W-Warn ('检测到本应用已在运行(端口 ' + $existing + '),-Restart:先停止旧实例...')
-    if (Stop-InstanceByPort $existing) { W-Ok '旧实例已停止,开始全新启动' }
+    W-Sub ('检测到本应用已在运行(端口 ' + $existing + '),-Restart:先停止旧实例...') 'Yellow'
+    if (Stop-InstanceByPort $existing) { W-Sub '旧实例已停止,开始全新启动' 'Green' }
     else { W-Die ('未能停止端口 ' + $existing + ' 上的旧实例,请手动关闭后重试') }
   } else {
     Write-Host ''
-    W-Ok ('* 本应用已在运行(端口 ' + $existing + '),直接打开浏览器,不再重复启动。')
-    W-Info '如需强制重启: start-site.cmd -Restart'
+    W-Ok ('本应用已在运行(端口 ' + $existing + ')')
+    W-Sub '直接打开浏览器,如需强制重启: start-site.cmd -Restart' 'DarkGray'
     if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $existing + '/home') } catch {} }
     Start-Sleep -Seconds 1
     exit 0
@@ -434,33 +529,33 @@ if ($existing -gt 0) {
 
 # ---------------- 2. 磁盘类型判定（总线优先,吞吐兜底） ----------------
 W-Step 2 7 '磁盘类型判定'
-$diskProbe = Test-IsSlowPath -Path $root
+$diskProbe = Test-IsSlowPath -Path $root -SlowProbe:$SlowProbe
 $isSlow = $diskProbe.IsSlow
 $mbps = if ($null -ne $diskProbe.MBps) { [Math]::Round($diskProbe.MBps, 1) } else { 0 }
-if ($isSlow) { W-Warn ('慢盘(移动/网络盘) | 判据=' + $diskProbe.Source + ' | ' + $diskProbe.Reason + ' → 生产模式') }
-else         { W-Ok   ('本地快速盘(SSD/NVMe) | 判据=' + $diskProbe.Source + ' | ' + $diskProbe.Reason + ' → 开发模式') }
+$diskLabel = if ($isSlow) { '慢盘(USB/网络盘) → 生产模式' } else { '本地快速盘(SSD/NVMe) → 开发模式' }
+W-Sub ($diskLabel + '  ' + $diskProbe.Source + ': ' + $diskProbe.Reason) ($(if ($isSlow) { 'Yellow' } else { 'Green' }))
 
 # ---------------- 3. 模式 ----------------
 $resolvedMode = $Mode
 $autoNote = ''
 if ($Mode -eq 'auto') {
-  $autoNote = '(自动选择)'
+  $autoNote = '自动'
   if ($isSlow) { $resolvedMode = 'prod' } else { $resolvedMode = 'dev' }
 }
-W-Info ('运行模式: ' + $resolvedMode + ' ' + $autoNote)
+W-Sub ('模式 ' + $resolvedMode + ' (' + $autoNote + ')') 'DarkGray'
 
 # ---------------- 4. 端口 ----------------
 W-Step 3 7 '端口探测'
 if ($Port -gt 0) {
   $port = $Port
   if (-not (Test-PortFree $port)) {
-    W-Warn ('端口 ' + $port + ' 被占用,自动从该端口起向上寻找')
+    W-Sub ('端口 ' + $port + ' 被占用,自动向上寻找') 'Yellow'
     $port = Find-FreePort $Port 21
   }
 } else {
   $port = Find-FreePort $ProbeStart 21
 }
-W-Info ('监听端口: ' + $port)
+W-Sub ('端口 ' + $port) 'DarkGray'
 $env:NEXT_PUBLIC_APP_URL = ('http://localhost:' + $port)
 
 # ---------------- 5. 生产构建 ----------------
@@ -471,32 +566,54 @@ if ($resolvedMode -eq 'prod') {
   if (-not (Test-Path $buildId)) { $needBuild = $true } elseif ($Rebuild) { $needBuild = $true }
   if ($needBuild) {
     $memGB = [Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
-    W-Info ('生产构建开始(物理内存 ' + $memGB + ' GB),编译期间请耐心等待...')
+    W-Sub ('生产构建中(内存 ' + $memGB + ' GB,慢盘需数分钟)...') 'DarkGray'
     if ($memGB -lt 4) {
-      W-Warn '内存 <4GB,使用低内存构建(较慢但不易 OOM)'
+      W-Sub '内存 <4GB,使用低内存构建' 'Yellow'
       & cmd /c 'npm run build:low-memory'
     } else {
       & cmd /c 'npm run build'
     }
     if ($LASTEXITCODE -ne 0) { W-Die '生产构建失败。可先加 -Mode dev 跑开发模式排查' }
-    W-Ok '生产构建完成'
+    W-Sub '生产构建完成' 'Green'
   } else {
-    W-Ok '复用已有生产构建(.next/BUILD_ID)。改了代码请加 -Rebuild 重新构建。'
+    W-Sub '复用已有构建(改代码后加 -Rebuild 重建)' 'DarkGray'
   }
 } else {
-  W-Ok '开发模式无需构建'
+  W-Sub '开发模式,免构建' 'DarkGray'
 }
 
 # ---------------- 5.5 数据库 WAL 合并 ----------------
-# SQLite WAL 模式下写入先进 dev.db-wal,主 db mtime 不更新,新进程可能读不到 WAL 里的编辑。
-# 启动新服务器前先把 WAL 合并回主 dev.db 并 truncate WAL,保证任何打开方式起步时看到完整最新数据。
+# SQLite WAL 模式下写入先进 dev.db-wal,主 db mtime 不更新。启动新服务器前先把 WAL
+# 合并回主 db 并 truncate,保证任何打开方式起步都看到完整最新数据。
+# 时序不变(仍在启动服务器之前完成),但把 node 进程提前发起,让 7 秒的 checkpoint
+# 与前面的预检(完整性自检/磁盘判定/端口探测)并行,不额外占用启动时间。
+$ckptProc = $null
 $ckptScript = Join-Path $root 'scripts\db-checkpoint.cjs'
 if (Test-Path $ckptScript) {
+  $ckptOut = Join-Path $env:TEMP ('ckpt-' + [Guid]::NewGuid().ToString('N') + '.txt')
+  $ckptProc = Start-Process -FilePath 'node' -ArgumentList @(('"' + $ckptScript + '"')) `
+    -WorkingDirectory $root -NoNewWindow -PassThru `
+    -RedirectStandardOutput $ckptOut -RedirectStandardError "$ckptOut.err"
+}
+
+# 等待 checkpoint 完成(必须在服务器启动前,保证读到合并后的最新数据)。
+# 因为它与前面的预检并行,到这里通常已经跑完,等待时间接近 0。
+if ($null -ne $ckptProc) {
   try {
-    $out = & cmd /c ('node "' + $ckptScript + '" 2>&1')
-    W-Info ('  ' + ($out -join ' '))
-  } catch { W-Warn ('  checkpoint 跳过: ' + $_.Exception.Message) }
-} else { W-Warn '  scripts\db-checkpoint.cjs 不存在,跳过 WAL 合并' }
+    $null = $ckptProc.WaitForExit(30000)
+    if ($ckptProc.HasExited) {
+      $ckOut = Get-Content $ckptOut -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+      $msg = (($ckOut -split "`r?`n" | Where-Object { $_.Trim() }) -join ' ')
+      if ($msg) { W-Sub ('数据库 ' + $msg.Trim()) 'DarkGray' }
+    } else {
+      try { $ckptProc.Kill() } catch {}
+      W-Sub '数据库 checkpoint 超时已跳过' 'Yellow'
+    }
+  } catch {
+    W-Sub ('checkpoint 跳过: ' + $_.Exception.Message) 'Yellow'
+  }
+  Remove-Item $ckptOut, "$ckptOut.err" -Force -ErrorAction SilentlyContinue
+}
 
 # ---------------- 6. 启动服务器 ----------------
 W-Step 5 7 '启动服务器'
@@ -508,30 +625,48 @@ W-Step 6 7 '等待服务就绪'
 $readyTimeout = if ($resolvedMode -eq 'prod' -and -not $needBuild) { 120 } else { 180 }
 if (-not (Test-ServerReady -Proc $server -Port $port -TimeoutSec $readyTimeout -LogOut $logOut)) {
   W-Err ('服务未在 ' + $readyTimeout + 's 内就绪,最近日志:')
-  Get-Content $logErr -Tail 30 -ErrorAction SilentlyContinue
-  Get-Content $logOut -Tail 30 -ErrorAction SilentlyContinue
+  Get-Content $logErr -Tail 30 -Encoding UTF8 -ErrorAction SilentlyContinue
+  Get-Content $logOut -Tail 30 -Encoding UTF8 -ErrorAction SilentlyContinue
   Stop-ProcessTree $server
   Start-Sleep -Seconds 3; exit 1
 }
 $elapsed = [int]$script:stepSw.Elapsed.TotalSeconds
 $lan = Get-LanIp
-# 就绪汇总:仿 Claude Code 圆角面板(整行单次输出,规则同 Show-Banner)
+# 就绪汇总:仿 Claude Code 的绿色完成面板(先按内容定宽,再画框)
+$localUrl = 'http://localhost:' + $port + '/home'
+$lanUrl = if ($HostName -eq '0.0.0.0' -and $lan) { 'http://' + $lan + ':' + $port + '/home' } else { '' }
+$modeLine = $resolvedMode + ' 模式 · 端口 ' + $port + ' · 启动 ' + $elapsed + 's'
+Set-BoxWidth @('* Album is ready', ('本机  ' + $localUrl), ('局域网 ' + $lanUrl), $modeLine)
 Write-Host ''
-W-BannerEdge '╭' '╮' 'DarkGreen'
-W-BannerLine '  * 服务已就绪 · Album is ready!' 'Green'
-W-BannerEdge '╰' '╯' 'DarkGreen'
-W-Ok   ('本机访问:   http://localhost:' + $port + '/home')
-if ($HostName -eq '0.0.0.0' -and $lan) {
-  W-Ok ('手机/局域网: http://' + $lan + ':' + $port + '/home')
-}
-W-Info ($resolvedMode + ' 模式  |  端口 ' + $port + '  |  磁盘 ' + $mbps + ' MB/s  |  启动用时 ' + $elapsed + 's')
-if ($isSlow) { W-Info '提示: 当前为慢盘,首次生产构建可能花费数分钟,之后启动会很快' }
-W-Warn '操作: R = 重启服务器   S = 停止服务器并退出   Q = 仅关闭窗口(服务器后台续跑)   Ctrl+C = 停止并退出'
-if (-not $NoWarmup) {
-  W-Step 7 7 '图片缓存预热(可 -NoWarmup 跳过)'
-  Warm-ImageCache $port
+W-BoxEdge '╭' '╮' 'DarkGreen'
+W-BoxLine '* Album is ready' 'Green'
+W-BoxLine ('本机  ' + $localUrl) 'Gray'
+if ($lanUrl) { W-BoxLine ('局域网 ' + $lanUrl) 'Gray' }
+W-BoxLine $modeLine 'DarkGray'
+W-BoxEdge '╰' '╯' 'DarkGreen'
+if ($isSlow) { W-Sub '慢盘提示: 首次生产构建需数分钟,之后启动很快' 'DarkGray' }
+Write-Host ''
+W-Sub 'R 重启 · S 停止并退出 · Q 仅关窗(服务器续跑) · Ctrl+C 停止并退出' 'Yellow'
+# 预热策略(不影响影集功能,只是加速首屏):
+#   默认【后台异步】—— 服务就绪即开浏览器,预热在独立进程里跑,不占启动时间。
+#     影集本身有 PhotoTileGrid 的自动重试兜底,预热失败或没跑完都不影响浏览。
+#   -WarmupSync —— 同步等待(想要"打开就全图"时用,慢盘上会多等十几秒)。
+#   -NoWarmup   —— 完全不预热。
+# 预热逻辑独立在 scripts/warm-images.ps1,可单独手动执行。
+$warmScript = Join-Path $root 'scripts\warm-images.ps1'
+if ($NoWarmup) {
+  W-Sub '已按 -NoWarmup 跳过图片预热' 'DarkGray'
+} elseif (Test-Path $warmScript) {
+  W-Step 7 7 '图片缓存预热'
+  if ($WarmupSync) {
+    & cmd /c ('powershell -NoProfile -ExecutionPolicy Bypass -File "' + $warmScript + '" -Port ' + $port + ' 2>&1')
+  } else {
+    $null = Start-Process -FilePath 'powershell' -WindowStyle Hidden `
+      -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $warmScript + '"'), '-Port', $port, '-Quiet')
+    W-Sub '后台预热中,不影响浏览(影集图片照常加载)' 'DarkGray'
+  }
 } else {
-  W-Info '* 7/7 图片缓存预热:已按 -NoWarmup 跳过(首屏图片可能需几秒才出现)'
+  W-Sub '未找到预热脚本,跳过' 'DarkGray'
 }
 if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $port + '/home') } catch {} }
 
@@ -580,14 +715,14 @@ while ($keepRunning) {
             break   # 跳出内层,外层用新日志文件重开监控
           }
           W-Err '自动重启后服务未就绪,最近日志:'
-          Get-Content $new.LogErr -Tail 20 -ErrorAction SilentlyContinue
-          Get-Content $new.LogOut -Tail 20 -ErrorAction SilentlyContinue
+          Get-Content $new.LogErr -Tail 20 -Encoding UTF8 -ErrorAction SilentlyContinue
+          Get-Content $new.LogOut -Tail 20 -Encoding UTF8 -ErrorAction SilentlyContinue
           Stop-ProcessTree $new.Proc
           $exitCode = 1; $keepRunning = $false; break
         }
         W-Err ('服务器已连续退出 ' + $script:autoRestarts + ' 次,停止自动重启。最近日志:')
-        Get-Content $current.LogErr -Tail 20 -ErrorAction SilentlyContinue
-        Get-Content $current.LogOut -Tail 20 -ErrorAction SilentlyContinue
+        Get-Content $current.LogErr -Tail 20 -Encoding UTF8 -ErrorAction SilentlyContinue
+        Get-Content $current.LogOut -Tail 20 -Encoding UTF8 -ErrorAction SilentlyContinue
         $exitCode = 1; $keepRunning = $false; break
       }
       $action = $null   # null = 无操作,继续监控
@@ -620,8 +755,8 @@ while ($keepRunning) {
             $current = $new
           } else {
             W-Err '重启后服务未就绪,最近日志:'
-            Get-Content $new.LogErr -Tail 20 -ErrorAction SilentlyContinue
-            Get-Content $new.LogOut -Tail 20 -ErrorAction SilentlyContinue
+            Get-Content $new.LogErr -Tail 20 -Encoding UTF8 -ErrorAction SilentlyContinue
+            Get-Content $new.LogOut -Tail 20 -Encoding UTF8 -ErrorAction SilentlyContinue
             Stop-ProcessTree $new.Proc
             $exitCode = 1; $keepRunning = $false
           }
