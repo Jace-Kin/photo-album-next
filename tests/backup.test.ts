@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import path from 'path'
 import { promises as fs } from 'fs'
 import { collectBackupEntries, buildManifest, type BackupEntry } from '@/lib/export/backup'
+import { testFixtureAbsDir } from '@/lib/test-fixtures'
 import type { Photo } from '@/types'
 
 // 全量备份包契约测试
@@ -19,41 +20,48 @@ const photo = (over: Partial<Photo> & { id: string }): Photo =>
     ...over,
   }) as Photo
 
-// 与生产一致的绝对路径解析(守卫校验基于 process.cwd());
-// collectBackupEntries 会做 existsSync,fixture 文件真实创建
-const PUBLIC_DIR = path.join(process.cwd(), 'public')
+// 夹具必须落在 public/__test-fixtures__ 下：
+//   1) collectBackupEntries 的越界守卫基于 process.cwd()/public，路径要留在其下；
+//   2) public/photos 会被 syncPhotosFromDisk 当真照片收录，夹具绝不能进那里。
+// afterAll 就地删除 + tests/global-setup.ts 全局兜底，测试结束不留任何文件。
+const FIXTURE_DIR = testFixtureAbsDir()
 const FIXTURES = [
-  'photos/test-backup-a.jpg',
-  '_motionclips/test-backup-a.jpg.motion.mp4',
-  '_videothumbs/test-backup-a.jpg',
-  'photos/test-backup-b.jpg',
+  'photos/test-fixture-a.jpg',
+  '_motionclips/test-fixture-a.jpg.motion.mp4',
+  '_videothumbs/test-fixture-a.jpg',
+  'photos/test-fixture-b.jpg',
 ]
+const webOf = (rel: string) => `/${rel}`
+const absOf = (web: string) => path.join(FIXTURE_DIR, web)
+
 beforeAll(async () => {
   for (const f of FIXTURES) {
-    const abs = path.join(PUBLIC_DIR, f)
+    const abs = path.join(FIXTURE_DIR, f)
     await fs.mkdir(path.dirname(abs), { recursive: true })
     await fs.writeFile(abs, 'fixture').catch(() => {})
   }
 })
-const absOf = (web: string) => path.join(PUBLIC_DIR, web)
+afterAll(async () => {
+  await fs.rm(FIXTURE_DIR, { recursive: true, force: true }).catch(() => {})
+})
 
 describe('collectBackupEntries', () => {
   it('收集主文件+实况+封面,去重', async () => {
     const photos = [
-      photo({ id: 'test-backup-a', filename: 'test-backup-a.jpg', path: '/photos/test-backup-a.jpg', livePhotoVideoPath: '/_motionclips/test-backup-a.jpg.motion.mp4', thumbnailPath: '/_videothumbs/test-backup-a.jpg' }),
-      photo({ id: 'test-backup-b', filename: 'test-backup-b.jpg', path: '/photos/test-backup-b.jpg' }),
+      photo({ id: 'test-fixture-a', filename: 'test-fixture-a.jpg', path: webOf('photos/test-fixture-a.jpg'), livePhotoVideoPath: webOf('_motionclips/test-fixture-a.jpg.motion.mp4'), thumbnailPath: webOf('_videothumbs/test-fixture-a.jpg') }),
+      photo({ id: 'test-fixture-b', filename: 'test-fixture-b.jpg', path: webOf('photos/test-fixture-b.jpg') }),
     ]
     const { entries } = collectBackupEntries(photos, absOf)
     const names = entries.map((e) => e.entryName)
-    expect(names).toContain('photos/test-backup-a.jpg')
-    expect(names).toContain('_motionclips/test-backup-a.jpg.motion.mp4')
-    expect(names).toContain('_videothumbs/test-backup-a.jpg')
-    expect(names.filter((n) => n === 'photos/test-backup-a.jpg')).toHaveLength(1) // 去重
+    expect(names).toContain('photos/test-fixture-a.jpg')
+    expect(names).toContain('_motionclips/test-fixture-a.jpg.motion.mp4')
+    expect(names).toContain('_videothumbs/test-fixture-a.jpg')
+    expect(names.filter((n) => n === 'photos/test-fixture-a.jpg')).toHaveLength(1) // 去重
     expect(entries.every((e: BackupEntry) => e.entryName && !e.entryName.startsWith('/'))).toBe(true)
   })
 
   it('磁盘缺失的文件记入 missing 而不入 entries', () => {
-    const photos = [photo({ id: 'test-backup-missing', filename: 'missing.jpg', path: '/photos/definitely-missing-file.jpg' })]
+    const photos = [photo({ id: 'test-fixture-missing', filename: 'missing.jpg', path: webOf('photos/definitely-missing-file.jpg') })]
     const { entries, missing } = collectBackupEntries(photos, absOf)
     expect(entries).toHaveLength(0)
     expect(missing).toContain('/photos/definitely-missing-file.jpg')

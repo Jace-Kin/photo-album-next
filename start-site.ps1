@@ -125,17 +125,20 @@ function Find-RunningInstance {
     if (-not $proc) { continue }
     $cl = [string]$proc.CommandLine
     if (-not $cl) { continue }
-    if ($cl -like ('*' + $root + '*') -and ($cl -match '[\\/]next[\\/]dist[\\/]bin[\\/]next|next-server')) {
+    # 用 .Contains 而非 -like:项目路径若含 [ ] 等字符,会被 -like 当成通配符而误匹配
+    if ($cl.Contains($root) -and ($cl -match '[\\/]next[\\/]dist[\\/]bin[\\/]next|next-server')) {
       return $c.LocalPort
     }
   }
   return 0
 }
 
-# 写 4MB 临时文件测吞吐,据此判本地 SSD 还是慢盘(网络盘/USB 等)
+# 写临时文件测吞吐,据此判本地 SSD 还是慢盘(网络盘/USB 等)
 # 持久化写吞吐基准(fsync 测真实落盘速度,仅用 Last-Resort 兜底)
+# 体积 4MB×2 轮:足以区分 15MB/s 判定线(4MB@5MB/s=0.8s,@50MB/s=0.08s 差异明显),
+# 且 IO 量只有原 16MB×3 的 1/6 —— 慢盘上这一步原本可能白等几十秒。
 function Test-PersistThroughput {
-  param([Parameter(Mandatory=$true)][string]$Path, [int]$MB = 16, [int]$Rounds = 3)
+  param([Parameter(Mandatory=$true)][string]$Path, [int]$MB = 4, [int]$Rounds = 2)
   $file = Join-Path $Path ('_fsbench_' + [Guid]::NewGuid().ToString('N') + '.bin')
   try {
     $buf = New-Object byte[] ($MB * 1MB)
@@ -344,30 +347,59 @@ try {
 }
 
 # ---------------- 1. 依赖 ----------------
-W-Step 1 6 '依赖检查'
+W-Step 1 7 '依赖检查'
 if (-not (Test-Path (Join-Path $root 'node_modules'))) {
   if ($NoInstall) { W-Die '缺少 node_modules 且 -NoInstall 已指定,无法启动' }
-  W-Info '缺少 node_modules,执行 pnpm install (首次较慢)...'
-  & cmd /c 'pnpm install --no-frozen-lockfile'
-  if ($LASTEXITCODE -ne 0) { W-Warn 'pnpm install 失败,回退 npm install'; & cmd /c 'npm install' }
+  W-Info '缺少 node_modules,执行 npm install (首次较慢)...'
+  & cmd /c 'npm install'
   if ($LASTEXITCODE -ne 0) { W-Die '依赖安装失败' }
   W-Ok '依赖安装完成'
 } else {
   W-Ok '依赖已就绪(node_modules)'
 }
 # 依赖完整性自检:慢盘上安装若被中断,会出现 package.json 零填充损坏,
-# 运行时表现为各种莫名其妙的 500/SyntaxError。这里自动发现并修复。
+# 运行时表现为各种莫名其妙的 500/SyntaxError。
+#
+# 性能设计(慢盘实测:全量扫 1398 个包需 290~564s):
+#  - 脚本内置 24h 指纹缓存(装依赖会改指纹自动失效)→ 日常启动 0 秒过;
+#  - 缓存冷时【后台 detached 跑完整扫描】,本步骤只等 20 秒:
+#      · 20 秒内跑完(缓存命中/磁盘快)→ 照常判定并修复;
+#      · 没跑完 → 不再等待,让它在后台跑完并写缓存,启动立即继续。
+#    早期版本用"等 90s 再杀掉",结果慢盘上永远跑不完 → 缓存永远写不出来,
+#    每次启动都白等 90 秒,已废弃该做法。
 $integrityScript = Join-Path $root 'scripts\check-node-modules.js'
 if ((Test-Path $integrityScript) -and (Test-Path (Join-Path $root 'node_modules'))) {
-  $null = & cmd /c ('node "' + $integrityScript + '" 2>&1')
-  if ($LASTEXITCODE -ne 0) {
-    W-Warn '检测到 node_modules 存在损坏的包,自动修复中(删除损坏包 + 重新安装)...'
-    $null = & cmd /c ('node "' + $integrityScript + '" --fix 2>&1')
-    & cmd /c 'pnpm install --no-frozen-lockfile'
-    if ($LASTEXITCODE -ne 0) { & cmd /c 'npm install' }
-    $null = & cmd /c ('node "' + $integrityScript + '" 2>&1')
-    if ($LASTEXITCODE -ne 0) { W-Die '修复后仍存在损坏包,请手动删除 node_modules 后重新 pnpm install' }
-    W-Ok '依赖完整性修复完成'
+  $tmpOut = Join-Path $env:TEMP ('integrity-' + [Guid]::NewGuid().ToString('N') + '.txt')
+  try {
+    # 路径必须显式加引号:Start-Process 的 ArgumentList 数组只做空格拼接、不自动加引号,
+    # 项目路径含空格("08_AI Agent")时会被截断,node 报 MODULE_NOT_FOUND —— 自检形同虚设。
+    $iproc = Start-Process -FilePath 'node' -ArgumentList @(('"' + $integrityScript + '"')) -WorkingDirectory $root `
+      -NoNewWindow -PassThru -RedirectStandardOutput $tmpOut -RedirectStandardError "$tmpOut.err"
+    if ($iproc.WaitForExit(20000)) {
+      $iproc.WaitForExit()   # 无参调用:确保重定向流刷完,否则 ExitCode 可能不可靠
+      # 判定依据用脚本输出文本而非 ExitCode —— Start-Process -PassThru 在重定向场景下
+      # ExitCode 偶发为 $null,曾导致"误判损坏 → 触发 1.5 小时重装"。
+      $report = (Get-Content $tmpOut -Raw -ErrorAction SilentlyContinue)
+      $firstLine = ($report -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -First 1)
+      if ($firstLine) { W-Info ('  ' + $firstLine.Trim()) }
+      if ($report -match 'FOUND\s+\d+\s+corrupted') {
+        W-Warn '检测到 node_modules 存在损坏的包,自动修复中(删除损坏包 + 重新安装)...'
+        $null = & cmd /c ('node "' + $integrityScript + '" --fix 2>&1')
+        # 必须用 npm:package.json 的 preinstall 钩子(npx only-allow npm)会拦截 pnpm/yarn
+        & cmd /c 'npm install'
+        $null = & cmd /c ('node "' + $integrityScript + '" --force 2>&1')
+        W-Ok '依赖完整性修复完成'
+      }
+    } else {
+      # 不杀它:让它在后台跑完并写缓存(下次启动即命中),启动流程立即继续
+      W-Info '  首次体检较慢(慢盘需数分钟),已在后台进行,完成后下次启动秒过'
+      W-Info '  如需立即强制体检: node scripts/check-node-modules.js --force'
+    }
+  } finally {
+    # 只在进程已结束时清理;若体检被放到后台继续跑,保留输出文件给它写完
+    if ($null -ne $iproc -and $iproc.HasExited) {
+      Remove-Item $tmpOut, "$tmpOut.err" -Force -ErrorAction SilentlyContinue
+    }
   }
 }
 $prismaGen = Join-Path $root 'node_modules/.prisma/client'
@@ -401,7 +433,7 @@ if ($existing -gt 0) {
 }
 
 # ---------------- 2. 磁盘类型判定（总线优先,吞吐兜底） ----------------
-W-Step 2 6 '磁盘类型判定'
+W-Step 2 7 '磁盘类型判定'
 $diskProbe = Test-IsSlowPath -Path $root
 $isSlow = $diskProbe.IsSlow
 $mbps = if ($null -ne $diskProbe.MBps) { [Math]::Round($diskProbe.MBps, 1) } else { 0 }
@@ -418,7 +450,7 @@ if ($Mode -eq 'auto') {
 W-Info ('运行模式: ' + $resolvedMode + ' ' + $autoNote)
 
 # ---------------- 4. 端口 ----------------
-W-Step 3 6 '端口探测'
+W-Step 3 7 '端口探测'
 if ($Port -gt 0) {
   $port = $Port
   if (-not (Test-PortFree $port)) {
@@ -432,7 +464,7 @@ W-Info ('监听端口: ' + $port)
 $env:NEXT_PUBLIC_APP_URL = ('http://localhost:' + $port)
 
 # ---------------- 5. 生产构建 ----------------
-W-Step 4 6 '构建检查'
+W-Step 4 7 '构建检查'
 $buildId = Join-Path $root '.next/BUILD_ID'
 $needBuild = $false
 if ($resolvedMode -eq 'prod') {
@@ -467,12 +499,12 @@ if (Test-Path $ckptScript) {
 } else { W-Warn '  scripts\db-checkpoint.cjs 不存在,跳过 WAL 合并' }
 
 # ---------------- 6. 启动服务器 ----------------
-W-Step 5 6 '启动服务器'
+W-Step 5 7 '启动服务器'
 $svc = Start-ServerProcess
 $server = $svc.Proc; $logOut = $svc.LogOut; $logErr = $svc.LogErr
 
 # ---------------- 7. 等待就绪 ----------------
-W-Step 6 6 '等待服务就绪'
+W-Step 6 7 '等待服务就绪'
 $readyTimeout = if ($resolvedMode -eq 'prod' -and -not $needBuild) { 120 } else { 180 }
 if (-not (Test-ServerReady -Proc $server -Port $port -TimeoutSec $readyTimeout -LogOut $logOut)) {
   W-Err ('服务未在 ' + $readyTimeout + 's 内就绪,最近日志:')
@@ -496,8 +528,10 @@ W-Info ($resolvedMode + ' 模式  |  端口 ' + $port + '  |  磁盘 ' + $mbps +
 if ($isSlow) { W-Info '提示: 当前为慢盘,首次生产构建可能花费数分钟,之后启动会很快' }
 W-Warn '操作: R = 重启服务器   S = 停止服务器并退出   Q = 仅关闭窗口(服务器后台续跑)   Ctrl+C = 停止并退出'
 if (-not $NoWarmup) {
-  W-Step 7 7 '图片缓存预热'
+  W-Step 7 7 '图片缓存预热(可 -NoWarmup 跳过)'
   Warm-ImageCache $port
+} else {
+  W-Info '* 7/7 图片缓存预热:已按 -NoWarmup 跳过(首屏图片可能需几秒才出现)'
 }
 if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $port + '/home') } catch {} }
 
@@ -511,6 +545,7 @@ if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $port + '/home
 $current = @{ Proc = $server; LogOut = $logOut; LogErr = $logErr }
 $exitCode = 0
 $script:autoRestarts = 0   # 服务器意外退出后的自动重启计数(上限 5 次)
+$script:serverStopped = $false  # 服务器是否已被本启动器主动停止(Q 路径必须为 false,否则退出清理会补刀)
 $keepRunning = $true   # Ctrl-C 被系统触发时抛异常,由 finally 接管
 $canHotkey = $true
 try { [void][Console]::KeyAvailable } catch { $canHotkey = $false }
@@ -519,6 +554,7 @@ trap {
   # Ctrl+C 被按下的路径:终止信号 → 走到这里(非致命,正常退出)
   W-Info '收到中断信号,停止服务器并退出'
   Stop-ProcessTree $current.Proc
+  $script:serverStopped = $true
   $keepRunning = $false
   break   # 跳出 trap,不重新抛出(否则外层 catch 会打印错误信息)
 }
@@ -594,11 +630,14 @@ while ($keepRunning) {
         'stop' {
           W-Info '收到 S,停止服务器...'
           Stop-ProcessTree $current.Proc
+          $script:serverStopped = $true
           $exitCode = 0; $keepRunning = $false
           break
         }
         'quit' {
           W-Warn '收到 Q,仅关闭启动器窗口,服务器已在后台继续运行。'
+          W-Info ('  访问: http://localhost:' + $port + '/home   停止: start-site.cmd -Restart 或结束 node 进程')
+          $script:serverStopped = $false
           $exitCode = 0; $keepRunning = $false
           break
         }
@@ -617,9 +656,11 @@ while ($keepRunning) {
     if ($null -ne $stream) { $stream.Dispose() }
   }
 }
-# 退出时若进程仍在跑(比如 Q 只关窗,S 已经杀过进程),兜底确保干净
-if ($null -ne $current.Proc -and -not $current.Proc.HasExited) {
-  Stop-ProcessTree $current.Proc
+# 退出清理:Q 路径是"仅关窗、服务器留后台",绝不能在这里补刀;
+# 只有 S / Ctrl+C / 自动重启失败 / 意外退出耗尽重试 才需要确保服务器已停。
+# 意外退出已耗尽重试时服务器本就死了,此处 Stop-ProcessTree 只是幂等兜底。
+if ($exitCode -ne 0 -or $script:serverStopped) {
+  if ($null -ne $current.Proc -and -not $current.Proc.HasExited) { Stop-ProcessTree $current.Proc }
 }
 W-Info '已清理服务器进程树,再见'
 Start-Sleep -Seconds 1

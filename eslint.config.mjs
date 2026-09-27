@@ -17,6 +17,10 @@ const config = [
     ],
   },
   {
+    // 必须与 eslint-config-next 注册 react-hooks 插件时用的 files glob 一致。
+    // flat config 中不带 files 的对象会应用到所有被 lint 的文件,包括不匹配该
+    // glob 的文件,那些文件上就找不到插件 → "could not find plugin react-hooks"。
+    files: ['**/*.{js,jsx,mjs,ts,tsx,mts,cts}'],
     rules: {
       // react-hooks/set-state-in-effect (React 19 新规)对以下合法模式过严,本项目均为有意保留:
       //   - *Safe hooks(useBreakpoint/useDpr/useLayoutConfig/useResponsive)与 ThemeProvider:SSR 水合 mount 守卫,客户端首渲染后 setMounted(true) 启用客户端专用计算,避免水合不匹配;

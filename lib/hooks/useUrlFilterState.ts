@@ -72,7 +72,7 @@ export function useUrlFilterState(): UseUrlFilterStateReturn {
     
     const newUrl = params.toString() ? `${path}?${params.toString()}` : path
     router.push(newUrl, { scroll: false })
-  }, [searchParams, router, pathname])
+  }, [searchParams, router, path])
   
   const setSortType = useCallback((type: SortType) => {
     updateParams({ sort: type })

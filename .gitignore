@@ -2,7 +2,7 @@
 /node_modules
 /.pnp
 .pnp.js
-# pnpm 内容寻址缓存仓库(收进项目内,见 .npmrc 的 store-dir)
+# pnpm 内容寻址缓存仓库(若用 pnpm 会生成在项目内,42k 小文件,勿入库)
 /.pnpm-store
 
 # testing
@@ -129,12 +129,17 @@ AGENTS.md
 # 临时文件
 temp/
 
-# 包管理器锁文件（pnpm 生成，非项目使用）
-pnpm-lock.yaml
-
 # 安全验证脚本
 scripts/verify-protected-files.js
 scripts/install-hooks.js
 
 # Playwright test artifacts
 .playwright-mcp/
+
+# 包管理器锁文件(本项目统一用 npm,见 .npmrc 与 package.json preinstall 钩子;
+# pnpm 生成的锁文件不入库,避免与 package-lock.json 冲突)
+pnpm-lock.yaml
+
+# shell 重定向事故残留(文件名含未闭合的 console.log(/引号等特殊字符)。
+# 这类文件会被 Turbopack 当成文件扩展名拼进 glob,导致 "unopened alternate group" panic)
+\{console.log(*

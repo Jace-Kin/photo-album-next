@@ -9,6 +9,7 @@ import {
   motionClipFileOk,
 } from '@/lib/services/motion'
 import { revalidatePath } from 'next/cache'
+import { isTestFixtureName } from '@/lib/test-fixtures'
 
 export interface SyncResult {
   added: number
@@ -139,7 +140,7 @@ export async function syncPhotosFromDisk(force = false): Promise<SyncResult> {
       try {
         files = readdirSync(PHOTOS_DIR).filter((f) =>
           /\.(jpg|jpeg|png|gif|webp|mp4|mov)$/i.test(f)
-        )
+        ).filter((f) => !isTestFixtureName(f)) // 测试夹具永不进库
       } catch {
         return { added: 0, restored: 0, removed: 0, scanned: 0, motionClips: 0, skipped: true, reason: 'photos-dir-missing' }
       }

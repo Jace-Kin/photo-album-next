@@ -6,11 +6,17 @@ import path from 'path'
 //   不依赖 DOM;固定 node 避免 vitest 在 worker 启动期默认尝试 import jsdom
 //   (项目未装 jsdom,会阻塞 forks worker)。
 // - resolve.alias:让 `@/...` 别名在测试里也能解析,与 tsconfig paths 对齐。
+// - testTimeout/hookTimeout:项目跑在 USB 慢盘上,同一批测试的耗时波动可达 20 倍
+//   (实测 backup 0.4s~9.5s、settings-ai 2.5s~12s)。默认 5s 会把慢盘 I/O 争用
+//   误报成功能失败,必须放宽;真正卡死仍会超时失败。
 export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    globalSetup: ['tests/global-setup.ts'],
     globals: false,
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
   resolve: {
     alias: {
