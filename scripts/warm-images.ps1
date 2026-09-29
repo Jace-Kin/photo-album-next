@@ -26,12 +26,24 @@ function Say($m) { if (-not $Quiet) { Write-Host $m } }
 $swAll = [Diagnostics.Stopwatch]::StartNew()
 try {
   Say '[warm] 拉取影集首屏 /gallery ...'
-  $html = Invoke-WebRequest ("http://127.0.0.1:$Port/gallery") -UseBasicParsing -TimeoutSec 180
-  if (-not $html.Content) { Say '[warm] 首屏为空,跳过'; exit 0 }
+
+  # 用 HttpClient 拉首屏,不用 Invoke-WebRequest:
+  # PS 5.1 的 IWR 异常类型摇摆(3xx 判不出来)、-TimeoutSec 只管到响应头、
+  # body 读取仍可能挂住,慢盘上首屏尤其明显。HttpClient 的 Timeout 覆盖整个请求。
+  # 安全:只请求本启动器拉起的子进程的环回地址,协议固定 http,端口由调用方传入且已校验范围。
+  Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue
+  $handler = New-Object System.Net.Http.HttpClientHandler
+  $handler.MaxConnectionsPerServer = $Concurrency
+  $client = New-Object System.Net.Http.HttpClient($handler)
+  $client.Timeout = [TimeSpan]::FromSeconds(180)
+
+  $galleryUrl = "http://127.0.0.1:$Port/gallery"
+  $htmlText = $client.GetStringAsync($galleryUrl).GetAwaiter().GetResult()
+  if (-not $htmlText) { Say '[warm] 首屏为空,跳过'; exit 0 }
 
   # srcSet 里多个 URL 用空格+逗号分隔,正则必须排除空白,否则会拼出畸形串
   $seen = @{}
-  foreach ($m in [regex]::Matches($html.Content, '/_next/image\?[^"''\\\s]+')) {
+  foreach ($m in [regex]::Matches($htmlText, '/_next/image\?[^"''\\\s]+')) {
     $seen[$m.Value -replace '&amp;', '&'] = $true
   }
   $list = @($seen.Keys)
@@ -39,10 +51,6 @@ try {
 
   Say ("[warm] 首屏就绪 " + [int]$swAll.Elapsed.TotalSeconds + 's,共 ' + $list.Count + ' 张,开始预取(并发 ' + $Concurrency + ')')
 
-  Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue
-  $handler = New-Object System.Net.Http.HttpClientHandler
-  $handler.MaxConnectionsPerServer = $Concurrency
-  $client = New-Object System.Net.Http.HttpClient($handler)
   $client.Timeout = [TimeSpan]::FromSeconds(25)
   $base = "http://127.0.0.1:$Port"
 

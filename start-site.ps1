@@ -53,47 +53,215 @@ $script:stepSw = [Diagnostics.Stopwatch]::StartNew()
 #  3. 行内不做多色拼接 —— 单行单色,层次靠行间配色区分。
 function Get-DisplayWidth([string]$s) {
   # 控制台显示宽度:CJK/全角占 2 列,其余占 1 列。仅用于盒内对齐补空格。
+  # 先剥离 ANSI 转义序列(ESC[...m):它们不占显示宽度,但字符串长度算进去会撑歪右边框。
+  $plain = [regex]::Replace($s, "\x1b\[[0-9;]*[A-Za-z]", '')
   $w = 0
-  foreach ($ch in $s.ToCharArray()) {
+  foreach ($ch in $plain.ToCharArray()) {
     $c = [int]$ch
     if (($c -ge 0x2E80 -and $c -le 0x9FFF) -or ($c -ge 0xF900 -and $c -le 0xFAFF) -or ($c -ge 0xFF01 -and $c -le 0xFF60)) { $w += 2 } else { $w += 1 }
   }
   return $w
 }
-# 盒宽随最长内容自适应(Claude Code 的框就是跟着内容走的),并夹在合理区间内
-$script:BoxPad = 2      # 内容与边框之间的留白
-$script:BoxMin = 44
-$script:BoxMax = 64
-$script:BoxInner = 46   # 盒内容区宽(列),Show-Banner 启动时按实际内容重算
-function Set-BoxWidth([string[]]$lines) {
-  $max = 0
-  foreach ($l in $lines) { $w = Get-DisplayWidth $l; if ($w -gt $max) { $max = $w } }
-  $inner = $max + ($script:BoxPad * 2)
-  if ($inner -lt $script:BoxMin) { $inner = $script:BoxMin }
-  if ($inner -gt $script:BoxMax) { $inner = $script:BoxMax }
-  $script:BoxInner = $inner
+# 盒体绘制 —— 对齐 Claude Code 的欢迎框排版:
+#   · 整体左缩进 1 空格(终端里"浮"着,不是顶格贴边)
+#   · 盒内左内边距 3 空格,内容起点比边框内缩进 3 列
+#   · 内容宽 60 列固定(不随 cwd 长度伸缩 —— cwd 可能很长,一伸缩框就撑爆终端)
+#   · 上下各留 1 空行,标题/副标/提示/路径之间各留空行,靠留白分层而非线条
+$script:BoxPadL   = 3    # 盒内左内边距
+$script:BoxMin    = 44   # 盒内容区最小宽(内容都很短时也别太窄)
+$script:BoxInner  = 84   # 盒内容区默认宽;Show-Banner 会按点阵标题实际所需重算
+$script:BoxIndent = ' '  # 整个盒子的左缩进
+
+# ---------- ANSI(VT) 支持 ----------
+# 实测结论:双击 start-site.cmd 打开的真实 conhost 里,ENABLE_VIRTUAL_TERMINAL_PROCESSING
+# 默认就是开的(mode=0x7),所以可以用 24 位真彩色 + 加粗 —— 这正是 Claude Code 能做出
+# "品牌橙加粗大标题"的前提。PowerShell 的 -ForegroundColor 只有 16 色,做不到真彩色/加粗。
+# 注意:【输出被重定向时 stdout 不是控制台,VT 不可用】(如自动化测试),此时优雅回退到
+# -ForegroundColor 方案,保证任何环境下都不出乱码方块。
+$script:ESC    = [char]27
+$script:VT     = $false
+$script:RESET  = $script:ESC + '[0m'
+function Initialize-VT {
+  try {
+    if (-not ('Win32.ConsoleNative' -as [type])) {
+      Add-Type -Namespace Win32 -Name ConsoleNative -MemberDefinition @'
+[DllImport("kernel32.dll", SetLastError = true)]
+public static extern IntPtr GetStdHandle(int nStdHandle);
+[DllImport("kernel32.dll", SetLastError = true)]
+public static extern bool GetConsoleMode(IntPtr h, out uint mode);
+[DllImport("kernel32.dll", SetLastError = true)]
+public static extern bool SetConsoleMode(IntPtr h, uint mode);
+'@
+    }
+    $h = [Win32.ConsoleNative]::GetStdHandle(-11)   # STD_OUTPUT_HANDLE
+    $mode = [uint32]0
+    if (-not [Win32.ConsoleNative]::GetConsoleMode($h, [ref]$mode)) { return $false }
+    $ENABLE_VT = 0x0004
+    if (($mode -band $ENABLE_VT) -eq 0) {
+      [void][Win32.ConsoleNative]::SetConsoleMode($h, ($mode -bor $ENABLE_VT))
+      $m2 = [uint32]0
+      [void][Win32.ConsoleNative]::GetConsoleMode($h, [ref]$m2)
+      return (($m2 -band $ENABLE_VT) -ne 0)
+    }
+    return $true
+  } catch { return $false }
 }
-function W-BoxLine([string]$text, [string]$fg = 'Gray') {
-  $pad = [Math]::Max($script:BoxInner - (Get-DisplayWidth $text) - ($script:BoxPad * 2), 0)
-  $lead = ' ' * $script:BoxPad
-  Write-Host ('│' + $lead + $text + (' ' * $pad) + $lead + '│') -ForegroundColor $fg
+# 调色板(Claude Code 观感):边框极暗几乎融进背景,标题品牌橙加粗,正文中性灰。
+# title3d/shade1/shade2 是立体标题的三层:最上层最亮最粗,往下两层逐级变暗,
+# 三层错位叠画产生"厚一圈"的视觉体积感。
+$script:Palette = @{
+  border = @(74,  74,  74)    # #4A4A4A  极暗,只作框的暗示
+  title  = @(226, 138, 100)   # #E28A64  品牌橙(比 Claude 的 #D97757 再亮一档,作最上层)
+  shade1 = @(168,  90,  66)   # #A85A42  中间层暗橙
+  shade2 = @(110,  60,  44)   # #6E3C2C  最底层深橙棕
+  body   = @(168, 168, 168)   # #A8A8A8  正文中性灰
+  muted  = @(118, 118, 118)   # #767676  次要信息
+  ok     = @(126, 186, 126)   # #7EBA7E  就绪绿
 }
-function W-BoxEdge([string]$l, [string]$r, [string]$fg = 'DarkGray') {
-  Write-Host ($l + ('─' * $script:BoxInner) + $r) -ForegroundColor $fg
+# 上色:加粗可选(bold=1)。返回整串的转义前缀,配 $script:RESET 使用。
+function C([string]$key, [bool]$bold = $false) {
+  if (-not $script:VT) { return '' }
+  $c = $script:Palette[$key]
+  return $script:ESC + '[' + $(if ($bold) { '1;' } else { '' }) + '38;2;' + $c[0] + ';' + $c[1] + ';' + $c[2] + 'm'
 }
+# 回退配色(无 VT 时用控制台属性)
+$script:Fallback = @{
+  border = 'DarkGray'; title = 'White'; shade1 = 'DarkYellow'; shade2 = 'DarkYellow'
+  body = 'Gray'; muted = 'DarkGray'; ok = 'Green'
+}
+
+function W-BoxEdge([string]$l, [string]$r) {
+  $bar = '─' * $script:BoxInner
+  if ($script:VT) {
+    $cb = C 'border'
+    Write-Host ($cb + $script:BoxIndent + $l + $bar + $r + $script:RESET)
+  } else {
+    Write-Host ($script:BoxIndent + $l + $bar + $r) -ForegroundColor $script:Fallback.border
+  }
+}
+# 盒内一行:左边框(暗) + 内边距 + 内容(按语义着色) + 右补白 + 右边框(暗)。
+# 边框与内容分开着色,才能做出 Claude Code 那种"暗框亮字"的层次。
+# 关键:整行【一次】Write-Host 输出(分段 -NoNewline 写中文会因 conhost 光标宽度误算叠字)。
+function W-BoxLine([string]$text, [string]$key = 'body', [bool]$bold = $false) {
+  $pad = [Math]::Max($script:BoxInner - $script:BoxPadL - (Get-DisplayWidth $text), 0)
+  $lead = ' ' * $script:BoxPadL
+  $tail = ' ' * $pad
+  if ($script:VT) {
+    $cb = C 'border'; $cf = C $key $bold
+    Write-Host ($cb + $script:BoxIndent + '│' + $script:RESET + $lead + $cf + $text + $script:RESET + $tail + $cb + '│' + $script:RESET)
+  } else {
+    Write-Host ($script:BoxIndent + '│' + $lead + $text + $tail + '│') -ForegroundColor $script:Fallback[$key]
+  }
+}
+# 空行(带边框,保持盒型完整)
+function W-BoxBlank { W-BoxLine '' 'border' }
+
+# 点阵大标题:汉字用 █(U+2588 全块)+ 空格拼成点阵,一行一个像素行。
+# 字形来自真实字体(simhei.ttf)轮廓采样,存在 scripts/dotfont.ps1 的三档分辨率里,
+# 启动时按终端实际宽度自动选档:宽窗口用高清档,窄窗口降到紧凑档,保证不折行。
+# 为什么只用全块不用 ▀/▄ 半块:半块(U+2580/U+2584)在部分控制台缺字形会显示成 ?,
+# 全块 U+2588 是最通用的块字符,任何等宽字体都有。
+function Get-DotTier {
+  # 终端宽度探测:优先用窗口缓冲宽度,拿不到就按 100 列保守估计
+  $termW = 100
+  try {
+    $bw = $Host.UI.RawUI.BufferSize.Width
+    if ($bw -gt 20) { $termW = $bw }
+  } catch {}
+  # 档位所需宽度 = 字数 * Cols + 字间隔 + 左右内边距
+  if ($termW -ge 108) { return 'lg' }
+  if ($termW -ge 90)  { return 'md' }
+  return 'sm'
+}
+
+# 点阵标题所需的盒内容宽度(在【画框之前】算好,让整框一次成型)。
+# 之前是在 W-BoxDotTitle 内部才调整 BoxInner,可上边框已经画完了 —— 导致边框与
+# 点阵内容宽度不一致,表现为"标题框不完整/右边框错位"。
+function Get-DotTitleWidth([string]$text) {
+  if ($null -eq $script:DotFontTiers) { return 0 }
+  $tier = $script:DotFontTiers[(Get-DotTier)]
+  if ($null -eq $tier) { return 0 }
+  $chars = @($text.ToCharArray())
+  $gap = 1
+  return ($chars.Count * [int]$tier.Cols) + (($chars.Count - 1) * $gap) + ($script:BoxPadL * 2)
+}
+
+function W-BoxDotTitle([string]$text) {
+  if ($null -eq $script:DotFontTiers) {
+    W-BoxLine $text 'title' $true
+    return
+  }
+  $tier = $script:DotFontTiers[(Get-DotTier)]
+  if ($null -eq $tier) { W-BoxLine $text 'title' $true; return }
+
+  $cols = [int]$tier.Cols
+  $rows = [int]$tier.Rows
+  $gap  = 1
+  $chars = @($text.ToCharArray())
+  $width = ($chars.Count * $cols) + (($chars.Count - 1) * $gap)
+
+  # 兜底:若绘制期间仍发现宽度不足(理论上不会,Get-DotTitleWidth 已提前处理),
+  # 立即同步调整 BoxInner,避免右边框与内容错位。
+  $needInner = $width + ($script:BoxPadL * 2)
+  if ($needInner -ne $script:BoxInner) { $script:BoxInner = $needInner }
+
+  for ($y = 0; $y -lt $rows; $y++) {
+    $sb = New-Object System.Text.StringBuilder
+    for ($i = 0; $i -lt $chars.Count; $i++) {
+      if ($i -gt 0) { [void]$sb.Append((' ' * $gap)) }
+      # 关键:Hashtable 键是 string,ToCharArray() 给 char —— Char/String 的 GetHashCode
+      # 不同,不强制转换会 6/6 全部失配(之前点阵标题一直回退就是这个原因)。
+      $g = $tier[[string]$chars[$i]]
+      if ($null -eq $g) { $g = $tier[[string]'成'] }              # 缺字兜底
+      $row = [string]$g[$y]
+      if ($null -eq $row) { $row = '' }
+      if ($row.Length -gt $cols) { $row = $row.Substring(0, $cols) }
+      [void]$sb.Append($row.PadRight($cols, ' '))
+    }
+    $body = $sb.ToString()
+    $inner = $script:BoxInner - $script:BoxPadL
+    $pad = [Math]::Max($inner - $width, 0)
+    $line = (' ' * $script:BoxPadL) + $body + (' ' * $pad)
+    if ($script:VT) {
+      $cb = C 'border'; $cf = C 'title'
+      Write-Host ($cb + $script:BoxIndent + '│' + $script:RESET + $cf + $line + $script:RESET + $cb + '│' + $script:RESET)
+    } else {
+      Write-Host ($script:BoxIndent + '│' + $line + '│') -ForegroundColor $script:Fallback.title
+    }
+  }
+}
+
 function Show-Banner {
-  # 仿 Claude Code:标题 + 副标 + 提示 + cwd,内容左对齐、无多余空行
-  $title  = '* 溪溪成长影集 · Photo Album'
-  $sub    = '一键启动 · 自动选模式 · 自动避让端口 · 手机同局域网可访问'
-  $hint   = '启动后按 R 重启 / S 停止 / Q 仅关窗(服务器续跑)'
-  $cwd    = 'cwd: ' + $root
-  Set-BoxWidth @($title, $sub, $hint, $cwd)
+  # 排版:点阵大标题(真实大字号)占主视觉,副标/功能/快捷键/路径在其下分层。
+  $title = '溪溪成长影集'
+  $tag   = '＊ Photo Album Launcher'
+  $feat  = '一键启动 · 自动选模式 · 自动避让端口 · 局域网可访问'
+  $hint  = 'R 重启    S 停止退出    Q 仅关窗(服务器续跑)'
+  $cwd   = 'cwd: ' + $root
+
+  # 关键:先按点阵标题所需宽度定死盒宽,再画框 —— 否则边框先按默认值画完,
+  # 之后内容把框撑宽,右边框对不上,表现为"标题框不完整"。
+  $dotNeed = Get-DotTitleWidth $title
+  $otherNeed = 0
+  foreach ($l in @($tag, $feat, $hint, $cwd)) {
+    $w = (Get-DisplayWidth $l) + ($script:BoxPadL * 2)
+    if ($w -gt $otherNeed) { $otherNeed = $w }
+  }
+  $finalInner = [Math]::Max($dotNeed, $otherNeed)
+  if ($finalInner -lt $script:BoxMin) { $finalInner = $script:BoxMin }
+  $script:BoxInner = $finalInner
+
   Write-Host ''
   W-BoxEdge '╭' '╮'
-  W-BoxLine $title 'White'
-  W-BoxLine $sub   'DarkGray'
-  W-BoxLine $hint  'DarkGray'
-  W-BoxLine $cwd   'DarkGray'
+  W-BoxBlank
+  W-BoxDotTitle $title
+  W-BoxLine $tag   'muted'
+  W-BoxBlank
+  W-BoxLine $feat  'body'
+  W-BoxLine $hint  'body'
+  W-BoxBlank
+  W-BoxLine $cwd   'muted'
+  W-BoxBlank
   W-BoxEdge '╰' '╯'
   Write-Host ''
 }
@@ -358,6 +526,59 @@ function Start-ServerProcess {
 #   2) 发一次 GET /(仅重定向,不渲染页面)确认 HTTP 栈通畅 → 判定就绪;
 #   3) 端口一直不通 → 看日志确认进程是否已死,并给出最后 30 行日志。
 # 页面渲染耗时交给随后的图片预热承担,不阻塞"就绪"。
+# HTTP 就绪探测:裸 socket 发最小 GET,只读状态行,超时完全可控。
+#
+# 不用 Invoke-WebRequest 的原因(实测踩坑):
+#   1. PS 5.1 抛的异常类型在 System.Net.WebException / HttpRequestException 之间摇摆,
+#      靠 catch [WebException] 提取 3xx 状态码会漏判 -> 明明已经通了却一直重试到超时;
+#   2. -TimeoutSec 只覆盖到"收到响应头",后续 body 读取仍可能长时间挂住(慢盘首屏尤其明显);
+#   3. 它隐式走重定向/代理栈,慢盘上首字节可能等几十秒。
+#
+# 安全边界:本函数【只】用于确认"本启动器刚拉起的那个子进程"是否就绪。
+# 主机是硬编码的环回地址白名单(不接受任何外部输入、不做 DNS 解析、不发外部请求),
+# 协议固定 http,端口限制在 1..65535,避免把任意主机/协议拼进请求。
+function Test-HttpAlive([int]$Port, [int]$TimeoutMs = 3000) {
+  if ($Port -lt 1 -or $Port -gt 65535) { return $false }
+  $loopbackHost = '127.0.0.1'   # 硬编码环回,不走 DNS、不接受外部输入
+
+  $sock = $null
+  try {
+    $sock = New-Object System.Net.Sockets.TcpClient
+    $iar = $sock.BeginConnect($loopbackHost, $Port, $null, $null)
+    if (-not $iar.AsyncWaitHandle.WaitOne($TimeoutMs, $false)) { return $false }
+    $sock.EndConnect($iar)
+
+    $stream = $sock.GetStream()
+    $stream.ReadTimeout = $TimeoutMs
+    $stream.WriteTimeout = $TimeoutMs
+
+    # Connection: close —— 服务端读完即断,我们的目的只是拿到状态行
+    $req = "GET / HTTP/1.1`r`nHost: ${loopbackHost}:$Port`r`nConnection: close`r`n`r`n"
+    $bytes = [System.Text.Encoding]::ASCII.GetBytes($req)
+    $stream.Write($bytes, 0, $bytes.Length)
+    $stream.Flush()
+
+    $buf = New-Object byte[] 64
+    $sb = New-Object System.Text.StringBuilder
+    while ($sb.Length -lt 24) {
+      $n = $stream.Read($buf, 0, $buf.Length)
+      if ($n -le 0) { break }
+      [void]$sb.Append([System.Text.Encoding]::ASCII.GetString($buf, 0, $n))
+      if ($sb.ToString() -match "`r`n") { break }
+    }
+    $head = $sb.ToString()
+    if ($head -match 'HTTP/1\.[01]\s+(\d{3})') {
+      $code = [int]$Matches[1]
+      return ($code -ge 200 -and $code -lt 400)   # 2xx/3xx 都算通(3xx 就是 / -> /home 重定向)
+    }
+    return $false
+  } catch {
+    return $false
+  } finally {
+    if ($sock) { try { $sock.Close() } catch {} }
+  }
+}
+
 function Test-ServerReady {
   param([object]$Proc, [int]$Port, [int]$TimeoutSec, [string]$LogOut)
   $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -379,18 +600,8 @@ function Test-ServerReady {
 
     # 信号 2:HTTP 确认(根路径重定向,不触发页面渲染)
     if ($portOpen) {
-      try {
-        $null = Invoke-WebRequest ('http://127.0.0.1:' + $Port + '/') -UseBasicParsing -TimeoutSec 8 -MaximumRedirection 0 -ErrorAction Stop
-        return $true
-      } catch [System.Net.WebException] {
-        $code = $null
-        try { $code = [int]$_.Exception.Response.StatusCode } catch {}
-        if ($code -ge 300 -and $code -lt 400) { return $true }   # 308 重定向 = HTTP 栈已通
-        # 连不上说明端口刚开、HTTP 还没绑好,继续等
-        Start-Sleep -Milliseconds 500
-      } catch {
-        Start-Sleep -Milliseconds 500
-      }
+      if (Test-HttpAlive -Port $Port -TimeoutMs 3000) { return $true }
+      Start-Sleep -Milliseconds 300
     } else {
       if (([int]$sw.Elapsed.TotalSeconds % 5 -eq 0) -and $sw.Elapsed.TotalSeconds -ge 5) {
         W-Sub ('等待 Next.js 监听端口 ' + [int]$sw.Elapsed.TotalSeconds + 's') 'DarkGray'
@@ -418,6 +629,12 @@ function Test-ServerReady {
 try {
 # ---------------- 0. 前置 ----------------
 try { $Host.UI.RawUI.WindowTitle = '溪溪成长影集 · 启动中' } catch { <# headless 计划任务下 RawUI 可能为空,忽略 #> }
+# 开启 ANSI 真彩色(品牌橙/加粗标题需要);输出被重定向时自动跳过并回退 16 色方案
+$script:VT = Initialize-VT
+# 点阵字库(三档分辨率,渲染真正的大字号标题);缺文件时回退普通标题行
+$dotFontFile = Join-Path $root 'scripts\dotfont.ps1'
+$script:DotFontTiers = $null
+if (Test-Path $dotFontFile) { try { . $dotFontFile } catch { $script:DotFontTiers = $null } }
 Show-Banner
 
 if (-not (Test-Path (Join-Path $root 'package.json'))) {
@@ -519,7 +736,7 @@ if ($existing -gt 0) {
     else { W-Die ('未能停止端口 ' + $existing + ' 上的旧实例,请手动关闭后重试') }
   } else {
     Write-Host ''
-    W-Ok ('本应用已在运行(端口 ' + $existing + ')')
+    W-Sub ('本应用已在运行(端口 ' + $existing + ')') 'Green'
     W-Sub '直接打开浏览器,如需强制重启: start-site.cmd -Restart' 'DarkGray'
     if (-not $NoBrowser) { try { Start-Process ('http://localhost:' + $existing + '/home') } catch {} }
     Start-Sleep -Seconds 1
@@ -632,21 +849,35 @@ if (-not (Test-ServerReady -Proc $server -Port $port -TimeoutSec $readyTimeout -
 }
 $elapsed = [int]$script:stepSw.Elapsed.TotalSeconds
 $lan = Get-LanIp
-# 就绪汇总:仿 Claude Code 的绿色完成面板(先按内容定宽,再画框)
+# 就绪汇总:与启动框同一套配色(边框 DarkGray),仅标题用绿区分"完成"语义
 $localUrl = 'http://localhost:' + $port + '/home'
 $lanUrl = if ($HostName -eq '0.0.0.0' -and $lan) { 'http://' + $lan + ':' + $port + '/home' } else { '' }
 $modeLine = $resolvedMode + ' 模式 · 端口 ' + $port + ' · 启动 ' + $elapsed + 's'
-Set-BoxWidth @('* Album is ready', ('本机  ' + $localUrl), ('局域网 ' + $lanUrl), $modeLine)
+# 就绪面板是普通文字(非点阵),但 BoxInner 可能还留着启动框的点阵宽度,
+# 这里按自己的内容重算,否则右边框会与内容错位。
+{
+  $need = 0
+  foreach ($l in @('＊ Album is ready', ('本机  ' + $localUrl), ('局域网 ' + $lanUrl), $modeLine)) {
+    if (-not $l) { continue }
+    $w = (Get-DisplayWidth $l) + ($script:BoxPadL * 2)
+    if ($w -gt $need) { $need = $w }
+  }
+  if ($need -lt $script:BoxMin) { $need = $script:BoxMin }
+  $script:BoxInner = $need
+}
 Write-Host ''
-W-BoxEdge '╭' '╮' 'DarkGreen'
-W-BoxLine '* Album is ready' 'Green'
-W-BoxLine ('本机  ' + $localUrl) 'Gray'
-if ($lanUrl) { W-BoxLine ('局域网 ' + $lanUrl) 'Gray' }
-W-BoxLine $modeLine 'DarkGray'
-W-BoxEdge '╰' '╯' 'DarkGreen'
+W-BoxEdge '╭' '╮'
+W-BoxBlank
+W-BoxLine '＊ Album is ready' 'ok' $true
+W-BoxBlank
+W-BoxLine ('本机  ' + $localUrl) 'body'
+if ($lanUrl) { W-BoxLine ('局域网 ' + $lanUrl) 'body' }
+W-BoxBlank
+W-BoxLine $modeLine 'body'
+W-BoxEdge '╰' '╯'
+Write-Host ''
 if ($isSlow) { W-Sub '慢盘提示: 首次生产构建需数分钟,之后启动很快' 'DarkGray' }
-Write-Host ''
-W-Sub 'R 重启 · S 停止并退出 · Q 仅关窗(服务器续跑) · Ctrl+C 停止并退出' 'Yellow'
+W-Sub 'R 重启 · S 停止并退出 · Q 仅关窗(服务器续跑) · Ctrl+C 停止并退出' 'Gray'
 # 预热策略(不影响影集功能,只是加速首屏):
 #   默认【后台异步】—— 服务就绪即开浏览器,预热在独立进程里跑,不占启动时间。
 #     影集本身有 PhotoTileGrid 的自动重试兜底,预热失败或没跑完都不影响浏览。
