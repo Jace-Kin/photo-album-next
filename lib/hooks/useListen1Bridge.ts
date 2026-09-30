@@ -17,8 +17,10 @@ import {
   callNavOnAllScopes,
   clampSeekRatio,
   clampVolume,
+  readBridgeWindow,
   runWithScope,
   type AngularScopeLike,
+  type AngularLite,
 } from './listen1-protocol'
 
 export interface Listen1Song {
@@ -501,105 +503,12 @@ export function useListen1Bridge(): Listen1Bridge {
     [getDoc, getAngular],
   )
 
-  // ---------- 读取 scope 数据(供 ContentView/NowPlaying 在 effect 内调用) ----------
+  // 读取 scope 数据:实现在 listen1-protocol(readBridgeWindow),此处仅做依赖桥接
   const readWindow = useCallback((): WindowData => {
     const doc = getDoc()
     const angular = getAngular()
     if (!doc || !angular) return { songs: [], playlistTitle: '', coverImg: '', currentTag: 2, searchKeywords: '', gridResult: [] }
-    try {
-      // NavigationController 有多个实例(桌面/移动两布局分支)，遍历找到有数据的那个
-      const navEls = doc.querySelectorAll('[ng-controller="NavigationController"]')
-      let navScope: any = null
-      navEls.forEach((el) => {
-        if (navScope) return
-        const s = angular.element(el).scope()
-        if (!s) return
-        // 优先选有 songs/playlist_title 的实例（详情视图），
-        // 否则选 current_tag 非空的实例（搜索/首页等视图）
-        if (Array.isArray(s.songs) && s.songs.length > 0 || s.playlist_title) {
-          navScope = s
-        } else if (s.current_tag != null) {
-          navScope = s
-        }
-      })
-      // InstantSearchController 有多个实例(桌面/移动两布局分支)，遍历找到有数据的那个
-      const searchEls = doc.querySelectorAll('[ng-controller="InstantSearchController"]')
-      let searchScope: any = null
-      searchEls.forEach((el) => {
-        if (searchScope) return
-        const s = angular.element(el).scope()
-        if (s && (Array.isArray(s.result) && s.result.length > 0 || s.keywords)) {
-          searchScope = s
-        }
-      })
-      // PlayListController 有多个实例(桌面/移动两布局分支),取当前有数据的那个。
-      // querySelector 只返回第一个,可能不是用户可见分支,故遍历全部取非空 result。
-      const playlistEls = doc.querySelectorAll('[ng-controller="PlayListController"]')
-      let gridResult: { id?: string; cover_img_url?: string; title?: string }[] = []
-      playlistEls.forEach((el) => {
-        if (gridResult.length > 0) return
-        const s = angular.element(el).scope() as Record<string, unknown> | undefined
-        const r = s?.result as { id?: string; cover_img_url?: string; title?: string }[] | undefined
-        if (Array.isArray(r) && r.length > 0) gridResult = r
-      })
-      // 提取 AngularJS scope 中的数组属性(如 songs)，可能是索引属性存储而非真数组
-      const extractScopeArray = <T,>(scope: any, prop: string): T[] | undefined => {
-        if (!scope || typeof scope !== 'object') return undefined
-        const raw = scope[prop]
-        if (!raw) return undefined
-        // 1. 如果有 $$value_ 属性，优先使用
-        if (raw.$$value_ !== undefined) return raw.$$value_ as T[]
-        // 2. 如果是类数组对象(有数字索引键)，转为数组
-        const keys = Object.keys(raw)
-        const numKeys = keys.filter(k => /^\d+$/.test(k))
-        if (numKeys.length > 0) {
-          return numKeys.sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).map(k => raw[k]) as T[]
-        }
-        // 3. 已经是数组
-        if (Array.isArray(raw)) return raw as T[]
-        return undefined
-      }
-const navSongs = extractScopeArray<Listen1Song>(navScope, 'songs') || []
-      const searchSongs = extractScopeArray<Listen1Song>(searchScope, 'result') || []
-      // 直接访问 $$value_ 属性，这是 AngularJS 存储实际值的地方
-      const getScopeValue = (scope: unknown, prop: string): string => {
-        if (!scope || typeof scope !== 'object') return ''
-        const rawValue = (scope as Record<string, unknown>)[prop]
-        if (rawValue == null) return ''
-        // 如果是对象，尝试访问 $$value_ 属性
-        const obj = rawValue as unknown as { $$value_: unknown }
-        if (obj && obj.$$value_ !== undefined) {
-          return String(obj.$$value_)
-        }
-        return String(rawValue)
-      }
-      // 关键：仅搜索视图(currentTag===3)才用搜索结果；
-      // 切换平台/排行榜后 currentTag 回到 2，必须忽略残留的搜索结果，
-      // 否则 Songs 恒非空导致视图永远停留在搜索结果页。
-      const rawCurrentTag = getScopeValue(navScope, 'current_tag')
-      const isSearchView = parseInt(rawCurrentTag, 10) === 3
-      const songs = isSearchView ? (searchSongs.length > 0 ? searchSongs : navSongs) : navSongs
-      const playlistTitle = getScopeValue(navScope, 'playlist_title')
-      const coverImg = getScopeValue(navScope, 'cover_img_url')
-      const currentTag = getScopeValue(navScope, 'current_tag')
-      const searchKeywords = getScopeValue(searchScope, 'keywords')
-      // gridResult 中的对象可能包含模板字符串，直接访问 $$value_
-      const processedGridResult = gridResult.map((item) => ({
-        id: item.id,
-        cover_img_url: getScopeValue(item, 'cover_img_url'),
-        title: getScopeValue(item, 'title')
-      }))
-      return {
-        songs,
-        playlistTitle,
-        coverImg,
-        currentTag: parseInt(currentTag, 10) || 2,
-        searchKeywords,
-        gridResult: processedGridResult,
-      }
-    } catch {
-      return { songs: [], playlistTitle: '', coverImg: '', currentTag: 2, searchKeywords: '', gridResult: [] }
-    }
+    return readBridgeWindow(doc, angular as unknown as AngularLite)
   }, [getDoc, getAngular])
 
   const readLyrics = useCallback((): LyricData => {

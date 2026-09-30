@@ -21,6 +21,8 @@ export async function POST(request: NextRequest) {
     })
     return NextResponse.json({ success: true, enableCloudAI: enabled })
   } catch (error) {
-    return NextResponse.json({ success: false, error: error instanceof Error ? error.message : '保存失败' }, { status: 500 })
+    // 错误细节仅进服务端日志(可能含 DB 路径/SQL 片段),响应不外泄内部信息
+    console.error('[api/settings/ai] 保存云端AI开关失败:', error);
+    return NextResponse.json({ success: false, error: '保存失败' }, { status: 500 })
   }
 }

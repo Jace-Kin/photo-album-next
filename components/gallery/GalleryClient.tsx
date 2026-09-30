@@ -451,11 +451,13 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
       else if (isMusicPlayerOpen) setIsMusicPlayerOpen(false)
       else if (editingPhoto) setEditingPhoto(null)
     },
-    onArrowLeft: isModalOpen ? handlePrevPhoto : undefined,
-    onArrowRight: isModalOpen ? handleNextPhoto : undefined,
-    onSpace: isModalOpen ? toggleAutoPlay : undefined,
+    onArrowLeft: undefined,
+    onArrowRight: undefined,
+    onSpace: undefined,
     enabled: true,
   })
+  // 弹层内的导航键(方向/空格/焦点陷阱)由 PhotoModal 的 useModalKeyboard 统一处理:
+  // 两处都绑定会让一次按键翻 2 张、空格双 toggle 互相抵消;Escape 归这里管层级关闭
 
   return (
     <div

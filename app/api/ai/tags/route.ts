@@ -25,9 +25,10 @@ export async function POST(request: NextRequest) {
     const result = await generateTagsAgnes(imageBase64)
     return NextResponse.json(result, { status: result.success ? 200 : 500 })
   } catch (error) {
+    console.error('[api/ai/tags] 生成标签失败:', error);
     return NextResponse.json({
       success: false,
-      error: error instanceof Error ? error.message : '生成标签失败',
+      error: '生成标签失败',
     }, { status: 500 })
   }
 }

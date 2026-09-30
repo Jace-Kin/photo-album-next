@@ -26,10 +26,9 @@ export function useModalKeyboard({
     (e: KeyboardEvent) => {
       if (isClosing) return
 
+      // Escape 不在此处理:层级关闭优先级(上传/导出/灯箱/分享/音乐)由 GalleryClient
+      // 的 useKeyboard 统一负责,避免两处都关导致最上层之外的面板被误关
       switch (e.key) {
-        case 'Escape':
-          onClose()
-          break
         case 'ArrowLeft':
           onPrev()
           break
