@@ -111,6 +111,23 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
       setHasError(true)
     }
   }, [retryCount])
+
+  // 加载超时兜底:onError 只在"请求失败"时触发,但慢盘上更常见的是
+  // 请求既不失败也不完成(sharp 优化大原图排队,首字节迟迟不回)——
+  // 图片会一直停在 naturalWidth=0 的空白态,onError 永远不来,重试逻辑也就形同虚设。
+  // 所以额外用 onLoad 启动计时器:超过阈值仍没加载完就主动换 key 重挂载重试。
+  const LOAD_TIMEOUT_MS = 15000
+  const handleImageLoad = useCallback(() => {
+    setHasError(false)
+  }, [])
+  useEffect(() => {
+    // 已渲染完成(有 naturalWidth)或尚未进入视口(lazy 未加载)时不计时
+    if (retryCount >= MAX_RETRIES) return
+    const timer = setTimeout(() => {
+      setRetryCount(c => Math.min(c + 1, MAX_RETRIES))
+    }, LOAD_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [retryCount])
   // 实况长按预览协议抽到 useLivePhotoPress(计时/播放/点击吞没)
   const hasLivePhoto = photo.type !== 'video' && !!photo.livePhotoVideoPath
   const { isLiveActive, liveVideoRef, didLongPressRef, startPress, endPress } = useLivePhotoPress({
@@ -207,6 +224,7 @@ const SortablePhotoCard = memo(function SortablePhotoCard({
         }`}
         loading={index < 12 ? 'eager' : 'lazy'}
             priority={index < 12}
+        onLoad={handleImageLoad}
         onError={handleImageError}
       />
       )}

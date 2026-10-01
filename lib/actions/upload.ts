@@ -69,7 +69,7 @@ export async function uploadPhoto(input: UploadInput): Promise<UploadActionResul
       data: {
         id: crypto.randomUUID(),
         filename: sanitizedName,
-        path: '/photos/' + sanitizedName,
+        path: '/photos/' + encodeURI(sanitizedName),
         date: new Date(date),
         description: description || null,
         tags: {

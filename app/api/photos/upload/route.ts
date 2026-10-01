@@ -97,7 +97,7 @@ export async function POST(request: NextRequest) {
       data: {
         id: crypto.randomUUID(),
         filename: sanitizedName,
-        path: '/photos/' + sanitizedName,
+        path: '/photos/' + encodeURI(sanitizedName),
         date: new Date(photoDate),
         description: description || null,
         tags: {

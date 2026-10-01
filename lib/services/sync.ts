@@ -25,6 +25,10 @@ export interface SyncResult {
 const PHOTOS_DIR = join(process.cwd(), 'public', 'photos')
 const VIDEO_EXT = /\.(mp4|mov)$/i
 const IMAGE_EXT = /\.(jpg|jpeg|png|gif|webp|heic|heif)$/i
+// 照片文件名可能含中文/空格(如「微信图片_20260927….jpg」),而 next/image 的
+// url 查询参数必须是 percent-encoded,否则 /_next/image 直接返回 400、图片加载失败。
+// 所以入库时就把 path 编码;encodeURI 会把非 ASCII 与空格转成 %XX,已编码的则原样保留。
+const webPhotoPath = (filename: string) => '/photos/' + encodeURI(filename)
 // 限流:同一进程内 3 秒内不重复扫盘,避免每次画廊请求都全量比对。
 const MIN_INTERVAL_MS = 3000
 // 减量同步宽限期:磁盘上消失的文件先记一笔,满 15 秒后再次同步仍缺席才删 Photo 行。
@@ -263,7 +267,7 @@ export async function syncPhotosFromDisk(force = false): Promise<SyncResult> {
               data: {
                 id: archived.id,
                 filename: archived.filename,
-                path: '/photos/' + f,
+                path: webPhotoPath(archived.filename),
                 date: archived.date,
                 exifDate: archived.exifDate,
                 description: archived.description,
@@ -296,7 +300,7 @@ export async function syncPhotosFromDisk(force = false): Promise<SyncResult> {
               data: {
                 id: crypto.randomUUID(),
                 filename: f,
-                path: '/photos/' + f,
+                path: webPhotoPath(f),
                 date,
                 exifDate,
                 order: order++,
