@@ -415,6 +415,7 @@ const getFileTypeName = () => {
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">编辑照片信息</h3>
           <button
             onClick={onClose}
+            aria-label="关闭"
             className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400"
           >
             <X size={20} />
