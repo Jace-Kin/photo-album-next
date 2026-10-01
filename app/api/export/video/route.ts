@@ -133,6 +133,9 @@ export async function GET(request: NextRequest) {
   if (!_auth.ok) {
     return NextResponse.json({ success: false, error: _auth.error }, { status: _auth.status })
   }
+  // 状态查询也顺带清理:原实现只在"下一个导出任务"触发清理,长期不用幻灯片
+  // 功能时上次产物会一直沉积占磁盘(2026-09-30)
+  void cleanupOld()
   const { searchParams } = new URL(request.url)
   const jobId = searchParams.get('job')
   const job = jobId ? jobs.get(jobId) : undefined
