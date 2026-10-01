@@ -14,6 +14,7 @@ import { promises as fs } from 'fs'
 import { existsSync } from 'fs'
 import path from 'path'
 import { prisma } from '../lib/db'
+import { webPathToDiskPath } from '../lib/utils/disk-path'
 
 interface Manifest {
   version: number
@@ -49,7 +50,13 @@ async function main() {
   let repaired = 0
   for (const f of manifest.files) {
     if (!f.webPath) continue
-    const dest = path.join(process.cwd(), 'public', f.webPath)
+    // web 路径含 encodeURI 编码(中文名照片),落盘目标必须解码还原为原始文件名,
+    // 否则会写出 %E5%BE%AE 字面名文件,与同步器认的文件名对不上(2026-09-30 修复)
+    const dest = webPathToDiskPath(f.webPath)
+    if (!dest) {
+      console.warn(`清单路径非法,跳过: ${f.webPath}`)
+      continue
+    }
     const src = path.join(backupDir, f.entry)
     if (!existsSync(src)) {
       console.warn(`备份包内缺失: ${f.entry}`)

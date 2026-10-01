@@ -1,7 +1,7 @@
 import { Zip, ZipDeflate } from 'fflate'
 import { promises as fs } from 'fs'
 import { createReadStream, existsSync } from 'fs'
-import path from 'path'
+import { webPathToDiskName, webPathToDiskPath } from '@/lib/utils/disk-path'
 import type { Photo } from '@/types'
 
 // 全量备份包(方案 B):原始照片/视频 + 实况片段 + 视频缩略图 + manifest.json,
@@ -26,10 +26,14 @@ export interface BackupEntry {
   photoId: string | null
 }
 
-/** 从照片行推导备份条目(原图/视频 + 实况 + 封面),去重。 */
+/** 从照片行推导备份条目(原图/视频 + 实况 + 封面),去重。
+ * web 路径含 encodeURI 编码(中文名照片),解析磁盘路径必须经
+ * webPathToDiskPath 解码——否则中文名照片被误判"文件缺失"而永远漏拍
+ * (2026-09-30 实测 5 张微信图片持续漏拍);ZIP 条目名也用解码后的原始名,
+ * 保证恢复落盘后与同步器认的文件名一致。 */
 export function collectBackupEntries(
   photos: Photo[],
-  absPathOf: (webPath: string) => string,
+  _absPathOf?: (webPath: string) => string,
 ): { entries: BackupEntry[]; missing: string[] } {
   const seen = new Set<string>()
   const entries: BackupEntry[] = []
@@ -38,14 +42,22 @@ export function collectBackupEntries(
   const add = (webPath: string | null, photoId: string | null) => {
     if (!webPath || seen.has(webPath)) return
     seen.add(webPath)
-    const abs = absPathOf(webPath)
-    if (!abs.startsWith(path.join(process.cwd(), 'public'))) return // 越界路径防御
+    const abs = webPathToDiskPath(webPath)
+    if (!abs) return // 越界/非法路径,防御性跳过
     if (!existsSync(abs)) {
       // 磁盘缺席必须在 manifest 里留痕,恢复端据此告警(会审 P2-12)
       missing.push(webPath)
       return
     }
-    entries.push({ entryName: webPath.replace(/^\//, ''), absPath: abs, webPath, photoId })
+    // ZIP 条目用解码后的原始相对路径(photos/微信图片_xxx.jpg)
+    const relDir = webPath.includes('/') ? webPath.slice(0, webPath.lastIndexOf('/')) : ''
+    const rawName = webPathToDiskName(webPath)
+    entries.push({
+      entryName: (relDir ? relDir.replace(/^\/+/, '') + '/' : '') + rawName,
+      absPath: abs,
+      webPath,
+      photoId,
+    })
   }
 
   for (const p of photos) {
@@ -99,10 +111,18 @@ const README = `溪溪成长影集 · 全量备份包
   _motionclips/    实况动效片段
   _videothumbs/    视频封面图
 
-恢复方式:
-  1. 把本压缩包解压到项目的 public/ 目录(保持内部目录结构);
-  2. 在项目根目录运行: npm run tsx scripts/restore-backup.ts <解压目录>;
-  3. 照片记录会按 manifest.json 重建,已有记录自动跳过。
+恢复方式(推荐):
+  1. 把本压缩包解压到任意目录(保持内部目录结构);
+  2. 在项目根目录运行: npx tsx scripts/restore-backup.ts <解压目录>;
+  3. 照片记录按 manifest.json 幂等重建,已有记录/文件自动跳过。
+
+  注意:中文名照片在 ZIP 内未置 UTF-8 标志位,用 Windows 资源管理器手动
+  解压可能出现乱码文件名——恢复脚本按 manifest 中的编码路径解码还原,
+  不受影响。请优先使用恢复脚本。
+
+手动恢复(不推荐):
+  解压后把 photos/ _motionclips/ _videothumbs/ 拷回项目的 public/ 目录,
+  并把编码文件名(%XX)解码为原始中文名。
 
 说明:本备份不含登录凭据,恢复后请照常使用管理员账号。`
 

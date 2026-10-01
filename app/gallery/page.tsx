@@ -1,6 +1,8 @@
 import { getAllPhotos } from '@/lib/services/photos'
 import { getCarouselItems, type CarouselItem } from '@/lib/services/carousel'
 import { syncPhotosFromDisk } from '@/lib/services/sync'
+import { revalidatePath } from 'next/cache'
+import { startSlow } from '@/lib/utils/slow-log'
 import { Suspense } from 'react'
 import type { Photo } from '@/types'
 import GalleryClient from '@/components/gallery/GalleryClient'
@@ -12,13 +14,15 @@ import GalleryClient from '@/components/gallery/GalleryClient'
 export const dynamic = 'force-dynamic'
 
 export default async function GalleryPage() {
-  // 渲染前增量同步磁盘新增照片(幂等、限流、自带并发锁)。
-  // 同步失败绝不影响画廊回退到空相册,因此独立 try。
-  try {
-    await syncPhotosFromDisk()
-  } catch (e) {
-    console.warn('Photo sync skipped:', e)
-  }
+  const slow = startSlow('GET /gallery')
+  // 磁盘同步移出渲染关键路径(2026-09-30):慢盘实测全量扫盘 ~7.8s,原实现
+  // 让每个访问者都在首字节前干等;改为后台触发 + 完成后 revalidate,
+  // 本次渲染先用库内既有数据(最多旧一个同步周期),新照片随后自动出现。
+  void syncPhotosFromDisk()
+    .then((r) => {
+      if (r.added || r.removed || r.restored) revalidatePath('/gallery')
+    })
+    .catch((e) => console.warn('Photo sync skipped:', e))
 
   let photos: Photo[] = []
   try {
@@ -33,6 +37,7 @@ export default async function GalleryPage() {
   } catch (error) {
     console.warn('Failed to load carousel items from database')
   }
+  slow.done(photos.length)
 
   return (
     <Suspense>

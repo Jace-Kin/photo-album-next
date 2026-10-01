@@ -37,8 +37,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: '没有可备份的照片' }, { status: 400 })
   }
 
-  const absPathOf = (webPath: string) => path.join(process.cwd(), 'public', webPath)
-  const { entries, missing } = collectBackupEntries(photos as unknown as import('@/types').Photo[], absPathOf)
+  const { entries, missing } = collectBackupEntries(photos as unknown as import('@/types').Photo[])
   if (entries.length === 0) {
     return NextResponse.json({ success: false, error: '媒体文件缺失,无法备份' }, { status: 500 })
   }
