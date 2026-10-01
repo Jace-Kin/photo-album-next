@@ -12,6 +12,10 @@ import path from 'path'
 export default defineConfig({
   test: {
     environment: 'node',
+    // threads 而非默认 forks:jsdom 环境下 worker 启动需加载 DOM 实现,
+    // 慢盘上子进程冷启动常超时(实测 "Timeout waiting for worker to respond")。
+    // 线程池无需再 fork 进程,jsdom 与现有 node 环境测试都能跑。
+    pool: 'threads',
     include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
     globalSetup: ['tests/global-setup.ts'],
     globals: false,
