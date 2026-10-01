@@ -68,7 +68,9 @@ export function useModalKeyboard({
         }
       }
     },
-    [contentRef, isClosing, onClose, onPrev, onNext, onAutoPlayToggle],
+    // onClose 保留在 props 里供层级关闭(GalleryClient)使用,但本 hook 的键盘
+    // 处理不再引用它(Escape 已移交层级关闭链),故不入依赖数组
+    [contentRef, isClosing, onPrev, onNext, onAutoPlayToggle],
   )
 
   useEffect(() => {

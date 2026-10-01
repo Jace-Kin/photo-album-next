@@ -5,7 +5,7 @@
 // - scope 方法调用后需延迟 $apply 触发脏检查;$apply 失败($digest 进行中)时降级 $evalAsync;
 // - 部分操作(back/toggleNowPlaying)绕过脏检查直接改 scope 属性,由 ContentView 轮询兜底。
 // - readBridgeWindow:从 scope 读取当前视图数据(歌单/搜索/网格),ContentView 每 600ms 轮询。
-import type { Listen1Song, WindowData } from './useListen1Bridge'
+import type { Listen1Song, LyricData, WindowData } from './useListen1Bridge'
 
 export interface AngularScopeLike {
   [key: string]: unknown
@@ -184,5 +184,87 @@ export function readBridgeWindow(doc: DocLite, angular: AngularLite): WindowData
     }
   } catch {
     return { ...EMPTY_WINDOW }
+  }
+}
+
+// ---------- 歌词读取(从 useListen1Bridge.readLyrics 抽出,纯逻辑可单测) ----------
+
+/**
+ * 读取 iframe 内当前歌词,原文与翻译按时间合并。
+ * Angular 的 lyricArray 把原文(translationFlag=false)与翻译(true)混在一起,
+ * 这里拆出后按 |Δt|<0.5s 配对,输出 { time, text, tr }。
+ */
+export function readBridgeLyrics(doc: DocLite, angular: AngularLite): LyricData {
+  const EMPTY: LyricData = { lines: [], lineNumber: -1 }
+  try {
+    const el = doc.querySelector('[ng-controller^="PlayController"]')
+    const scope = el ? (angular.element(el).scope() as Record<string, unknown> | null) : null
+    const rawArray = scope?.lyricArray as Array<{ seconds: number; content: string; translationFlag: boolean }> | undefined
+    const line = scope?.lyricLineNumber as number | undefined
+    if (!Array.isArray(rawArray)) return EMPTY
+
+    const originals: Array<{ time: number; text: string; tr?: string }> = []
+    const translations: Array<{ time: number; text: string }> = []
+    for (const item of rawArray) {
+      const entry = { time: item.seconds / 1000, text: item.content }
+      if (item.translationFlag) translations.push(entry)
+      else originals.push(entry)
+    }
+    let transIdx = 0
+    const merged = originals.map((orig) => {
+      while (transIdx < translations.length && translations[transIdx].time < orig.time) transIdx++
+      if (transIdx < translations.length && Math.abs(translations[transIdx].time - orig.time) < 0.5) {
+        return { ...orig, tr: translations[transIdx].text }
+      }
+      return orig
+    })
+    return { lines: merged, lineNumber: typeof line === 'number' ? line : -1 }
+  } catch {
+    return EMPTY
+  }
+}
+
+// ---------- 播放器事件映射(从 useListen1Bridge 订阅回调抽出,纯函数可单测) ----------
+
+export interface PlayerEventMsg {
+  type: string
+  data?: Record<string, unknown>
+}
+
+/** 事件消息 → 需要更新的状态补丁;未识别的类型返回 null。 */
+export function mapPlayerEvent(msg: PlayerEventMsg): {
+  progress?: { pos: number; duration: number }
+  isPlaying?: boolean
+  currentPlaying?: Listen1Song | null
+  playlist?: Listen1Song[]
+  volume?: number
+} | null {
+  const d = msg.data || {}
+  switch (msg.type) {
+    case 'BG_PLAYER:FRAME_UPDATE': {
+      const x = d as { pos?: number; duration?: number; playing?: boolean }
+      return {
+        progress: { pos: x.pos ?? 0, duration: x.duration ?? 0 },
+        ...(typeof x.playing === 'boolean' ? { isPlaying: x.playing } : {}),
+      }
+    }
+    case 'BG_PLAYER:LOAD': {
+      const cp = (d.currentPlaying || {}) as Listen1Song
+      return { currentPlaying: cp.id ? cp : null }
+    }
+    case 'BG_PLAYER:PLAYLIST': {
+      const pl = (d.playlist || []) as Listen1Song[]
+      return { playlist: Array.isArray(pl) ? pl : [] }
+    }
+    case 'BG_PLAYER:PLAY_STATE': {
+      const x = d as { isPlaying?: boolean }
+      return typeof x.isPlaying === 'boolean' ? { isPlaying: x.isPlaying } : null
+    }
+    case 'BG_PLAYER:VOLUME': {
+      const x = d as { volume?: number }
+      return typeof x.volume === 'number' ? { volume: x.volume } : null
+    }
+    default:
+      return null
   }
 }

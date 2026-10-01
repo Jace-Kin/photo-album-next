@@ -1,7 +1,4 @@
 'use client'
-// react-hooks/refs:本 hook 内部用 useRef 持有 iframe 元素(onLoad 时 ref.current 已就绪),
-// 不在渲染期访问 .current,仅在事件回调/effect/定时器内访问。规则误报,文件级降级。
-/* eslint-disable react-hooks/refs */
 
 // Listen1 iframe 桥接:把 iframe 内的 AngularJS Listen1 降级为"无头播放引擎"。
 // 控制:转发 window.l1Player(togglePlayPause/next/prev/seek/setVolume/setLoopMode)。
@@ -17,6 +14,8 @@ import {
   callNavOnAllScopes,
   clampSeekRatio,
   clampVolume,
+  mapPlayerEvent,
+  readBridgeLyrics,
   readBridgeWindow,
   runWithScope,
   type AngularScopeLike,
@@ -515,44 +514,8 @@ export function useListen1Bridge(): Listen1Bridge {
     const doc = getDoc()
     const angular = getAngular()
     if (!doc || !angular) return { lines: [], lineNumber: -1 }
-    try {
-      const el = doc.querySelector('[ng-controller^="PlayController"]')
-      const scope = el ? angular.element(el).scope() : null
-      const rawArray = scope?.lyricArray as { seconds: number; content: string; translationFlag: boolean; lineNumber: number }[] | undefined
-      const line = scope?.lyricLineNumber as number | undefined
-      if (!Array.isArray(rawArray)) return { lines: [], lineNumber: -1 }
-
-      // Angular 的 lyricArray 包含原文和翻译行混合在一起。
-      // translationFlag=false 为原文, translationFlag=true 为翻译。
-      // 合并翻译到对应的原文行,输出 { time: 秒, text: 内容, tr: 翻译 }。
-      const originals: { time: number; text: string; tr?: string }[] = []
-      const translations: { time: number; text: string }[] = []
-      rawArray.forEach((item) => {
-        const entry = { time: item.seconds / 1000, text: item.content }
-        if (item.translationFlag) {
-          translations.push(entry)
-        } else {
-          originals.push(entry)
-        }
-      })
-
-      // 将翻译合并到对应的原文行
-      let transIdx = 0
-      const merged = originals.map((orig) => {
-        // 找到时间匹配或最接近的翻译
-        while (transIdx < translations.length && translations[transIdx].time < orig.time) {
-          transIdx++
-        }
-        if (transIdx < translations.length && Math.abs(translations[transIdx].time - orig.time) < 0.5) {
-          return { ...orig, tr: translations[transIdx].text }
-        }
-        return orig
-      })
-
-      return { lines: merged, lineNumber: typeof line === 'number' ? line : -1 }
-    } catch {
-      return { lines: [], lineNumber: -1 }
-    }
+    // 歌词解析(原文/翻译按时间合并)实现在 listen1-protocol,此处仅做依赖桥接
+    return readBridgeLyrics(doc, angular as unknown as AngularLite)
   }, [getDoc, getAngular])
 
   // ---------- iframe 加载后:注入隐藏样式 + 订阅事件 ----------
@@ -593,25 +556,14 @@ export function useListen1Bridge(): Listen1Bridge {
         setLoopModeState(p.status.loop_mode ?? 0)
         if (p.status.playlist) setPlaylist(p.status.playlist)
         w.addPlayerListener!('front', (msg) => {
-          const t = msg.type
-          const d = msg.data || {}
-          if (t === 'BG_PLAYER:FRAME_UPDATE') {
-            const data = d as { pos?: number; duration?: number; playing?: boolean }
-            setProgress({ pos: data.pos ?? 0, duration: data.duration ?? 0 })
-            if (typeof data.playing === 'boolean') setIsPlaying(data.playing)
-          } else if (t === 'BG_PLAYER:LOAD') {
-            const cp = (d.currentPlaying || {}) as Listen1Song
-            setCurrentPlaying(cp.id ? cp : null)
-          } else if (t === 'BG_PLAYER:PLAYLIST') {
-            const pl = (d.playlist || []) as Listen1Song[]
-            setPlaylist(Array.isArray(pl) ? pl : [])
-          } else if (t === 'BG_PLAYER:PLAY_STATE') {
-            const data = d as { isPlaying?: boolean }
-            if (typeof data.isPlaying === 'boolean') setIsPlaying(data.isPlaying)
-          } else if (t === 'BG_PLAYER:VOLUME') {
-            const data = d as { volume?: number }
-            if (typeof data.volume === 'number') setVolumeState(data.volume)
-          }
+          // 事件→状态映射为纯函数(mapPlayerEvent),协议单测覆盖
+          const patch = mapPlayerEvent(msg as { type: string; data?: Record<string, unknown> })
+          if (!patch) return
+          if (patch.progress) setProgress(patch.progress)
+          if (patch.isPlaying !== undefined) setIsPlaying(patch.isPlaying)
+          if (patch.currentPlaying !== undefined) setCurrentPlaying(patch.currentPlaying)
+          if (patch.playlist) setPlaylist(patch.playlist)
+          if (patch.volume !== undefined) setVolumeState(patch.volume)
         })
         setReady(true)
         // 从服务端加载收藏数据(确保跨端口重启后数据不丢失)

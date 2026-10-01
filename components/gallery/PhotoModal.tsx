@@ -33,13 +33,9 @@ interface PhotoModalProps {
   animationOrigin?: AnimationOrigin | null
 }
 
-// 手势阈值按屏宽分档(竖屏单手位移小用低阈值):从响应式 hook 取,旋转/分屏后随窗口更新,
-// 不再在模块加载时读一次 window.innerWidth(旋转后不更新的缺陷)。
-function swipeThresholds(width: number) {
-  return width < 640
-    ? { swipe: 40, close: 80 }
-    : { swipe: 56, close: 120 }
-}
+// 手势阈值按屏宽分档与主轴判定已抽出到 ./swipe(纯函数,含单测),此处直接复用。
+import { resolveSwipeAction, swipeThresholds, SWIPE_DEAD_ZONE } from './swipe'
+
 const ANIMATION_DURATION = 300
 
 export default function PhotoModal({
@@ -215,8 +211,8 @@ export default function PhotoModal({
     const deltaX = touch.clientX - touchStart.x
     const deltaY = touch.clientY - touchStart.y
 
-    // 起手 8px 内视为抖动,不更新位移,防误触发左右切/下滑关的视觉位移。
-    if (Math.abs(deltaX) < 8 && Math.abs(deltaY) < 8) return
+    // 起手 SWIPE_DEAD_ZONE(8px) 内视为抖动,不更新位移,防误触发左右切/下滑关的视觉位移。
+    if (Math.abs(deltaX) < SWIPE_DEAD_ZONE && Math.abs(deltaY) < SWIPE_DEAD_ZONE) return
     setTouchDelta({ x: deltaX, y: deltaY })
   }, [touchStart])
 
@@ -232,21 +228,15 @@ export default function PhotoModal({
     }
     if (!touchStart) return
 
-    const { x: deltaX, y: deltaY } = touchDelta
-    const absX = Math.abs(deltaX)
-    const absY = Math.abs(deltaY)
-
-    // 主轴判定:absY > absX 垂直主轴才判下滑关,否则才判左右切,避免斜滑误关+误切。
-    // 垂直主轴下滑超阈值 -> 关闭;水平主轴左右滑超阈值 -> 切换。短滑不触发(保持当前)。
-    if (absY >= absX && deltaY > CLOSE_SWIPE_THRESHOLD) {
-      handleClose()
-    } else if (absX > absY && Math.abs(deltaX) > SWIPE_THRESHOLD) {
-      if (deltaX > 0) {
-        onPrev()
-      } else {
-        onNext()
-      }
-    }
+    // 主轴判定(纯函数,含单测):垂直主轴下滑超阈值 -> 关闭;
+    // 水平主轴左右滑超阈值 -> 切换;短滑不触发(保持当前)。
+    const action = resolveSwipeAction(touchDelta.x, touchDelta.y, {
+      swipe: SWIPE_THRESHOLD,
+      close: CLOSE_SWIPE_THRESHOLD,
+    })
+    if (action === 'close') handleClose()
+    else if (action === 'prev') onPrev()
+    else if (action === 'next') onNext()
 
     setTouchStart(null)
     setTouchDelta({ x: 0, y: 0 })

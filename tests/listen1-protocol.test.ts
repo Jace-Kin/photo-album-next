@@ -4,6 +4,8 @@ import {
   callNavOnAllScopes,
   clampSeekRatio,
   clampVolume,
+  mapPlayerEvent,
+  readBridgeLyrics,
   runWithScope,
   type AngularLite,
   type AngularScopeLike,
@@ -137,5 +139,68 @@ describe('NavigationController 多实例广播协议', () => {
     }
     const angular: AngularLite = { element: () => ({ scope: () => ({}) }) }
     expect(() => broadcastNav(doc, angular, () => {})).not.toThrow()
+  })
+})
+
+describe('readBridgeLyrics 歌词读取与翻译合并', () => {
+  const mk = (scope: unknown) => {
+    const doc: DocLite = { querySelector: () => ({}), querySelectorAll: () => [] }
+    const angular: AngularLite = { element: () => ({ scope: () => scope as AngularScopeLike }) }
+    return { doc, angular }
+  }
+
+  it('原文与翻译按时间合并(|Δt|<0.5s)', () => {
+    const { doc, angular } = mk({
+      lyricLineNumber: 1,
+      lyricArray: [
+        { seconds: 1000, content: '第一句', translationFlag: false },
+        { seconds: 1200, content: 'First line', translationFlag: true },
+        { seconds: 3000, content: '第二句', translationFlag: false },
+        { seconds: 3100, content: 'Second line', translationFlag: true },
+      ],
+    })
+    const r = readBridgeLyrics(doc, angular)
+    expect(r.lineNumber).toBe(1)
+    expect(r.lines).toEqual([
+      { time: 1, text: '第一句', tr: 'First line' },
+      { time: 3, text: '第二句', tr: 'Second line' },
+    ])
+  })
+
+  it('无 lyricArray / 异常时返回空值不抛错', () => {
+    expect(readBridgeLyrics(...Object.values(mk({})) as [DocLite, AngularLite])).toEqual({ lines: [], lineNumber: -1 })
+    const broken: DocLite = { querySelector: () => null, querySelectorAll: () => [] }
+    expect(readBridgeLyrics(broken, { element: () => ({ scope: () => null }) })).toEqual({ lines: [], lineNumber: -1 })
+  })
+
+  it('翻译时间差超阈值不误配', () => {
+    const { doc, angular } = mk({
+      lyricArray: [
+        { seconds: 0, content: 'A', translationFlag: false },
+        { seconds: 3000, content: 'far', translationFlag: true },
+      ],
+    })
+    expect(readBridgeLyrics(doc, angular).lines[0].tr).toBeUndefined()
+  })
+})
+
+describe('mapPlayerEvent 事件映射', () => {
+  it('FRAME_UPDATE 映射进度与播放态', () => {
+    expect(mapPlayerEvent({ type: 'BG_PLAYER:FRAME_UPDATE', data: { pos: 5, duration: 10, playing: true } })).toEqual({
+      progress: { pos: 5, duration: 10 },
+      isPlaying: true,
+    })
+  })
+  it('LOAD:有 id 才置 currentPlaying', () => {
+    expect(mapPlayerEvent({ type: 'BG_PLAYER:LOAD', data: { currentPlaying: { id: 'x', title: 't' } } })).toEqual({
+      currentPlaying: { id: 'x', title: 't' },
+    })
+    expect(mapPlayerEvent({ type: 'BG_PLAYER:LOAD', data: { currentPlaying: {} } })).toEqual({ currentPlaying: null })
+  })
+  it('PLAYLIST/VOLUME/PLAY_STATE 与未识别类型', () => {
+    expect(mapPlayerEvent({ type: 'BG_PLAYER:PLAYLIST', data: { playlist: [{ id: 'a' }] } })).toEqual({ playlist: [{ id: 'a' }] })
+    expect(mapPlayerEvent({ type: 'BG_PLAYER:VOLUME', data: { volume: 60 } })).toEqual({ volume: 60 })
+    expect(mapPlayerEvent({ type: 'BG_PLAYER:PLAY_STATE', data: { isPlaying: false } })).toEqual({ isPlaying: false })
+    expect(mapPlayerEvent({ type: 'WHATEVER' })).toBeNull()
   })
 })
