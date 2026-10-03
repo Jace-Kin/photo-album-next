@@ -20,6 +20,9 @@ vi.mock('@/lib/actions/photos', () => ({
   updatePhoto: (...a: unknown[]) => updatePhotoMock(...a),
   deletePhoto: (...a: unknown[]) => deletePhotoMock(...a),
   saveAllPhotos: (...a: unknown[]) => saveAllPhotosMock(...a),
+  // 与真实模块导出面保持一致:漏项时 import 解析为 undefined 也不报错,
+  // 用下方契约测试锁住(会审 P2-11)
+  setPhotoFavoriteAction: vi.fn(),
 }))
 vi.mock('@/lib/actions/upload', () => ({ uploadPhoto: (...a: unknown[]) => uploadPhotoMock(...a) }))
 vi.mock('@/lib/actions/carousel', () => ({ setCarouselPhotoIds: (...a: unknown[]) => setCarouselPhotoIdsMock(...a) }))
@@ -246,12 +249,13 @@ describe('GalleryClient 编排 wiring', () => {
     expect(screen.queryByTestId('share')).toBeNull()
   })
 
-  it('只读模式:不挂载编辑/上传入口(访客不可写)', async () => {
+  it('只读模式:GalleryHeader 收到 isReadOnly=true,不挂上传/编辑入口', () => {
     isReadOnly = true
     renderClient()
-    // 只读下 onEditPhoto/onDeletePhoto 依然存在于 props(入口由 PhotoGrid 自行隐藏),
-    // 这里锁 GalleryClient 不因只读而崩溃且不进入编辑态
+    // 真实断言(会审 P2-10 重写):header 的 isReadOnly prop 驱动 PhotoGrid
+    // 隐藏编辑/上传入口;此前用例从未打开过任何面板,断言恒真等于没测
+    expect(captured.header?.isReadOnly).toBe(true)
+    expect(captured.header?.onUpload).toBeUndefined()
     expect(screen.getByTestId('grid')).toBeTruthy()
-    expect(screen.queryByTestId('edit')).toBeNull()
   })
 })

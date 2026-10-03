@@ -66,6 +66,13 @@ describe('usePhotoModal 灯箱导航', () => {
     expect(result.current.currentPhotoIndex).toBe(2)
   })
 
+  it('total=0 护栏:next/prev 不产生 NaN 索引(筛选到零结果场景,会审 P2-4)', () => {
+    const { result } = renderHook(() => usePhotoModal())
+    act(() => result.current.nextPhoto(0))
+    act(() => result.current.prevPhoto(0))
+    expect(Number.isNaN(result.current.currentPhotoIndex)).toBe(false)
+  })
+
   it('连续 next 逐张前进(一次调用只 +1)', () => {
     const { result } = renderHook(() => usePhotoModal())
     act(() => result.current.openModal(0, PHOTOS))

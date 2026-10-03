@@ -40,10 +40,14 @@ export function collectBackupEntries(
   const missing: string[] = []
 
   const add = (webPath: string | null, photoId: string | null) => {
-    if (!webPath || seen.has(webPath)) return
-    seen.add(webPath)
+    if (!webPath) return
     const abs = webPathToDiskPath(webPath)
     if (!abs) return // 越界/非法路径,防御性跳过
+    // 去重按解码后的磁盘路径(2026-09-30 修复):编码态 webPath 对同一文件
+    // 可能有"/photos/a%20b.jpg"与"/photos/a b.jpg"两种写法,按原串去重会
+    // 产生重复 ZIP 条目互相覆盖、并把其中一条误记 missing
+    if (seen.has(abs)) return
+    seen.add(abs)
     if (!existsSync(abs)) {
       // 磁盘缺席必须在 manifest 里留痕,恢复端据此告警(会审 P2-12)
       missing.push(webPath)
@@ -126,49 +130,31 @@ const README = `溪溪成长影集 · 全量备份包
 
 说明:本备份不含登录凭据,恢复后请照常使用管理员账号。`
 
-/** 流式生成备份 ZIP,把数据块推给 onChunk;返回结束时 resolve 的 manifest。
- * 背压:onChunk 数据进入有界队列,消费方(网络)拉取速度慢时,读文件的
- * for-await 循环会 await 等待空位——3GB 备份不会堆进内存(会审 P1-3)。 */
+/** 流式生成备份 ZIP。
+ *
+ * 背压契约(2026-09-30 重写):onChunk 只接收 **ZIP 字节**(绝不能混入原始文件
+ * 字节——那会污染压缩包,解压直接失败)。消费方应返回 Promise,表示"这批数据
+ * 何时被取走";生成侧在推下一个文件块前 await 该 Promise,读流天然可暂停,
+ * 慢客户端下内存有界。isAborted(通常接请求断开信号)用于中途止停。
+ */
 export function streamBackupZip(
   manifest: BackupManifest,
   entries: BackupEntry[],
-  onChunk: (chunk: Uint8Array) => void,
+  onChunk: (chunk: Uint8Array) => void | Promise<void>,
+  isAborted?: () => boolean,
 ): Promise<BackupManifest> {
-  const MAX_BUFFERED = 8 // 队列上限(块数);fs 读流天然可暂停
-  const buffered: Uint8Array[] = []
-  let drained: (() => void) | null = null
-  let pushErr: Error | null = null
-
-  const emit = (chunk: Uint8Array): Promise<void> =>
-    new Promise((resolve) => {
-      buffered.push(chunk)
-      onChunk(chunk)
-      // 给消费端一个微任务机会拉取;简单近似背压
-      setImmediate(() => {
-        buffered.shift()
-        resolve()
-      })
-    })
+  // 消费链:每次 Zip 回调串接一次 onChunk,生产者 await 它实现真背压
+  let chain: Promise<void> = Promise.resolve()
+  let aborted = false
 
   return new Promise((resolve, reject) => {
     const zip = new Zip((err, data, final) => {
       if (err) {
-        pushErr = err
-        reject(err)
+        chain = chain.then(() => { throw err })
         return
       }
-      if (data.length > 0) {
-        onChunk(data)
-        buffered.push(data)
-      }
-      if (final) {
-        const wait = setInterval(() => {
-          if (buffered.length <= MAX_BUFFERED) {
-            clearInterval(wait)
-            resolve(manifest)
-          }
-        }, 10)
-      }
+      if (data.length > 0) chain = chain.then(() => onChunk(data))
+      if (final) chain.then(() => resolve(manifest), reject)
     })
 
     const pushFile = async (entryName: string, absPath: string) => {
@@ -176,26 +162,17 @@ export function streamBackupZip(
       zip.add(file)
       const stream = createReadStream(absPath, { highWaterMark: 1 << 18 }) // 256KB 块
       for await (const chunk of stream) {
-        while (buffered.length > MAX_BUFFERED) {
-          await new Promise<void>((r) => { drained = r })
-          if (pushErr) throw pushErr
+        // 背压:等消费方把上一批取走再推下一块;断开则立即止停
+        await chain
+        if (isAborted?.() || aborted) {
+          aborted = true
+          stream.destroy()
+          throw new Error('客户端已断开,备份中止')
         }
         file.push(new Uint8Array(chunk))
-        await emit(chunk)
       }
       file.push(new Uint8Array(0), true)
-      await emit(new Uint8Array(0))
     }
-
-    // 消费端定期腾空队列(pull 驱动的近似:网络写入由 NextResponse 消费)
-    const drain = setInterval(() => {
-      buffered.splice(0, buffered.length)
-      if (drained) {
-        const d = drained
-        drained = null
-        d()
-      }
-    }, 5)
 
     ;(async () => {
       try {
@@ -203,25 +180,23 @@ export function streamBackupZip(
         const m = new ZipDeflate('manifest.json', { level: 6 })
         zip.add(m)
         m.push(new TextEncoder().encode(JSON.stringify(manifest, null, 2)), true)
-        await emit(new Uint8Array(0))
         const r = new ZipDeflate('README.txt', { level: 6 })
         zip.add(r)
         r.push(new TextEncoder().encode(README), true)
-        await emit(new Uint8Array(0))
 
         for (const e of entries) {
           try {
             await fs.access(e.absPath)
             await pushFile(e.entryName, e.absPath)
           } catch (error) {
-            // 读失败(含背压等待被 err 打断)跳过该文件
+            // 读失败跳过该文件;客户端断开则整单中止(不再白读剩余 GB)
+            if (aborted) throw error
             console.warn(`[backup] 跳过 ${e.entryName}:`, (error as Error).message)
           }
         }
-        clearInterval(drain)
+        await chain
         zip.end()
       } catch (error) {
-        clearInterval(drain)
         reject(error)
       }
     })()

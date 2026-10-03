@@ -21,7 +21,10 @@ export async function POST(request: NextRequest) {
   let ids: string[]
   try {
     const body = await request.json()
-    ids = Array.isArray(body.ids) ? body.ids.filter((v: unknown): v is string => typeof v === 'string') : []
+    // 上限护栏(会审 P2-3):PDF 全部 JPEG 常驻内存,ids 无界会被打爆
+    ids = Array.isArray(body.ids)
+      ? body.ids.filter((v: unknown): v is string => typeof v === 'string').slice(0, 1000)
+      : []
   } catch {
     return NextResponse.json({ success: false, error: '请求体格式错误' }, { status: 400 })
   }

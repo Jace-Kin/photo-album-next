@@ -88,6 +88,15 @@ export async function POST(request: NextRequest) {
   // 停留时长按数量分档:照片越多单张越短,片长与编码时间控制在可接受范围
   const perPhoto = resolvePerPhoto(capped.length)
 
+  // 并发护栏:单个任务的滤镜图在 250 张时是 250 条 zoompan 链,ffmpeg 需同时持有
+  // 大量中间帧(单任务即 GB 级)。同时只允许 1 个任务在跑,其余排队;避免连点导出
+  // 把进程打爆(2026-09-30 会审 P1-4)
+  const MAX_CONCURRENT = 1
+  const activeCount = () => Array.from(jobs.values()).filter((j) => j.status === 'processing').length
+  if (activeCount() >= MAX_CONCURRENT) {
+    return NextResponse.json({ success: false, error: '已有幻灯片任务在编码,请等它完成再试' }, { status: 429 })
+  }
+
   const jobId = `v_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
   const workDir = path.join(process.cwd(), 'temp', 'exports', jobId)
   const outFile = path.join(workDir, 'slideshow.mp4')

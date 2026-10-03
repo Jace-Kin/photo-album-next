@@ -114,12 +114,16 @@ export default function PhotoGrid({
   )
 
   /* eslint-disable react-hooks/set-state-in-effect */
-  // reset-on-prop-change:photos 变化时重置 localPhotos 与 visibleCount。
-  // 功能正确(切换筛选/相册时回到首屏初始态),重构需引入 key remount 影响外部接入,本机自用保留显式同步。
+  // reset-on-prop-change:照片【集合】变化时重置 localPhotos 与 visibleCount。
+  // 2026-09-30 修复:原依赖 photos 数组【引用】,而收藏/删除会 setPhotos 生成新数组
+  // (filterAndSortPhotos 内部 [...result].sort() 恒返回新引用),于是用户滚到第 200 张
+  // 点一下收藏,瀑布流瞬间塌回前 30 张且滚动归零。改用 id 签名,只有照片增删才重置。
+  const idSignature = useMemo(() => photos.map((p) => p.id).join(','), [photos])
   useEffect(() => {
     setLocalPhotos(photos)
     setVisibleCount(30)
-  }, [photos])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅 id 集合变化时重置;photos 引用变化(如收藏翻转)不重置
+  }, [idSignature])
   /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
@@ -223,9 +227,11 @@ export default function PhotoGrid({
                 onToggleFavorite={onToggleFavorite}
                 highlighted={highlightedPhotoId === photo.id}
                 photoCardRef={(node) => {
-                  if (node && photoCardRefs) {
-                    photoCardRefs.current.set(photo.id, node)
-                  }
+                  if (!photoCardRefs) return
+                  // node 为 null(卸载)时清掉 Map 条目:否则筛选掉的照片 DOM
+                  // 会被 Map 长期持有不被 GC,且 getFirstVisiblePhotoIndex 会遍历游离节点
+                  if (node) photoCardRefs.current.set(photo.id, node)
+                  else photoCardRefs.current.delete(photo.id)
                 }}
               />
             ))}

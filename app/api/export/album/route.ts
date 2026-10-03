@@ -24,7 +24,10 @@ export async function POST(request: NextRequest) {
   let includeLive = false
   try {
     const body = await request.json()
-    ids = Array.isArray(body.ids) ? body.ids.filter((v: unknown): v is string => typeof v === 'string') : []
+    // 上限护栏:超长 ids 会打爆 SQLite IN 查询与内存(会审 P2-3)
+    ids = Array.isArray(body.ids)
+      ? body.ids.filter((v: unknown): v is string => typeof v === 'string').slice(0, 1000)
+      : []
     includeLive = body.includeLive === true
   } catch {
     return NextResponse.json({ success: false, error: '请求体格式错误' }, { status: 400 })
@@ -59,7 +62,7 @@ export async function POST(request: NextRequest) {
 
   const absPathOf = (webPath: string) => path.join(process.cwd(), 'public', webPath)
   // Prisma 模型与前端 Photo 类型结构兼容(date/order/tags 等),仅命名空间不同
-  const { html } = await generateShareAlbum(photos as unknown as Photo[], absPathOf, {
+  const { html, skipped } = await generateShareAlbum(photos as unknown as Photo[], absPathOf, {
     includeLive,
     welcomeMessage,
     carousel,
@@ -72,6 +75,8 @@ export async function POST(request: NextRequest) {
       'Content-Type': 'text/html; charset=utf-8',
       'Content-Disposition': `attachment; filename="album-share-${stamp}.html"; filename*=UTF-8''${encodeURIComponent(`溪溪成长影集-${stamp}.html`)}`,
       'Cache-Control': 'no-store',
+      // 丢图(文件缺失/转码失败)如实告知前端,不再静默少照片
+      'X-Album-Skipped': String(skipped),
     },
   })
 }

@@ -20,11 +20,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: _auth.error }, { status: _auth.status })
   }
 
-  // 可选 {ids} 限定范围(默认全量)
+  // 可选 {ids} 限定范围(默认全量);上限护栏防无界 IN 查询(会审 P2-3)
   let ids: string[] | null = null
   try {
     const body = await request.json()
-    if (Array.isArray(body.ids)) ids = body.ids.filter((v: unknown): v is string => typeof v === 'string')
+    if (Array.isArray(body.ids)) {
+      ids = body.ids.filter((v: unknown): v is string => typeof v === 'string').slice(0, 5000)
+    }
   } catch {
     // 无请求体 = 全量
   }
@@ -56,13 +58,52 @@ export async function POST(request: NextRequest) {
 
   const manifest = buildManifest(photos as unknown as import('@/types').Photo[], entries, missing, settings)
 
+  // 真背压:ZIP 字节先进有界队列,pull() 才取走;队列高于阈值时 onChunk 返回
+  // 未决 Promise,生成侧 await 它——慢客户端不再把 GB 级数据堆进内存。
+  // cancel():客户端断开 → 置中止标志,生成循环随即止停(不再白读剩余文件)。
+  const MAX_QUEUE = 8
+  const queue: Uint8Array[] = []
+  let ctrl: ReadableStreamDefaultController<Uint8Array> | null = null
+  let waiter: (() => void) | null = null
+  let finished = false
+  let failure: Error | null = null
+  let cancelled = false
+
+  const wake = () => { const w = waiter; waiter = null; w?.() }
+  const waitDrain = (): Promise<void> =>
+    queue.length <= MAX_QUEUE ? Promise.resolve() : new Promise((r) => { waiter = r })
+
   const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      streamBackupZip(manifest, entries, (chunk) => controller.enqueue(chunk))
-        .then(() => controller.close())
-        .catch((e) => controller.error(e))
+    start(c) { ctrl = c },
+    async pull(c) {
+      while (queue.length === 0 && !finished && !failure) {
+        await new Promise<void>((r) => { waiter = r })
+      }
+      while (queue.length > 0) c.enqueue(queue.shift()!)
+      if (failure) c.error(failure)
+      else if (finished) c.close()
+      wake()
+    },
+    cancel() {
+      cancelled = true
+      wake()
     },
   })
+
+  streamBackupZip(
+    manifest,
+    entries,
+    (chunk) => {
+      queue.push(chunk)
+      wake()
+      return waitDrain()
+    },
+    () => cancelled,
+  )
+    .then(() => { finished = true; wake() })
+    .catch((e) => { failure = e; wake() })
+
+  void ctrl
 
   const stamp = new Date().toISOString().slice(0, 10)
   return new NextResponse(stream, {

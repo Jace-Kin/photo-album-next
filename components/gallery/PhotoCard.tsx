@@ -3,7 +3,7 @@
 // 瀑布流照片卡片(从 PhotoTileGrid 抽出,2026-09-30):排序拖拽卡片 + 实况长按
 // 预览 + 加载失败/超时重试。种子比例算法与浏览页瀑布流、导出相册
 // (lib/export/share-album)同源,三处必须保持一致。
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -78,10 +78,15 @@ export const SortablePhotoCard = memo(function SortablePhotoCard({
   // 若 onError 直接永久占位,用户看到的就是"只加载一部分,其余一直不加载"。
   // 这里做有限次自动重试(递增退避),重试时通过 key 重挂载触发全新请求;耗尽后才置错误占位。
   const [retryCount, setRetryCount] = useState(0)
+  const loadedRef = useRef(false) // 图片已成功加载:不再计入超时重试
+  const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const handleImageError = useCallback(() => {
     if (retryCount < MAX_RETRIES) {
       const delay = 1500 * (retryCount + 1)
-      setTimeout(() => setRetryCount(c => c + 1), delay)
+      // 钳制上限(多次 onError 叠加不会越过 MAX_RETRIES),并记 ref 供卸载时清理
+      errorTimerRef.current = setTimeout(() => {
+        setRetryCount((c) => Math.min(c + 1, MAX_RETRIES))
+      }, delay)
     } else {
       setHasError(true)
     }
@@ -90,18 +95,24 @@ export const SortablePhotoCard = memo(function SortablePhotoCard({
   // 加载超时兜底:onError 只在"请求失败"时触发,但慢盘上更常见的是
   // 请求既不失败也不完成(sharp 优化大原图排队,首字节迟迟不回)——
   // 图片会一直停在 naturalWidth=0 的空白态,onError 永远不来,重试逻辑也就形同虚设。
-  // 所以额外用 onLoad 启动计时器:超过阈值仍没加载完就主动换 key 重挂载重试。
+  // 所以用 onLoad 启动计时器:超过阈值仍没加载完才主动换 key 重挂载重试。
+  // 关键(2026-09-30 修复):仅在【未加载成功】时 arm 定时器——此前无论成功与否
+  // 15s/30s 都会强制重挂载,248 张卡=496 次多余 /_next/image 请求,反而恶化慢盘。
   const handleImageLoad = useCallback(() => {
+    loadedRef.current = true
     setHasError(false)
   }, [])
   useEffect(() => {
-    // 已渲染完成(有 naturalWidth)或尚未进入视口(lazy 未加载)时不计时
-    if (retryCount >= MAX_RETRIES) return
+    if (loadedRef.current || retryCount >= MAX_RETRIES) return
     const timer = setTimeout(() => {
       setRetryCount(c => Math.min(c + 1, MAX_RETRIES))
     }, LOAD_TIMEOUT_MS)
     return () => clearTimeout(timer)
   }, [retryCount])
+  // 卸载时清理 error 路径的退避定时器,避免对已卸载组件 setState
+  useEffect(() => () => {
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current)
+  }, [])
   // 实况长按预览协议抽到 useLivePhotoPress(计时/播放/点击吞没)
   const hasLivePhoto = photo.type !== 'video' && !!photo.livePhotoVideoPath
   const { isLiveActive, liveVideoRef, didLongPressRef, startPress, endPress } = useLivePhotoPress({

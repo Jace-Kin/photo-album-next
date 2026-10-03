@@ -38,6 +38,15 @@ export interface HeroCarouselItem {
   posterDataUri?: string
 }
 
+// 全模块共享的视频转码锁:同一进程内任意时刻只有一条视频转码在跑,
+// 避免多导出请求 × 多 worker 并发把内存峰值推高(2026-09-30 由请求级提升为模块级)
+let videoLock: Promise<void> = Promise.resolve()
+function withVideoLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = videoLock.then(fn, fn)
+  videoLock = run.then(() => undefined, () => undefined)
+  return run
+}
+
 // ── 站内瀑布流排版参数(与 components/gallery/PhotoTileGrid.tsx 保持一致)──
 export const MIN_HEIGHT_RATIO = 0.5
 export const MAX_HEIGHT_RATIO = 2.0
@@ -83,33 +92,61 @@ export async function buildPhotoDataUri(absPath: string): Promise<string> {
 }
 
 /**
- * 库内完整视频重编码:720p H.264 + AAC 音轨(保留声音),fMP4 管道输出。
- * 视频时长不定,CRF 26 平衡体积与画质。
- */
-export async function transcodeVideoWithAudio(absPath: string): Promise<string> {
+ * ffmpeg 转码的共享执行器:管道输出 + watchdog(无进度 10 分钟强杀,防 Windows
+ * 孤儿 ffmpeg 持续吃 CPU——与 slideshow 的 10 分钟看门狗同一标准,2026-09-30 补齐)。
+ * kind 仅用于错误信息。 */
+function runFfmpegPipe(
+  args: string[],
+  kind: string,
+  maxOutputBytes: number,
+): Promise<string> {
   return new Promise((resolve, reject) => {
-    const ff = spawn(
-      ffmpegPath as string,
-      [
-        '-y', '-i', absPath,
-        '-vf', 'scale=-2:720',
-        '-c:v', 'libx264', '-crf', '26', '-preset', 'veryfast',
-        '-c:a', 'aac', '-b:a', '96k',
-        '-movflags', 'frag_keyframe+empty_moov',
-        '-f', 'mp4', 'pipe:1',
-      ],
-      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
-    )
+    const ff = spawn(ffmpegPath as string, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     const chunks: Buffer[] = []
+    let total = 0
     let stderr = ''
-    ff.stdout.on('data', (c: Buffer) => chunks.push(c))
+    let lastProgress = Date.now()
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastProgress > 10 * 60 * 1000) {
+        ff.kill('SIGKILL')
+        reject(new Error(`${kind}转码超时(10 分钟无进展),已终止 ffmpeg`))
+      }
+    }, 30_000)
+    ff.stdout.on('data', (c: Buffer) => {
+      lastProgress = Date.now()
+      total += c.length
+      // 单条视频产物体积护栏:base64 放大 1.33 倍后仍要进内存与 HTML,超限快速失败
+      if (total > maxOutputBytes) {
+        ff.kill('SIGKILL')
+        reject(new Error(`${kind}转码输出超过 ${Math.round(maxOutputBytes / 1048576)}MB 护栏`))
+        return
+      }
+      chunks.push(c)
+    })
     ff.stderr.on('data', (c: Buffer) => { stderr += c.toString() })
-    ff.on('error', reject)
+    ff.on('error', (e) => { clearInterval(watchdog); reject(e) })
     ff.on('close', (code) => {
+      clearInterval(watchdog)
       if (code === 0 && chunks.length > 0) resolve('data:video/mp4;base64,' + Buffer.concat(chunks).toString('base64'))
-      else reject(new Error(`ffmpeg 视频转码失败 code=${code}: ${stderr.slice(-200)}`))
+      else reject(new Error(`${kind}转码失败 code=${code}: ${stderr.slice(-200)}`))
     })
   })
+}
+
+/** 库内完整视频:720p H.264 + AAC 音轨(保留声音),产物上限 200MB。 */
+export async function transcodeVideoWithAudio(absPath: string): Promise<string> {
+  return runFfmpegPipe(
+    [
+      '-y', '-i', absPath,
+      '-vf', 'scale=-2:720',
+      '-c:v', 'libx264', '-crf', '26', '-preset', 'veryfast',
+      '-c:a', 'aac', '-b:a', '96k',
+      '-movflags', 'frag_keyframe+empty_moov',
+      '-f', 'mp4', 'pipe:1',
+    ],
+    '视频',
+    200 * 1024 * 1024,
+  )
 }
 
 /**
@@ -117,23 +154,12 @@ export async function transcodeVideoWithAudio(absPath: string): Promise<string> 
  * iPhone 原始片段(HEVC 19Mbps)约 4~7MB,重编码后 ~400KB。输出走管道不落盘。
  */
 export async function transcodeLiveClip(absPath: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const ff = spawn(
-      ffmpegPath as string,
-      // 管道输出不可寻址,mp4 需 fragmented 模式(fMP4,浏览器 <video> 可播)
-      ['-y', '-i', absPath, '-vf', 'scale=-2:720', '-c:v', 'libx264', '-crf', '28', '-preset', 'veryfast', '-an', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1'],
-      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] },
-    )
-    const chunks: Buffer[] = []
-    let stderr = ''
-    ff.stdout.on('data', (c: Buffer) => chunks.push(c))
-    ff.stderr.on('data', (c: Buffer) => { stderr += c.toString() })
-    ff.on('error', reject)
-    ff.on('close', (code) => {
-      if (code === 0 && chunks.length > 0) resolve('data:video/mp4;base64,' + Buffer.concat(chunks).toString('base64'))
-      else reject(new Error(`ffmpeg 转码失败 code=${code}: ${stderr.slice(-200)}`))
-    })
-  })
+  return runFfmpegPipe(
+    // 管道输出不可寻址,mp4 需 fragmented 模式(fMP4,浏览器 <video> 可播)
+    ['-y', '-i', absPath, '-vf', 'scale=-2:720', '-c:v', 'libx264', '-crf', '28', '-preset', 'veryfast', '-an', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1'],
+    '实况',
+    30 * 1024 * 1024,
+  )
 }
 
 /** 灯箱日期与站内 PhotoModal 同款:zh-CN 数字格式(2026/7/26),手工拼接保证跨环境一致 */
@@ -709,8 +735,7 @@ export async function generateShareAlbum(
     carousel?: Array<{ src: string; type: 'image' | 'video'; poster?: string }>
   } = {},
 ): Promise<{ html: string; skipped: number }> {
-  // 视频不再排除:重编码后自包含
-  const skipped = 0
+  // skipped 由下方 failed 统计回填(2026-09-30:此前硬编码 0,丢图对用户完全静默)
 
   // 先按拍摄日期排序(exifDate 优先),再并行压图
   const sorted = [...photos].sort((a, b) => {
@@ -725,14 +750,8 @@ export async function generateShareAlbum(
   // 并行压图:sharp 走 libuv 线程池(默认 4),串行 248 张需 ~5 分钟,4 并发约 1~2 分钟
   const CONCURRENCY = 4
   let cursor = 0
-  // 视频转码内存峰值高(产物 chunks+base64 常驻),跨 worker 串行执行,
-  // 避免 4 个长视频并发把 RSS 推上数 GB(会审 P2-10)
-  let videoLock: Promise<void> = Promise.resolve()
-  const withVideoLock = <T,>(fn: () => Promise<T>): Promise<T> => {
-    const run = videoLock.then(fn, fn)
-    videoLock = run.then(() => undefined, () => undefined)
-    return run
-  }
+  // 视频转码内存峰值高(chunks+base64 常驻),跨 worker 串行;锁为【模块级】——
+  // 此前是请求局部变量,两个并发导出请求各自串行,内存保护形同虚设(2026-09-30 修)
   async function worker() {
     while (cursor < sorted.length) {
       const seq = cursor++
@@ -828,6 +847,6 @@ export async function generateShareAlbum(
         carousel: heroCarousel,
       },
     ),
-    skipped,
+    skipped: failed,
   }
 }

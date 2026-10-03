@@ -2,9 +2,10 @@ import { defineConfig } from 'vitest/config'
 import path from 'path'
 
 // 最小 vitest 配置:
-// - environment: 'node':所有现有测试 + 新增 sync/theme 测试都是纯逻辑/CSS 文本,
-//   不依赖 DOM;固定 node 避免 vitest 在 worker 启动期默认尝试 import jsdom
-//   (项目未装 jsdom,会阻塞 forks worker)。
+// - environment: 'node' 为全局默认;需要 DOM 的组件/交互测试用文件头
+//   `// @vitest-environment jsdom` 按文件切换(jsdom 29 已装,见 package.json)。
+// - pool: 'threads':jsdom 下 worker 启动需加载 DOM 实现,慢盘上 forks 子进程
+//   冷启动常超时,线程池免 fork(2026-09-30 更新,原"未装 jsdom"注释已过时)。
 // - resolve.alias:让 `@/...` 别名在测试里也能解析,与 tsconfig paths 对齐。
 // - testTimeout/hookTimeout:项目跑在 USB 慢盘上,同一批测试的耗时波动可达 20 倍
 //   (实测 backup 0.4s~9.5s、settings-ai 2.5s~12s)。默认 5s 会把慢盘 I/O 争用

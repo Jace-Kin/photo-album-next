@@ -63,10 +63,14 @@ export function usePhotoModal(): UsePhotoModalReturn {
   }, [])
 
   const nextPhoto = useCallback((total: number) => {
+    // total=0 护栏:筛选收窄到零结果时取模得 NaN,会让灯箱索引失效且
+    // 自动播放定时器无限续订(2026-09-30 会审 P2-4)
+    if (total <= 0) return
     setCurrentPhotoIndex(prev => (prev + 1) % total)
   }, [])
 
   const prevPhoto = useCallback((total: number) => {
+    if (total <= 0) return
     setCurrentPhotoIndex(prev => (prev - 1 + total) % total)
   }, [])
 
