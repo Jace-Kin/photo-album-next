@@ -9,6 +9,7 @@ import {
 import { estimateDurationSec, resolvePerPhoto } from '@/lib/export/slideshow-config'
 import type { Photo } from '@/types'
 import path from 'path'
+import { webPathToDiskPath } from '@/lib/utils/disk-path'
 import { promises as fs } from 'fs'
 import { createReadStream } from 'fs'
 import { Readable } from 'stream'
@@ -108,7 +109,8 @@ export async function POST(request: NextRequest) {
   ;(async () => {
     const job = jobs.get(jobId)!
     try {
-      const absPathOf = (webPath: string) => path.join(process.cwd(), 'public', webPath)
+      // web 路径含 encodeURI 编码(中文名照片),必须解码还原磁盘原始名(同 album/book 路由)
+      const absPathOf = (webPath: string) => webPathToDiskPath(webPath) ?? path.join(process.cwd(), 'public', webPath)
       job.stage = '归一化照片'
       const imgs = await normalizeImages(capped, absPathOf, workDir, (done, total) => {
         job.progress = 0.3 * (done / total)

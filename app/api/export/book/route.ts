@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db'
 import { generatePhotoBook } from '@/lib/export/photo-book'
 import type { Photo } from '@/types'
 import path from 'path'
+import { webPathToDiskPath } from '@/lib/utils/disk-path'
 
 // PDF 成长册导出(方案 C):
 // POST { ids: string[] } —— 按当前筛选结果排版生成 A4 图文册,返回 application/pdf 附件。
@@ -40,7 +41,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: '所选照片均为视频或不存在' }, { status: 400 })
   }
 
-  const absPathOf = (webPath: string) => path.join(process.cwd(), 'public', webPath)
+  // web 路径含 encodeURI 编码(中文名照片),必须解码还原磁盘原始名(同 album 路由)
+  const absPathOf = (webPath: string) => webPathToDiskPath(webPath) ?? path.join(process.cwd(), 'public', webPath)
   let pdf: Buffer
   try {
     pdf = await generatePhotoBook(photos as unknown as Photo[], absPathOf)

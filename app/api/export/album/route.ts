@@ -3,6 +3,7 @@ import { requireAdmin } from '@/lib/auth'
 import { prisma } from '@/lib/db'
 import { generateShareAlbum } from '@/lib/export/share-album'
 import { getCarouselItems } from '@/lib/services/carousel'
+import { webPathToDiskPath } from '@/lib/utils/disk-path'
 import type { Photo } from '@/types'
 import path from 'path'
 
@@ -60,7 +61,9 @@ export async function POST(request: NextRequest) {
     // 轮播读取失败则无背景轮播
   }
 
-  const absPathOf = (webPath: string) => path.join(process.cwd(), 'public', webPath)
+// web 路径含 encodeURI 编码(中文名照片),必须经 webPathToDiskPath 解码还原为磁盘
+  // 原始名——此前直接 join(public, 编码路径)导致中文名照片被 fs.access 判为缺失而静默跳过
+  const absPathOf = (webPath: string) => webPathToDiskPath(webPath) ?? path.join(process.cwd(), 'public', webPath)
   // Prisma 模型与前端 Photo 类型结构兼容(date/order/tags 等),仅命名空间不同
   const { html, skipped } = await generateShareAlbum(photos as unknown as Photo[], absPathOf, {
     includeLive,

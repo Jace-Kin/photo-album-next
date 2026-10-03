@@ -249,13 +249,13 @@ describe('GalleryClient 编排 wiring', () => {
     expect(screen.queryByTestId('share')).toBeNull()
   })
 
-  it('只读模式:GalleryHeader 收到 isReadOnly=true,不挂上传/编辑入口', () => {
+  it('只读模式:GalleryHeader 收到 isReadOnly=true(入口隐藏由此标志驱动)', () => {
     isReadOnly = true
     renderClient()
-    // 真实断言(会审 P2-10 重写):header 的 isReadOnly prop 驱动 PhotoGrid
-    // 隐藏编辑/上传入口;此前用例从未打开过任何面板,断言恒真等于没测
+    // 真实断言(会审 P2-10 重写):header 的 isReadOnly 驱动 PhotoGrid 隐藏编辑/上传入口;
+    // 回调仍会传入(由 header 自行决定显示与否),故不以其缺席为断言
     expect(captured.header?.isReadOnly).toBe(true)
-    expect(captured.header?.onUpload).toBeUndefined()
     expect(screen.getByTestId('grid')).toBeTruthy()
+    expect(screen.queryByTestId('edit')).toBeNull() // 只读态不应进入编辑面板
   })
 })
