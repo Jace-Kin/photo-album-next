@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>溪溪成长影集 · 启动器</title>
+  <link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+  <main class="wrap">
+    <!-- 标题区(仿 Claude Code 欢迎框) -->
+    <section class="box banner">
+      <div class="banner-title"><span class="star">✻</span> 溪溪成长影集</div>
+      <div class="banner-sub">Photo Album Launcher</div>
+      <div class="banner-hint">一键启动 · 自动选模式 · 自动避让端口 · 局域网可访问</div>
+      <div class="banner-cwd" id="cwd"></div>
+    </section>
+
+    <!-- 状态区 -->
+    <section class="status-row">
+      <span class="dot" id="status-dot"></span>
+      <span class="status-text" id="status-text">正在初始化…</span>
+      <span class="status-port" id="status-port"></span>
+    </section>
+
+    <!-- 运行日志 -->
+    <section class="log-wrap">
+      <div class="log-head">运行日志</div>
+      <div class="log" id="log"></div>
+    </section>
+
+    <!-- 预热进度 -->
+    <section class="warm-row" id="warm-row" hidden>
+      <span class="warm-label">图片预热</span>
+      <div class="bar"><div class="bar-fill" id="warm-bar"></div></div>
+      <span class="warm-num" id="warm-num">0/0</span>
+    </section>
+
+    <!-- 操作区 -->
+    <section class="btn-row">
+      <button id="btn-start" class="btn primary" disabled>▶ 启动</button>
+      <button id="btn-restart" class="btn" disabled>↻ 重启服务器</button>
+      <button id="btn-stop" class="btn" disabled>■ 停止服务器</button>
+      <button id="btn-open" class="btn" disabled>打开影集</button>
+      <button id="btn-quit" class="btn ghost">仅关窗(服务器续跑)</button>
+    </section>
+
+    <footer class="foot">
+      <span>S 停止并退出 · 关窗 = 服务器后台续跑 · 双击 start-site.cmd 使用控制台版</span>
+    </footer>
+  </main>
+
+  <script src="ui.js"></script>
+</body>
+</html>
