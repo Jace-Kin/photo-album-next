@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('launcher', {
   onLog: (cb) => ipcRenderer.on('log', (_, e) => cb(e)),
   onStatus: (cb) => ipcRenderer.on('status', (_, e) => cb(e)),
   onWarm: (cb) => ipcRenderer.on('warm', (_, e) => cb(e)),
+  onReadyDetail: (cb) => ipcRenderer.on('readyDetail', (_, e) => cb(e)),
   // 操作
   start: () => ipcRenderer.invoke('ctl:start'),
   restart: () => ipcRenderer.invoke('ctl:restart'),

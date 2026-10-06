@@ -1,9 +1,9 @@
 @echo off
-rem 溪溪成长影集 · 桌面启动器(窗口版)
-rem 与控制台版 start-site.cmd 管理同一个服务器,可互换使用。
+rem Xixi Growth Album - desktop launcher (Electron window)
+rem Manages the same server as start-site.cmd; interchangeable.
 cd /d "%~dp0"
 if not exist "node_modules\electron\dist\electron.exe" (
-  echo [ERROR] 缺少 Electron 运行时,请先在项目目录执行 npm install
+  echo [ERROR] Electron runtime not found. Run npm install in the project directory first.
   pause
   exit /b 1
 )

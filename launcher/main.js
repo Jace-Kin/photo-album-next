@@ -27,6 +27,7 @@ const NODE_EXE = process.execPath; // electron 自带的 node(ELECTRON_RUN_AS_NO
 const WARM_CONCURRENCY = 4;
 
 // ---------- 全局状态 ----------
+const startTick = Date.now();
 const state = {
   serverProc: null,      // Next 服务器子进程
   port: 3000,
@@ -242,6 +243,28 @@ async function startServer({ restart = false } = {}) {
     state.autoRestarts = 0;
     log(`服务已就绪 :${port}`);
     sendStatus('ready', { port });
+
+    // 就绪后取照片总数与局域网地址,推给 UI 卡片
+    (async () => {
+      let count = '—';
+      try {
+        const r = await fetch(`http://127.0.0.1:${port}/api/photos`);
+        const d = await r.json();
+        const arr = Array.isArray(d) ? d : (d.photos || d.data || []);
+        if (arr.length) count = String(arr.length);
+      } catch {}
+      const os = require('os');
+      const nets = os.networkInterfaces();
+      let lan = '';
+      for (const k of Object.keys(nets)) {
+        const v = (nets[k] || []).find(x => x.family === 'IPv4' && !x.internal);
+        if (v) { lan = v.address; break; }
+      }
+      const startedSec = Math.round((Date.now() - startTick) / 1000);
+      if (state.win && !state.win.isDestroyed()) {
+        state.win.webContents.send('readyDetail', { count, lan, port, elapsed: startedSec });
+      }
+    })();
 
     // 4) 预热(后台,不阻塞 UI)
     warmup(port);

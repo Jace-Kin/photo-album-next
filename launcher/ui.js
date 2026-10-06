@@ -1,92 +1,89 @@
-// 启动器渲染层:按钮 -> 主进程 IPC;日志/状态 -> 界面
+// 启动器渲染层:状态/活动流/按钮接线
 const $ = (id) => document.getElementById(id);
-const logEl = $('log');
-const dot = $('status-dot');
-const statusText = $('status-text');
-const statusPort = $('status-port');
-const btnStart = $('btn-start');
-const btnRestart = $('btn-restart');
-const btnStop = $('btn-stop');
-const btnOpen = $('btn-open');
-const btnQuit = $('btn-quit');
-const warmRow = $('warm-row');
-const warmBar = $('warm-bar');
-const warmNum = $('warm-num');
 
-function appendLog(line, level) {
+const els = {
+  dot: $('status-dot'), statusText: $('status-text'), statusPort: $('status-port'),
+  heroNum: $('hero-num'), openLink: $('open-link'), lanVal: $('lan-val'),
+  modeVal: $('mode-val'), elapsedVal: $('elapsed-val'),
+  feed: $('feed'), warm: $('warm'), warmBar: $('warm-bar'), warmPct: $('warm-pct'),
+  btnStart: $('btn-start'), btnRestart: $('btn-restart'), btnStop: $('btn-stop'),
+  btnOpen: $('btn-open'), btnQuit: $('btn-quit'),
+};
+
+function feedItem(msg, level = 'info') {
+  const t = new Date().toTimeString().slice(0, 8);
   const div = document.createElement('div');
-  div.className = 'lvl-' + (level || 'info');
-  div.textContent = line;
-  logEl.appendChild(div);
-  // 只保留最近 300 行,防内存膨胀
-  while (logEl.childElementCount > 300) logEl.removeChild(logEl.firstChild);
-  logEl.scrollTop = logEl.scrollHeight;
+  div.className = 'feed-item lvl-' + level;
+  const time = document.createElement('span');
+  time.className = 'feed-time'; time.textContent = t;
+  const msgEl = document.createElement('span');
+  msgEl.className = 'feed-msg'; msgEl.textContent = msg;
+  div.append(time, msgEl);
+  els.feed.appendChild(div);
+  while (els.feed.childElementCount > 200) els.feed.removeChild(els.feed.firstChild);
+  els.feed.scrollTop = els.feed.scrollHeight;
 }
-
-function setButtons(phase) {
-  // phase: stopped / starting / ready / error
-  btnStart.disabled = !(phase === 'stopped' || phase === 'error');
-  btnRestart.disabled = !(phase === 'ready');
-  btnStop.disabled = !(phase === 'ready' || phase === 'starting');
-  btnOpen.disabled = !(phase === 'ready');
+function setPhase(phase) {
+  // stopped / starting / ready / restarting / error / running / portBusy
+  els.btnStart.disabled = !(phase === 'stopped' || phase === 'error');
+  els.btnRestart.disabled = phase !== 'ready' && phase !== 'running';
+  els.btnStop.disabled = phase !== 'ready' && phase !== 'starting' && phase !== 'running';
+  els.btnOpen.disabled = phase !== 'ready' && phase !== 'running';
 }
 function setDot(cls, text) {
-  dot.className = 'dot ' + cls;
-  statusText.textContent = text;
+  els.dot.className = 'status-dot ' + cls;
+  els.statusText.textContent = text;
 }
 
-// ---- 事件接线 ----
-window.launcher.onLog(({ line, level }) => appendLog(line, level));
+// ---- 主进程事件 ----
+window.launcher.onLog(({ line, level }) => feedItem(line, level));
+
+window.launcher.onReadyDetail(({ count, lan, port, elapsed }) => {
+  els.heroNum.textContent = count;
+  els.openLink.textContent = 'http://localhost:' + port + '/home';
+  els.openLink.href = 'http://localhost:' + port + '/home';
+  els.lanVal.textContent = lan ? 'http://' + lan + ':' + port + '/home' : '—';
+  els.modeVal.textContent = 'prod';
+  els.elapsedVal.textContent = elapsed + 's';
+});
 
 window.launcher.onStatus(({ st, port }) => {
-  statusPort.textContent = port ? (':' + port) : '';
+  els.statusPort.textContent = port ? ':' + port : '';
   switch (st) {
-    case 'starting':
-      setDot('starting', '服务器启动中…');
-      setButtons('starting');
-      break;
-    case 'ready':
-      setDot('ready', '服务运行中');
-      setButtons('ready');
-      break;
-    case 'running':
-      setDot('ready', '服务运行中(已接管)');
-      setButtons('ready');
-      break;
-    case 'restarting':
-      setDot('starting', '重启中…');
-      break;
-    case 'stopped':
-      setDot('', '已停止');
-      setButtons('stopped');
-      break;
-    case 'error':
-      setDot('error', '出错(详见日志)');
-      setButtons('error');
-      break;
-    case 'portBusy':
-      setDot('error', '端口 3000 被外部程序占用');
-      setButtons('error');
-      break;
+    case 'starting':  setDot('starting', '服务器启动中…'); setPhase('starting');
+                      els.modeVal.textContent = '—'; break;
+    case 'ready':     setDot('ready', '服务运行中'); setPhase('ready'); break;
+    case 'running':   setDot('ready', '服务运行中(已接管)'); setPhase('running'); break;
+    case 'restarting':setDot('starting', '重启中…'); break;
+    case 'stopped':   setDot('stopped', '已停止'); setPhase('stopped');
+                      els.modeVal.textContent = '—'; break;
+    case 'error':     setDot('error', '出错,详见活动'); setPhase('error'); break;
+    case 'portBusy':  setDot('error', '端口被外部程序占用'); setPhase('error'); break;
   }
 });
 
 window.launcher.onWarm(({ done, total }) => {
-  warmRow.hidden = false;
-  warmBar.style.width = Math.round((done / Math.max(total, 1)) * 100) + '%';
-  warmNum.textContent = done + '/' + total;
+  els.warm.hidden = false;
+  const pct = Math.round((done / Math.max(total, 1)) * 100);
+  els.warmBar.style.width = pct + '%';
+  els.warmPct.textContent = pct + '%';
 });
 
 // ---- 按钮 ----
-btnStart.addEventListener('click', () => window.launcher.start());
-btnRestart.addEventListener('click', () => window.launcher.restart());
-btnStop.addEventListener('click', () => window.launcher.stop());
-btnOpen.addEventListener('click', () => window.launcher.openGallery());
-btnQuit.addEventListener('click', () => window.launcher.quitKeepServer());
+els.btnStart.addEventListener('click', () => window.launcher.start());
+els.btnRestart.addEventListener('click', () => window.launcher.restart());
+els.btnStop.addEventListener('click', () => window.launcher.stop());
+els.btnOpen.addEventListener('click', () => window.launcher.openGallery());
+els.btnQuit.addEventListener('click', () => window.launcher.quitKeepServer());
+els.openLink.addEventListener('click', (e) => { e.preventDefault(); window.launcher.openGallery(); });
 
-// cwd 显示
-try {
-  $('cwd').textContent = 'cwd: ' + window.location.pathname.replace(/[\\/]launcher[\\/]?$/i, '').replace(/^file:(\/\/)?/, '');
-} catch {}
-
-appendLog('启动器已打开。点击「▶ 启动」或等待自动检测。', 'info');
+// 主进程推送就绪详情(端口/局域网/耗时)
+window.launcher.onStatus(function wrapper(e) {
+  if (e.st === 'ready') {
+    els.openLink.textContent = 'http://localhost:' + e.port + '/home';
+    els.openLink.href = 'http://localhost:' + e.port + '/home';
+    els.modeVal.textContent = 'prod';
+  }
+  // 就绪时主进程还会发一条局域网地址日志,此处不再重复处理
+});
+feedItem('启动器已打开', 'info');
