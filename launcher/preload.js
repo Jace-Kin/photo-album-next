@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('launcher', {
   onStatus: (cb) => ipcRenderer.on('status', (_, e) => cb(e)),
   onWarm: (cb) => ipcRenderer.on('warm', (_, e) => cb(e)),
   onReadyDetail: (cb) => ipcRenderer.on('readyDetail', (_, e) => cb(e)),
+  // 状态拉取(渲染层加载完成时调用,回放主进程已有状态,避免事件竞态丢失)
+  getState: () => ipcRenderer.invoke('ui:getState'),
   // 操作
   start: () => ipcRenderer.invoke('ctl:start'),
   restart: () => ipcRenderer.invoke('ctl:restart'),

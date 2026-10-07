@@ -10,8 +10,8 @@ const els = {
   btnOpen: $('btn-open'), btnQuit: $('btn-quit'),
 };
 
-function feedItem(msg, level = 'info') {
-  const t = new Date().toTimeString().slice(0, 8);
+function feedItem(msg, level = 'info', tMs) {
+  const t = new Date(tMs || Date.now()).toTimeString().slice(0, 8);
   const div = document.createElement('div');
   div.className = 'feed-item lvl-' + level;
   const time = document.createElement('span');
@@ -36,19 +36,20 @@ function setDot(cls, text) {
 }
 
 // ---- 主进程事件 ----
-window.launcher.onLog(({ line, level }) => feedItem(line, level));
+window.launcher.onLog(({ line, level, t }) => feedItem(line, level, t));
 
-window.launcher.onReadyDetail(({ count, lan, port, elapsed }) => {
-  els.heroNum.textContent = count;
-  els.openLink.textContent = 'http://localhost:' + port + '/home';
-  els.openLink.href = 'http://localhost:' + port + '/home';
-  els.lanVal.textContent = lan ? 'http://' + lan + ':' + port + '/home' : '—';
+function applyDetail(d) {
+  if (!d) return;
+  els.heroNum.textContent = d.count;
+  els.openLink.textContent = 'http://localhost:' + d.port + '/home';
+  els.openLink.href = 'http://localhost:' + d.port + '/home';
+  els.lanVal.textContent = d.lan ? 'http://' + d.lan + ':' + d.port + '/home' : '—';
   els.modeVal.textContent = 'prod';
-  els.elapsedVal.textContent = elapsed + 's';
-});
+  els.elapsedVal.textContent = d.elapsed + 's';
+}
 
-window.launcher.onStatus(({ st, port }) => {
-  els.statusPort.textContent = port ? ':' + port : '';
+function applyStatus({ st, port }) {
+  if (els.statusPort) els.statusPort.textContent = port ? ':' + port : '';
   switch (st) {
     case 'starting':  setDot('starting', '服务器启动中…'); setPhase('starting');
                       els.modeVal.textContent = '—'; break;
@@ -60,30 +61,35 @@ window.launcher.onStatus(({ st, port }) => {
     case 'error':     setDot('error', '出错,详见活动'); setPhase('error'); break;
     case 'portBusy':  setDot('error', '端口被外部程序占用'); setPhase('error'); break;
   }
-});
+}
 
-window.launcher.onWarm(({ done, total }) => {
+function applyWarm(w) {
+  if (!w) return;
   els.warm.hidden = false;
-  const pct = Math.round((done / Math.max(total, 1)) * 100);
+  const pct = Math.round((w.done / Math.max(w.total, 1)) * 100);
   els.warmBar.style.width = pct + '%';
   els.warmPct.textContent = pct + '%';
-});
+}
 
-// ---- 按钮 ----
-els.btnStart.addEventListener('click', () => window.launcher.start());
-els.btnRestart.addEventListener('click', () => window.launcher.restart());
-els.btnStop.addEventListener('click', () => window.launcher.stop());
-els.btnOpen.addEventListener('click', () => window.launcher.openGallery());
-els.btnQuit.addEventListener('click', () => window.launcher.quitKeepServer());
-els.openLink.addEventListener('click', (e) => { e.preventDefault(); window.launcher.openGallery(); });
+window.launcher.onStatus(applyStatus);
+window.launcher.onReadyDetail(applyDetail);
+window.launcher.onWarm(applyWarm);
 
-// 主进程推送就绪详情(端口/局域网/耗时)
-window.launcher.onStatus(function wrapper(e) {
-  if (e.st === 'ready') {
-    els.openLink.textContent = 'http://localhost:' + e.port + '/home';
-    els.openLink.href = 'http://localhost:' + e.port + '/home';
-    els.modeVal.textContent = 'prod';
-  }
-  // 就绪时主进程还会发一条局域网地址日志,此处不再重复处理
-});
-feedItem('启动器已打开', 'info');
+// ---- 按钮(防御式绑定:元素缺失只跳过,不让整页脚本崩掉) ----
+const on = (el, fn) => { if (el) el.addEventListener('click', fn); };
+on(els.btnStart, () => window.launcher.start());
+on(els.btnRestart, () => window.launcher.restart());
+on(els.btnStop, () => window.launcher.stop());
+on(els.btnOpen, () => window.launcher.openGallery());
+on(els.btnQuit, () => window.launcher.quitKeepServer());
+on(els.openLink, (e) => { e.preventDefault(); window.launcher.openGallery(); });
+
+// 启动时拉取主进程已有状态回放:修复"接管运行中服务器"等只推送一次的场景
+// (推送早于本页监听注册时事件会永久丢失,表现为卡在"正在初始化")
+(async () => {
+  const s = await window.launcher.getState();
+  for (const item of s.logs || []) feedItem(item.line, item.level, item.t);
+  applyStatus({ st: s.phase, port: s.port });
+  applyWarm(s.warm);
+  applyDetail(s.detail);
+})();

@@ -37,11 +37,17 @@ const state = {
   restarting: false,     // 防止重启期间重复触发
   warmRunning: false,
   win: null,
+  phase: 'init',         // 最近一次状态(渲染层加载完成后经 ui:getState 拉取,防丢事件)
+  logs: [],              // 活动流环形缓冲(容量 200)
+  warm: null,            // 预热进度 { done, total }
+  detail: null,          // 就绪详情 { count, lan, port, elapsed }
 };
 const MAX_AUTO_RESTARTS = 5;
 
 // ---------- 工具 ----------
 function log(line, level = 'info') {
+  state.logs.push({ line, level, t: Date.now() });
+  if (state.logs.length > 200) state.logs.shift();
   if (state.win && !state.win.isDestroyed()) {
     state.win.webContents.send('log', { line, level, t: Date.now() });
   }
@@ -51,6 +57,7 @@ function log(line, level = 'info') {
   } catch {}
 }
 function sendStatus(st, extra = {}) {
+  state.phase = st;
   if (state.win && !state.win.isDestroyed()) {
     state.win.webContents.send('status', { st, port: state.port, ...extra });
   }
@@ -245,26 +252,7 @@ async function startServer({ restart = false } = {}) {
     sendStatus('ready', { port });
 
     // 就绪后取照片总数与局域网地址,推给 UI 卡片
-    (async () => {
-      let count = '—';
-      try {
-        const r = await fetch(`http://127.0.0.1:${port}/api/photos`);
-        const d = await r.json();
-        const arr = Array.isArray(d) ? d : (d.photos || d.data || []);
-        if (arr.length) count = String(arr.length);
-      } catch {}
-      const os = require('os');
-      const nets = os.networkInterfaces();
-      let lan = '';
-      for (const k of Object.keys(nets)) {
-        const v = (nets[k] || []).find(x => x.family === 'IPv4' && !x.internal);
-        if (v) { lan = v.address; break; }
-      }
-      const startedSec = Math.round((Date.now() - startTick) / 1000);
-      if (state.win && !state.win.isDestroyed()) {
-        state.win.webContents.send('readyDetail', { count, lan, port, elapsed: startedSec });
-      }
-    })();
+    pushReadyDetail(port);
 
     // 4) 预热(后台,不阻塞 UI)
     warmup(port);
@@ -295,6 +283,35 @@ async function startServer({ restart = false } = {}) {
   }
 }
 
+/** 就绪后取照片总数与局域网地址,推给 UI 卡片(启动与接管两条路径共用) */
+function pushReadyDetail(port) {
+  (async () => {
+    let count = '—';
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/api/photos`);
+      const d = await r.json();
+      const arr = Array.isArray(d) ? d : (d.photos || d.data || []);
+      if (arr.length) count = String(arr.length);
+    } catch {}
+    const os = require('os');
+    const nets = os.networkInterfaces();
+    // 优先真实局域网网段;198.18.* 是 Clash/VPN 虚拟 TUN 网卡,展示出来用户无法访问
+    const rank = (addr) => addr.startsWith('192.168.') ? 0 : addr.startsWith('10.') ? 1
+      : /^172\.(1[6-9]|2\d|3[01])\./.test(addr) ? 2 : 3;
+    let lan = '';
+    for (const k of Object.keys(nets)) {
+      for (const v of nets[k] || []) {
+        if (v.family === 'IPv4' && !v.internal && (!lan || rank(v.address) < rank(lan))) lan = v.address;
+      }
+    }
+    const startedSec = Math.round((Date.now() - startTick) / 1000);
+    state.detail = { count, lan, port, elapsed: startedSec };
+    if (state.win && !state.win.isDestroyed()) {
+      state.win.webContents.send('readyDetail', state.detail);
+    }
+  })();
+}
+
 function stopServer() {
   state.serverStoppedByUs = true;
   if (state.serverProc) { killProcTree(state.serverProc); state.serverProc = null; }
@@ -317,6 +334,7 @@ async function warmup(port) {
     const urls = [...seen];
     if (!urls.length) { log('预热: 页面无优化图片'); state.warmRunning = false; return; }
     log(`图片预热: ${urls.length} 张,并发 ${WARM_CONCURRENCY}`);
+    state.warm = { done: 0, total: urls.length };
     sendStatus('warming', { total: urls.length, done: 0 });
 
     let ok = 0, fail = 0;
@@ -329,13 +347,15 @@ async function warmup(port) {
       const rs = await Promise.all(batch);
       ok += rs.filter(Boolean).length;
       fail += rs.length - rs.filter(Boolean).length;
+      state.warm = { done: Math.min(end + 1, urls.length), total: urls.length };
       if (state.win && !state.win.isDestroyed()) {
-        state.win.webContents.send('warm', { done: Math.min(end + 1, urls.length), total: urls.length });
+        state.win.webContents.send('warm', state.warm);
       }
     }
     log(`预热完成 ${ok}/${urls.length} ${fail ? '失败 ' + fail : ''}`);
+    state.warm = { done: urls.length, total: urls.length };
     if (state.win && !state.win.isDestroyed()) {
-      state.win.webContents.send('warm', { done: urls.length, total: urls.length });
+      state.win.webContents.send('warm', state.warm);
     }
   } catch (e) {
     log(`预热跳过: ${e.message}`);
@@ -389,6 +409,7 @@ if (!gotLock) {
           if (ours) {
             log(`检测到服务器已在运行(端口 3000),直接接管控制`);
             sendStatus('running', { port: 3000 });
+            pushReadyDetail(3000);
           } else {
             log('端口 3000 被外部程序占用');
             sendStatus('portBusy', { port: 3000 });
@@ -409,6 +430,10 @@ if (!gotLock) {
   });
 
   // IPC:渲染层按钮
+  ipcMain.handle('ui:getState', () => ({
+    phase: state.phase, port: state.port, logs: state.logs,
+    warm: state.warm, detail: state.detail,
+  }));
   ipcMain.handle('ctl:start', async () => { await startServer(); return true; });
   ipcMain.handle('ctl:restart', async () => {
     stopServer();
