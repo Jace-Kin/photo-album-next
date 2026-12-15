@@ -101,7 +101,10 @@ export async function POST(request: NextRequest) {
   const jobId = `v_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
   const workDir = path.join(process.cwd(), 'temp', 'exports', jobId)
   const outFile = path.join(workDir, 'slideshow.mp4')
-  jobs.set(jobId, { status: 'processing', progress: 0, stage: '准备素材', startedAt: Date.now() })
+  // file 在任务**开始前**就登记:清理逻辑靠它反查工作目录。此前只在成功分支
+  // (L125)赋值,失败/卡死的任务 file 为 undefined,归一化出来的 250 张
+  // 2400×1350 JPEG(约 100MB)会一直留到 24 小时后的目录扫描才消失
+  jobs.set(jobId, { status: 'processing', progress: 0, stage: '准备素材', startedAt: Date.now(), file: outFile })
 
   void cleanupOld()
 

@@ -18,11 +18,25 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
   const [includeLive, setIncludeLive] = useState(false)
   // 视频导出两段式:choose=选择来源模式;picker=手动挑选;null=未进入视频流程
   const [videoStep, setVideoStep] = useState<null | 'choose' | 'picker'>(null)
+  // 导出完成后的如实提示(如"有 3 张没能导出"):不弹窗打断,留在面板里
+  const [notice, setNotice] = useState<{ tone: 'warn' | 'info'; text: string } | null>(null)
 
-  // 切换导出类型时重置视频流程;选中"幻灯片视频"即直接进入来源选择,省一次点击
+  // 切换导出类型时重置视频流程与上一条提示;选中"幻灯片视频"即直接进入来源选择,省一次点击
   const switchType = (t: 'video' | 'html' | 'book' | 'json' | 'backup') => {
     setExportType(t)
     setVideoStep(t === 'video' ? 'choose' : null)
+    setNotice(null)
+  }
+
+  /** 把服务端如实上报的丢件/缺文件/截断汇总成一句话给用户看 */
+  const reportLoss = (opts: { skipped?: number; truncated?: number; missing?: number; extra?: string }) => {
+    const parts: string[] = []
+    if (opts.skipped) parts.push(`${opts.skipped} 张没能导出(文件缺失或转码失败)`)
+    if (opts.truncated) parts.push(`超出单次上限,省略了 ${opts.truncated} 张`)
+    if (opts.missing) parts.push(`备份包中有 ${opts.missing} 个文件在导出前就已从磁盘丢失`)
+    if (opts.extra) parts.push(opts.extra)
+    if (parts.length === 0) return
+    setNotice({ tone: 'warn', text: parts.join(';') + '。' })
   }
 
   const videoImageIds = photos.filter((p) => p.type !== 'video').map((p) => p.id)
@@ -105,8 +119,13 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
         }
         // 模拟进度推进(实际耗时在服务端压图,无法精确跟踪)
         const timer = setInterval(() => setProgress(p => Math.min(p + 4, 95)), 1200)
+        // 先读丢件头再取 body:服务端把"没能入册的张数"如实报在这里,
+        // 不读就等于又变成静默少照片(2026-10-03 补)
+        const skipped = Number(res.headers.get('X-Album-Skipped') || '0')
+        const truncated = Number(res.headers.get('X-Album-Truncated') || '0')
         const blob = await res.blob()
         clearInterval(timer)
+        reportLoss({ skipped, truncated })
 
         const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
         const url = URL.createObjectURL(blob)
@@ -129,7 +148,13 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
           const err = await res.json().catch(() => ({}))
           throw new Error(err.error || `服务器错误(${res.status})`)
         }
+        const truncated = Number(res.headers.get('X-Book-Truncated') || '0')
         const blob = await res.blob()
+        // 视频不进册(PDF 承载不了动图),封面已标注,这里也提示一次,避免"少了几个?"
+        reportLoss({
+          truncated,
+          extra: videoCount > 0 ? `${videoCount} 个视频未收入 PDF(见封面标注)` : undefined,
+        })
         const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
@@ -149,7 +174,14 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
           const err = await res.json().catch(() => ({}))
           throw new Error(err.error || `服务器错误(${res.status})`)
         }
+        // 备份的核心承诺是"完整",所以缺文件必须当场说,而不是等恢复时才发现
+        const missing = Number(res.headers.get('X-Backup-Missing') || '0')
+        const backedUpPhotos = Number(res.headers.get('X-Backup-Photos') || '0')
         const blob = await res.blob()
+        reportLoss({
+          missing,
+          extra: `已备份 ${backedUpPhotos} 条照片记录`, // 全部齐全时也给个确认
+        })
         const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
@@ -265,6 +297,21 @@ export default function ExportPanel({ photos, onClose }: ExportPanelProps) {
             )
           })}
           </div>
+
+          {/* 导出后的如实提示:丢件/缺文件/上限截断都在这里说明,不静默少给 */}
+          {notice && (
+            <div
+              role="status"
+              data-testid="export-notice"
+              className={`mx-4 mb-3 px-3 py-2.5 rounded-lg text-xs leading-relaxed border ${
+                notice.tone === 'warn'
+                  ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+                  : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'
+              }`}
+            >
+              {notice.text}
+            </div>
+          )}
 
           {exportType === 'html' && liveCount > 0 && (
             <label className="mx-4 mb-3 flex items-center gap-2.5 px-3 py-2.5 rounded-lg border border-gray-100 dark:border-gray-700 cursor-pointer select-none">

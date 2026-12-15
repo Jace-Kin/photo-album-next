@@ -112,6 +112,11 @@ export async function POST(request: NextRequest) {
       'Content-Type': 'application/zip',
       'Content-Disposition': `attachment; filename="album-backup-${stamp}.zip"; filename*=UTF-8''${encodeURIComponent(`溪溪影集备份-${stamp}.zip`)}`,
       'Cache-Control': 'no-store',
+      // 磁盘上已缺失的媒体数:随响应头发给前端提示,别让用户把不完整的包
+      // 当成"全量备份"收好 —— 否则要等到恢复时才发现少了东西(会审补充)
+      'X-Backup-Missing': String(missing.length),
+      'X-Backup-Photos': String(photos.length),
+      'X-Backup-Files': String(entries.length),
     },
   })
 }

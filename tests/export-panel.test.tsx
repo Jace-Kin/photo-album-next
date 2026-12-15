@@ -39,6 +39,7 @@ describe('ExportPanel 交互', () => {
       status: 200,
       json: async () => ({ success: true }),
       blob: async () => new Blob(['x'], { type: 'text/html' }),
+      headers: { get: () => null },
     })
     vi.stubGlobal('fetch', fetchMock)
     createObjectUrl = vi.fn(() => 'blob:mock')
@@ -125,5 +126,92 @@ describe('ExportPanel 交互', () => {
     await user.click(screen.getByRole('button', { name: /开始导出/ }))
     await waitFor(() => expect(createObjectUrl).toHaveBeenCalled())
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+// 服务端早就把"没能入册的张数"放进响应头了,但前端一直没读 —— 照片被静默丢掉
+// 用户完全无感(2026-10-03 补)。这组用例锁住"如实上报"这条链路。
+describe('ExportPanel 如实上报丢件/缺文件', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  let createObjectUrl: ReturnType<typeof vi.fn>
+  let clickSpy: ReturnType<typeof vi.spyOn>
+  let alertSpy: ReturnType<typeof vi.spyOn>
+
+  /** 造一个带指定响应头的成功响应 */
+  const okWith = (headers: Record<string, string>) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ success: true }),
+    blob: async () => new Blob(['x']),
+    headers: { get: (k: string) => headers[k] ?? null },
+  })
+
+  beforeEach(() => {
+    createObjectUrl = vi.fn(() => 'blob:mock')
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: createObjectUrl, revokeObjectURL: vi.fn() }))
+    clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('HTML 导出读到 X-Album-Skipped 就提示丢了多少张', async () => {
+    const user = userEvent.setup()
+    fetchMock = vi.fn().mockResolvedValue(okWith({ 'X-Album-Skipped': '3' }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<ExportPanel photos={[photo()]} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: /开始导出/ }))
+    await waitFor(() => expect(screen.getByTestId('export-notice')).toBeTruthy())
+    expect(screen.getByTestId('export-notice').textContent).toContain('3 张没能导出')
+  })
+
+  it('超上限截断的张数单独说明', async () => {
+    const user = userEvent.setup()
+    fetchMock = vi.fn().mockResolvedValue(okWith({ 'X-Album-Skipped': '5', 'X-Album-Truncated': '2' }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<ExportPanel photos={[photo()]} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: /开始导出/ }))
+    await waitFor(() => expect(screen.getByTestId('export-notice')).toBeTruthy())
+    const t = screen.getByTestId('export-notice').textContent!
+    expect(t).toContain('超出单次上限')
+    expect(t).toContain('省略了 2 张')
+  })
+
+  it('备份包缺文件时当场提示(不必等到恢复时才发现)', async () => {
+    const user = userEvent.setup()
+    fetchMock = vi.fn().mockResolvedValue(okWith({ 'X-Backup-Missing': '4', 'X-Backup-Photos': '249' }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<ExportPanel photos={[photo()]} onClose={() => {}} />)
+    await user.click(screen.getByText('全量备份包').closest('button')!)
+    await user.click(screen.getByRole('button', { name: /开始导出/ }))
+    await waitFor(() => expect(screen.getByTestId('export-notice')).toBeTruthy())
+    const t = screen.getByTestId('export-notice').textContent!
+    expect(t).toContain('4 个文件在导出前就已从磁盘丢失')
+    expect(t).toContain('249 条照片记录')
+  })
+
+  it('PDF 导出说明有多少个视频没入册', async () => {
+    const user = userEvent.setup()
+    fetchMock = vi.fn().mockResolvedValue(okWith({ 'X-Book-Truncated': '0' }))
+    vi.stubGlobal('fetch', fetchMock)
+    const video = photo({ id: 'v1', filename: 'v.mp4', path: '/photos/v.mp4', type: 'video' })
+    render(<ExportPanel photos={[photo(), video]} onClose={() => {}} />)
+    await user.click(screen.getByText('PDF 成长册').closest('button')!)
+    await user.click(screen.getByRole('button', { name: /开始导出/ }))
+    await waitFor(() => expect(screen.getByTestId('export-notice')).toBeTruthy())
+    expect(screen.getByTestId('export-notice').textContent).toContain('1 个视频未收入 PDF')
+  })
+
+  it('一切齐全时不显示任何提示', async () => {
+    const user = userEvent.setup()
+    fetchMock = vi.fn().mockResolvedValue(okWith({}))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<ExportPanel photos={[photo()]} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: /开始导出/ }))
+    await waitFor(() => expect(createObjectUrl).toHaveBeenCalled())
+    expect(screen.queryByTestId('export-notice')).toBeNull()
   })
 })

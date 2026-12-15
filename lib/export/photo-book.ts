@@ -133,15 +133,19 @@ async function buildAsset(photo: Photo, absPath: string, quality: { w: number; q
 
 /**
  * 生成 PDF 成长册。
- * photos:最终清单(仅静态图,需含 path/livePhotoVideoPath 等);视频只入封面帧并加标记。
+ * photos:最终清单,**仅静态图**(需含 path/livePhotoVideoPath 等)。
+ * 视频不入册(本函数与调用路由都已按 type != 'video' 过滤,PDF 无法承载动图);
+ * 实况照片以"实况"徽标 + 提示行标记,动效本身仍需查看原文件。
  */
 export async function generatePhotoBook(
   photos: Photo[],
   absPathOf: (webPath: string) => string,
-  opts: { quality?: { w: number; q: number }; title?: string } = {},
+  opts: { quality?: { w: number; q: number }; title?: string; videoCount?: number } = {},
 ): Promise<Buffer> {
   const quality = opts.quality || { w: 1600, q: 80 }
   const title = opts.title || '溪溪成长影集'
+  // 调用方(路由)已按 type != 'video' 过滤,这里再兜一层,保证册内不会有视频
+  const videoCount = opts.videoCount ?? 0
   const images = photos.filter((p) => p.type !== 'video')
 
   // 1. 并行压图(4 并发,同 share-album 管线)
@@ -213,16 +217,6 @@ export async function generatePhotoBook(
     doc.save().moveTo(x1, y).lineTo(x2, y).lineWidth(width).strokeColor(color).stroke().restore()
   }
 
-  /** 视频封面上的中央播放键(半透明圆 + 白三角) */
-  function drawPlayBadge(cx: number, cy: number, r = 20) {
-    doc.save()
-    doc.fillOpacity(0.5).circle(cx, cy, r).fill('#000')
-    doc.restore()
-    doc.save()
-    doc.moveTo(cx - r * 0.32, cy - r * 0.5).lineTo(cx + r * 0.55, cy).lineTo(cx - r * 0.32, cy + r * 0.5).closePath().fill('#ffffff')
-    doc.restore()
-  }
-
   /** 实况徽标(酒红胶囊) */
   function drawLiveBadge(x: number, y: number) {
     doc.save()
@@ -261,9 +255,11 @@ export async function generatePhotoBook(
   const cover = assets[0]
   const coverRect = computeCoverRect(cover.width, cover.height, PAGE.w, PAGE.h)
   doc.image(cover.jpeg, coverRect.x, coverRect.y, { width: coverRect.w, height: coverRect.h })
-  // 顶部浅、底部深的暗化渐变,保证文字可读(与站内首页 bg-gradient-welcome 同思路)
+  // 顶部浅、底部深的暗化渐变,保证文字可读(与站内首页 bg-gradient-welcome 同思路)。
+  // 标题落在 y≈0.68H,那里原方案只有约 35% 黑度 —— 白字直接压在封面照最亮的人脸上,
+  // 实测对比度不足。这里在 0.58 之后明显加深,标题处约 57% 黑度。
   const shade = doc.linearGradient(0, 0, 0, PAGE.h)
-  shade.stop(0, '#000000', 0.42).stop(0.45, '#000000', 0.12).stop(1, '#000000', 0.66)
+  shade.stop(0, '#000000', 0.45).stop(0.35, '#000000', 0.18).stop(0.58, '#000000', 0.52).stop(1, '#000000', 0.72)
   doc.rect(0, 0, PAGE.w, PAGE.h).fill(shade)
 
   doc.font('cn').fontSize(9).fillColor('#ffffff')
@@ -278,11 +274,17 @@ export async function generatePhotoBook(
   doc.restore()
   doc.font('cn-bold').fontSize(32).fillColor('#ffffff')
   doc.text(title, 0, titleY, { width: PAGE.w, align: 'center' })
-  const first = assets[assets.length - 1]
-  const last = assets[0]
+  // 封面日期区间:按 dayKey(YYYY-MM-DD)显式取最早/最晚,不依赖入册顺序 ——
+  // 入册排序键(date)与分组键(exifDate || date)不一致时,原来的"取首尾"会印出
+  // "2026年2月1日 — 2026年1月1日"这种倒挂区间
+  const byDay = [...assets].sort((a, b) => (a.dayKey < b.dayKey ? -1 : a.dayKey > b.dayKey ? 1 : 0))
+  const first = byDay[0]
+  const last = byDay[byDay.length - 1]
   doc.font('cn').fontSize(10.5).fillColor('#ffffff')
+  // 如实标注被排除的视频数:PDF 无法承载动图,静默少几张最容易被当成丢件
+  const videoNote = videoCount > 0 ? ` · 另有 ${videoCount} 个视频未入册` : ''
   doc.text(
-    `${first.dateLabel || first.dayKey} — ${last.dateLabel || last.dayKey} · 共 ${assets.length} 个瞬间`,
+    `${first.dateLabel || first.dayKey} — ${last.dateLabel || last.dayKey} · 共 ${assets.length} 个瞬间${videoNote}`,
     0, titleY + 48, { width: PAGE.w, align: 'center' },
   )
 
@@ -327,22 +329,27 @@ export async function generatePhotoBook(
   // ════ 按天图文页 ════
   for (const month of months) {
     for (const day of month.days) {
-      doc.addPage()
+      // 日期页眉:左侧日期 + 右侧张数 + 玫瑰细线。抽成函数以便溢出到续页时重绘 ——
+      // 否则续页是一张没有日期的裸页,读者不知道自己在看哪一天。
+      const drawDayHeader = () => {
+        doc.font('cn-bold').fontSize(15).fillColor(C.wine)
+        doc.text(day.dateLabel, MARGIN.left, MARGIN.top, { lineBreak: false })
+        const countText = `${day.assets.length} 张`
+        doc.font('cn').fontSize(9).fillColor(C.muted)
+        const countW = doc.widthOfString(countText)
+        doc.text(countText, MARGIN.left + CONTENT_W - countW, MARGIN.top + 5, { lineBreak: false })
+        hairline(MARGIN.left, MARGIN.top + 26, MARGIN.left + CONTENT_W, C.rose, 0.9)
+      }
 
-      // 日期页眉:左侧日期 + 右侧张数 + 玫瑰细线
-      doc.font('cn-bold').fontSize(15).fillColor(C.wine)
-      doc.text(day.dateLabel, MARGIN.left, MARGIN.top, { lineBreak: false })
-      const countText = `${day.assets.length} 张`
-      doc.font('cn').fontSize(9).fillColor(C.muted)
-      const countW = doc.widthOfString(countText)
-      doc.text(countText, MARGIN.left + CONTENT_W - countW, MARGIN.top + 5, { lineBreak: false })
-      hairline(MARGIN.left, MARGIN.top + 26, MARGIN.left + CONTENT_W, C.rose, 0.9)
+      doc.addPage()
+      drawDayHeader()
       let y = MARGIN.top + 40
 
       const flushPageIfNeeded = (needed: number) => {
         if (y + needed > bottomY) {
           doc.addPage()
-          y = MARGIN.top
+          drawDayHeader()
+          y = MARGIN.top + 40
         }
       }
 
@@ -350,18 +357,26 @@ export async function generatePhotoBook(
       if (day.assets.length === 1) {
         const a = day.assets[0]
         const h = Math.min(BIG_IMG_H_CAP, (CONTENT_W * a.height) / a.width)
-        flushPageIfNeeded(h + 46)
+        const cap = a.photo.description?.trim() || ''
+        const capH = cap ? captionHeight(cap, CONTENT_W, 10) : 0
+        const isLive = !!a.photo.livePhotoVideoPath
+        const blockH = h + 10 + capH + (isLive ? 16 : 0)
+        flushPageIfNeeded(blockH + 46)
+        // 横图按原比例排在 A4 上只占中上部,下面会空掉一大片(实测约 60%)。
+        // 内容块明显不足半页时整体下移做垂直居中,让单图日看起来是"特意排的"
+        // 而不是"没排满";偏移量封顶 160pt,免得内容过短时飘到页面正中
+        const slack = bottomY - (MARGIN.top + 40) - blockH
+        if (slack > 80) y += Math.round(Math.min(slack / 2, 160))
         const imgY = y
         drawCover(a, MARGIN.left, imgY, CONTENT_W, h, 10)
         y += h + 10
-        const cap = a.photo.description?.trim() || ''
         y += drawCaption(cap, MARGIN.left, y, CONTENT_W, 10)
-        const isVideo = a.photo.type === 'video'
-        if (isVideo) drawPlayBadge(MARGIN.left + CONTENT_W / 2, imgY + h / 2)
-        if (a.photo.livePhotoVideoPath && !isVideo) drawLiveBadge(MARGIN.left + 10, imgY + 10)
-        if (isVideo || a.photo.livePhotoVideoPath) {
+        if (isLive) {
+          drawLiveBadge(MARGIN.left + 10, imgY + 10)
           doc.font('cn').fontSize(8.5).fillColor(C.muted)
-          doc.text('🎬 含动态画面,请查看原文件', MARGIN.left, y + 2)
+          // 不带 emoji:内嵌的等线/华文细黑没有 U+1F3AC 字形,pdfkit 又无字体回退,
+          // emoji 会渲染成一个整字宽的空白(实测页面上是一段莫名其妙的缩进)
+          doc.text('含动态画面,请查看原文件', MARGIN.left, y + 2)
           y += 16
         }
         continue
@@ -375,20 +390,21 @@ export async function generatePhotoBook(
           const cap = a.photo.description?.trim() || ''
           const capH = captionHeight(cap, cellW)
           const imgH = Math.min(CELL_H_CAP, (cellW * a.height) / a.width)
-          return { a, cap, capH, imgH, cellH: imgH + (capH > 0 ? capH + 4 : 0) }
+          return { a, cap, capH, imgH, drawH: imgH, cellH: imgH + (capH > 0 ? capH + 4 : 0) }
         })
         const rowH = Math.max(...cells.map((c) => c.cellH))
+        // 行底齐平:每格实际绘制高度 = 行高 - 该格图注块高度。矮图被 cover
+        // 多裁一点,好过在行下方留一道白边(原实现各格各用各的高度,行底参差)
+        for (const c of cells) c.drawH = rowH - (c.capH > 0 ? c.capH + 4 : 0)
 
         flushPageIfNeeded(rowH)
 
         for (let j = 0; j < cells.length; j++) {
-          const { a, cap, capH, imgH } = cells[j]
+          const { a, cap, capH, drawH } = cells[j]
           const x = MARGIN.left + j * (cellW + GAP)
-          drawCover(a, x, y, cellW, imgH, 8)
-          const isVideo = a.photo.type === 'video'
-          if (isVideo) drawPlayBadge(x + cellW / 2, y + imgH / 2)
-          if (a.photo.livePhotoVideoPath && !isVideo) drawLiveBadge(x + 8, y + 8)
-          if (capH > 0) drawCaption(cap, x, y + imgH + 5, cellW)
+          drawCover(a, x, y, cellW, drawH, 8)
+          if (a.photo.livePhotoVideoPath) drawLiveBadge(x + 8, y + 8)
+          if (capH > 0) drawCaption(cap, x, y + drawH + 5, cellW)
         }
         y += rowH + GAP
       }
@@ -414,11 +430,20 @@ export async function generatePhotoBook(
   doc.text(`${title} · 与你同行`, 0, endY + 48, { width: PAGE.w, align: 'center' })
 
   // ── 页脚(除封面外:页码居中)──
+  // 页码画在下边距区(y = 页高-34),但 PDFKit 的 LineWrapper 只要发现 y 或
+  // y+行高 越过 maxY(= 页高 - 下边距)就会自动 addPage。写在 maxY 之下,等于
+  // 每次写页脚都凭空多出一页 —— 产物变成"正文一个页码都没有 + 尾部一堆空白
+  // 页"(2026-10-03 实测 233 页里 116 页是空的)。写之前把当前页下边距临时归零,
+  // 让页码落在版心下方的边距区,写完立刻还原。
   const range = doc.bufferedPageRange()
   for (let i = range.start + 1; i < range.start + range.count; i++) {
     doc.switchToPage(i)
+    const page = doc.page
+    const savedBottom = page.margins.bottom
+    page.margins.bottom = 0
     doc.font('cn').fontSize(8).fillColor(C.muted)
     doc.text(`— ${i + 1} —`, MARGIN.left, PAGE.h - 34, { width: CONTENT_W, align: 'center' })
+    page.margins.bottom = savedBottom
   }
 
   doc.end()

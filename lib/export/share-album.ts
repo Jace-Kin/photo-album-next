@@ -6,6 +6,15 @@ import path from 'path'
 import ffmpegPath from 'ffmpeg-static'
 import { WELCOME_MESSAGE, SITE_TITLE } from '@/lib/constants'
 import { computeFullMonths } from '@/lib/utils/growth'
+import {
+  MASONRY_LANDSCAPE_COLUMNS,
+  MASONRY_PORTRAIT_COLUMNS,
+  MASONRY_GAP,
+  SPACING_CONTAINER,
+  CARD_BASE_HEIGHT,
+  MIN_HEIGHT_RATIO,
+  MAX_HEIGHT_RATIO,
+} from '@/lib/layout-tokens'
 import type { Photo } from '@/types'
 
 // 单文件 HTML 分享相册生成器:
@@ -47,13 +56,9 @@ function withVideoLock<T>(fn: () => Promise<T>): Promise<T> {
   return run
 }
 
-// ── 站内瀑布流排版参数(与 components/gallery/PhotoTileGrid.tsx 保持一致)──
-export const MIN_HEIGHT_RATIO = 0.5
-export const MAX_HEIGHT_RATIO = 2.0
-/** 各断点卡片基准高度 */
-export const CARD_BASE_HEIGHT: Record<string, number> = {
-  xs: 180, sm: 200, md: 240, lg: 280, xl: 300, '2xl': 320, '3xl': 350,
-}
+// ── 站内瀑布流排版参数:全部取自 @/lib/layout-tokens(与站内画廊共用同一份表,
+// 导出 HTML 里序列化出去的排版常量由它生成,不再手工誊抄)──
+export { MIN_HEIGHT_RATIO, MAX_HEIGHT_RATIO, CARD_BASE_HEIGHT }
 
 export function seededRandom(seed: string): number {
   let hash = 0
@@ -361,22 +366,25 @@ function renderHomeJs(): string {
 
 /**
  * 瀑布流布局脚本:逐项复刻站内 useResponsive/useMasonryConfig/useSpacing。
- * 断点按 min 判定(>=1536 3xl,>=1280 2xl,>=1024 xl,>=768 lg,>=640 md,>=414 sm,否则 xs);
- * 列数竖屏减 1;间距与容器留白用站内 SPACING_CONFIG 同表。
+ * 断点按 min 判定(>=1536 3xl,>=1280 2xl,>=1024 xl,>=768 lg,>=640 md,>=414 sm,否则 xs)。
+ * 列数/间距/留白/基准高度全部从 @/lib/layout-tokens 序列化而来 —— 那是站内与
+ * 导出共用的唯一真源,不再手工誊抄(旧版本誊抄后没跟上站内改动:手机竖屏从
+ * 站内的 2 列塌成 1 列,lg 以上间距也与站内对不上)。
  */
 function renderMasonryJs(): string {
   return `
 (function(){
-  var COLS={xs:2,sm:2,md:3,lg:3,xl:4,'2xl':5,'3xl':6};
-  var GAP={xs:4,sm:6,md:8,lg:10,xl:12,'2xl':14,'3xl':16};
-  var PAD={xs:12,sm:16,md:20,lg:24,xl:32,'2xl':40,'3xl':48};
-  var BASE={xs:180,sm:200,md:240,lg:280,xl:300,'2xl':320,'3xl':350};
+  var COLS_LANDSCAPE=${JSON.stringify(MASONRY_LANDSCAPE_COLUMNS)};
+  var COLS_PORTRAIT=${JSON.stringify(MASONRY_PORTRAIT_COLUMNS)};
+  var GAP=${JSON.stringify(MASONRY_GAP)};
+  var PAD=${JSON.stringify(SPACING_CONTAINER)};
+  var BASE=${JSON.stringify(CARD_BASE_HEIGHT)};
   function bpOf(w){ if(w>=1536)return'3xl'; if(w>=1280)return'2xl'; if(w>=1024)return'xl'; if(w>=768)return'lg'; if(w>=640)return'md'; if(w>=414)return'sm'; return'xs'; }
   function layout(){
     var w=document.documentElement.clientWidth;
     var bp=bpOf(w);
-    var landscape=window.innerHeight<=window.innerWidth;
-    var cols=COLS[bp]; if(!landscape) cols=Math.max(1,cols-1);
+    var portrait=window.innerHeight>window.innerWidth;
+    var cols=portrait?COLS_PORTRAIT[bp]:COLS_LANDSCAPE[bp];
     var gap=GAP[bp];
     var base=BASE[bp];
     var main=document.querySelector('.feed-main');
@@ -733,6 +741,13 @@ export async function generateShareAlbum(
     includeLive?: boolean
     welcomeMessage?: string
     carousel?: Array<{ src: string; type: 'image' | 'video'; poster?: string }>
+    /**
+     * 首页"可爱时光"用的月龄。必须由调用方按**全库**最早照片传入
+     * (lib/data/photos.ts 的 getPhotosStats):带筛选导出时若用子集算,
+     * "导出今年夏天"会印出远小于真实月龄的年龄发给亲戚。
+     * 未传时才退回按本次导出清单估算。
+     */
+    growthMonths?: number
   } = {},
 ): Promise<{ html: string; skipped: number }> {
   // skipped 由下方 failed 统计回填(2026-09-30:此前硬编码 0,丢图对用户完全静默)
@@ -810,9 +825,9 @@ export async function generateShareAlbum(
 
   if (failed > 0) console.warn(`[share-album] 共跳过 ${failed} 张无法读取的照片`)
 
-  // 统计页脚"可爱时光":最早拍摄日→生成时点,按完整月计(与首页同规则)
-  let growthMonths = 0
-  if (sorted.length > 0) {
+  // 统计页脚"可爱时光":优先用调用方给的全库月龄;缺失时才退回按导出清单估算
+  let growthMonths = opts.growthMonths ?? 0
+  if (opts.growthMonths == null && sorted.length > 0) {
     const dates = sorted.map((p) => new Date(p.exifDate || p.date).getTime()).filter((t) => !isNaN(t))
     if (dates.length > 0) {
       const first = new Date(Math.min(...dates))

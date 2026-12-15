@@ -120,13 +120,12 @@ const README = `溪溪成长影集 · 全量备份包
   2. 在项目根目录运行: npx tsx scripts/restore-backup.ts <解压目录>;
   3. 照片记录按 manifest.json 幂等重建,已有记录/文件自动跳过。
 
-  注意:中文名照片在 ZIP 内未置 UTF-8 标志位,用 Windows 资源管理器手动
-  解压可能出现乱码文件名——恢复脚本按 manifest 中的编码路径解码还原,
-  不受影响。请优先使用恢复脚本。
+  中文名照片已按 UTF-8 编码写入并置了 ZIP 的 UTF-8 标志位(bit 11),
+  Windows 资源管理器、7-Zip、unzip 都能正确还原出原始中文名。
 
-手动恢复(不推荐):
-  解压后把 photos/ _motionclips/ _videothumbs/ 拷回项目的 public/ 目录,
-  并把编码文件名(%XX)解码为原始中文名。
+手动恢复也可以:
+  解压后把 photos/ _motionclips/ _videothumbs/ 拷回项目的 public/ 目录。
+  文件名是解码后的原始名,不需要再做任何编码转换。
 
 说明:本备份不含登录凭据,恢复后请照常使用管理员账号。`
 
