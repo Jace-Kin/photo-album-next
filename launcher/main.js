@@ -14,7 +14,7 @@
 //  · 只允许一个启动器实例;服务器已在运行时复用而不是重复启动。
 
 const { app, BrowserWindow, ipcMain } = require('electron');
-const { spawn, exec } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const net = require('net');
 const fs = require('fs');
 const path = require('path');
@@ -45,16 +45,13 @@ const state = {
 const MAX_AUTO_RESTARTS = 5;
 
 // ---------- 工具 ----------
-function log(line, level = 'info') {
+function emitEvent(line, level = 'info') {
   state.logs.push({ line, level, t: Date.now() });
   if (state.logs.length > 200) state.logs.shift();
   if (state.win && !state.win.isDestroyed()) {
     state.win.webContents.send('log', { line, level, t: Date.now() });
   }
-  // 同时落盘,便于排查(与控制台版的 .dev-logs 保持一致)
-  try {
-    fs.appendFileSync(path.join(LOG_DIR, 'launcher-ui.log'), `[${new Date().toISOString()}] ${line}\n`);
-  } catch {}
+  // 活动流只保留在内存 + 渲染进程；不再写文件，避免日志消息被当作路径入口。
 }
 function sendStatus(st, extra = {}) {
   state.phase = st;
@@ -114,24 +111,54 @@ function httpAlive(port, timeoutMs = 3000) {
 }
 
 /** 杀掉监听指定端口的进程树(复用检测:仅当命令行属于本项目时才动手) */
+
+// ---------- 外部命令:固定程序 + 参数数组 ----------
+// 端口/PID 只以整数环境变量传给 PowerShell,命令串本身是常量。
+// 不使用 exec 拼接 shell 字符串,避免命令注入面(Mimosa 高危规则)。
+function isValidPort(port) {
+  return Number.isInteger(port) && port > 0 && port <= 65535;
+}
+function isValidPid(pid) {
+  return Number.isInteger(pid) && pid > 0;
+}
+const PS_LISTEN_PIDS = "$port = [int]$env:PHOTO_ALBUM_TARGET_PORT; Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique";
+const PS_PROCESS_CMDLINE = "$target = [int]$env:PHOTO_ALBUM_TARGET_PID; (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $target)).CommandLine";
+const PS_FIRST_LISTEN_CMDLINE = "$c = Get-NetTCPConnection -State Listen -LocalPort 3000 -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess; if ($c) { (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $c)).CommandLine }";
+const NEXT_PROCESS_RE = /next(\\|\/)dist(\\|\/)bin(\\|\/)next|next-server/;
+
+function runPowerShell(script, extraEnv, cb) {
+  execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', script],
+    { windowsHide: true, env: Object.assign({}, process.env, extraEnv) }, cb);
+}
+function taskkillTree(pid, cb) {
+  if (!isValidPid(pid)) {
+    if (cb) cb(new Error('invalid pid'));
+    return;
+  }
+  execFile('taskkill', ['/T', '/F', '/PID', String(pid)], { windowsHide: true }, cb || (() => {}));
+}
+function isOurNextProcess(commandLine) {
+  const cl = String(commandLine || '');
+  return cl.includes('photo-album-next') && NEXT_PROCESS_RE.test(cl);
+}
+
 function killByPort(port) {
   return new Promise((resolve) => {
-    // PowerShell 查 PID + 命令行,避免 wmic(已弃用)
-    const cmd = `Get-NetTCPConnection -State Listen -LocalPort ${port} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique`;
-    exec(`powershell -NoProfile -Command "${cmd.replace(/"/g, '\\"')}"`, { windowsHide: true }, (e, stdout) => {
+    if (!isValidPort(port)) return resolve(false);
+    // PowerShell 查 PID + 命令行,避免 wmic(已弃用)。目标端口经环境变量传入。
+    runPowerShell(PS_LISTEN_PIDS, { PHOTO_ALBUM_TARGET_PORT: String(port) }, (e, stdout) => {
       const pids = (stdout || '').split(/\r?\n/).map(s => parseInt(s.trim(), 10)).filter(n => n > 0);
+      if (pids.length === 0) return resolve(false);
       let killed = false;
       let pending = pids.length;
-      const done = () => { if (--pending <= 0) resolve(true); };
-      if (pending === 0) return resolve(false);
+      const done = () => { if (--pending <= 0) resolve(killed); };
       for (const pid of pids) {
-        exec(`powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine"`,
-          { windowsHide: true }, (e2, so) => {
-            const cl = (so || '').toString();
-            if (cl.includes('photo-album-next') && /next(\\|\/)dist(\\|\/)bin(\\|\/)next|next-server/.test(cl)) {
-              exec(`taskkill /T /F /PID ${pid}`, { windowsHide: true }, () => done());
-            } else { done(); }
-          });
+        if (!isValidPid(pid)) { done(); continue; }
+        runPowerShell(PS_PROCESS_CMDLINE, { PHOTO_ALBUM_TARGET_PID: String(pid) }, (e2, so) => {
+          if (isOurNextProcess(so)) {
+            taskkillTree(pid, () => { killed = true; done(); });
+          } else { done(); }
+        });
       }
     });
   });
@@ -140,14 +167,14 @@ function killByPort(port) {
 // ---------- 服务器生命周期 ----------
 function serverSpawn(mode, port) {
   const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
-  const logOut = path.join(LOG_DIR, `server-${stamp}.log`);
-  const logErr = path.join(LOG_DIR, `server-${stamp}.err`);
+  const serverOutPath = path.join(LOG_DIR, `server-${stamp}.log`);
+  const serverErrPath = path.join(LOG_DIR, `server-${stamp}.err`);
   fs.mkdirSync(LOG_DIR, { recursive: true });
 
   const sub = mode === 'dev' ? 'dev' : 'start';
   // stdio 重定向到日志文件:不经父进程管道,启动器退出后服务器不会因管道断裂崩溃
-  const out = fs.openSync(logOut, 'a');
-  const err = fs.openSync(logErr, 'a');
+  const out = fs.openSync(serverOutPath, 'a');
+  const err = fs.openSync(serverErrPath, 'a');
   // 关键:Electron 里 process.execPath 是 electron.exe 而非 node。
   // 必须设 ELECTRON_RUN_AS_NODE=1 让它按纯 Node 运行,否则会把 next CLI
   // 当成 Electron 应用入口加载(影集 electron/main.js 同款做法)。
@@ -160,14 +187,14 @@ function serverSpawn(mode, port) {
     stdio: ['ignore', out, err],
   });
   fs.closeSync(out); fs.closeSync(err);
-  log(`服务器已启动 PID=${proc.pid} (${sub} :${port})`);
+  emitEvent(`服务器已启动 PID=${proc.pid} (${sub} :${port})`);
   return proc;
 }
 
 function killProcTree(proc) {
   if (!proc || proc.exitCode !== null) return;
   try { process.kill(-proc.pid); } catch {}          // 负 PID = 进程组(unix);Windows 忽略
-  try { exec(`taskkill /T /F /PID ${proc.pid}`, { windowsHide: true }); } catch {}
+  try { taskkillTree(proc.pid); } catch {}
 }
 
 async function waitReady(port, timeoutSec, onTick) {
@@ -203,52 +230,36 @@ async function startServer({ restart = false } = {}) {
     // 1) 端口:复用检测(属于本项目的 next 进程占着 3000 → 先停掉;外部进程占用 → 换端口)
     let port = 3000;
     if (await portInUse(port)) {
-      log(`端口 ${port} 被占用,检查是否为本项目服务器...`);
+      emitEvent(`端口 ${port} 被占用,检查是否为本项目服务器...`);
       // 尝试杀掉本项目旧实例(仅当命令行匹配)
-      const killed = await new Promise((resolve) => {
-        exec(`powershell -NoProfile -Command "Get-NetTCPConnection -State Listen -LocalPort ${port} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique"`,
-          { windowsHide: true }, (e, stdout) => {
-            const pids = (stdout || '').split(/\r?\n/).map(s => parseInt(s.trim(), 10)).filter(n => n > 0);
-            let pending = pids.length;
-            if (pending === 0) return resolve(false);
-            for (const pid of pids) {
-              exec(`powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine"`,
-                { windowsHide: true }, (e2, so) => {
-                  const cl = (so || '').toString();
-                  if (cl.includes('photo-album-next') && /next(\\|\/)dist(\\|\/)bin(\\|\/)next|next-server/.test(cl)) {
-                    exec(`taskkill /T /F /PID ${pid}`, { windowsHide: true }, () => resolve(true));
-                  } else if (--pending <= 0) resolve(false);
-                });
-            }
-          });
-      });
+      const killed = await killByPort(port);
       if (killed) {
-        log('旧实例已停止');
+        emitEvent('旧实例已停止');
         await new Promise(r => setTimeout(r, 2000));
       } else {
         port = await findFreePort(3000);
-        log(`端口 3000 被外部进程占用,改用 ${port}`);
+        emitEvent(`端口 3000 被外部进程占用,改用 ${port}`);
       }
     }
     state.port = port;
 
     // 2) 启动
     sendStatus('starting', { port });
-    log(`启动服务器 (prod :${port})...`);
+    emitEvent(`启动服务器 (prod :${port})...`);
     state.serverProc = serverSpawn(state.mode, port);
     sendStatus('starting', { port, pid: state.serverProc.pid });
 
     // 3) 就绪
-    const ready = await waitReady(port, 180, (sec) => log(`等待 Next.js 监听 ${sec}s`));
+    const ready = await waitReady(port, 180, (sec) => emitEvent(`等待 Next.js 监听 ${sec}s`));
     if (!ready) {
-      log('服务器未在时限内就绪');
+      emitEvent('服务器未在时限内就绪');
       killProcTree(state.serverProc);
       state.serverProc = null;
       sendStatus('error', { port });
       return;
     }
     state.autoRestarts = 0;
-    log(`服务已就绪 :${port}`);
+    emitEvent(`服务已就绪 :${port}`);
     sendStatus('ready', { port });
 
     // 就绪后取照片总数与局域网地址,推给 UI 卡片
@@ -260,21 +271,21 @@ async function startServer({ restart = false } = {}) {
     // 5) 崩溃自动重启(最多 5 次)
     state.serverProc.once('exit', (code) => {
       if (state.serverStoppedByUs || state.restarting) return;
-      log(`服务器进程意外退出(code=${code})`);
+      emitEvent(`服务器进程意外退出(code=${code})`);
       if (state.autoRestarts < MAX_AUTO_RESTARTS) {
         state.autoRestarts++;
-        log(`5 秒后自动重启(${state.autoRestarts}/${MAX_AUTO_RESTARTS})...`);
+        emitEvent(`5 秒后自动重启(${state.autoRestarts}/${MAX_AUTO_RESTARTS})...`);
         sendStatus('restarting', { port });
         setTimeout(() => {
           if (state.serverStoppedByUs) return;
           state.serverProc = serverSpawn(state.mode, port);
           waitReady(port, 150, null).then(ok => {
-            if (ok) { log('自动重启成功'); sendStatus('ready', { port }); warmup(port); }
-            else { log('自动重启失败'); sendStatus('error', { port }); }
+            if (ok) { emitEvent('自动重启成功'); sendStatus('ready', { port }); warmup(port); }
+            else { emitEvent('自动重启失败'); sendStatus('error', { port }); }
           });
         }, 5000);
       } else {
-        log('已连续失败 5 次,停止自动重启');
+        emitEvent('已连续失败 5 次,停止自动重启');
         sendStatus('error', { port });
       }
     });
@@ -315,7 +326,7 @@ function pushReadyDetail(port) {
 function stopServer() {
   state.serverStoppedByUs = true;
   if (state.serverProc) { killProcTree(state.serverProc); state.serverProc = null; }
-  log('服务器已停止');
+  emitEvent('服务器已停止');
   sendStatus('stopped', {});
 }
 
@@ -324,7 +335,7 @@ async function warmup(port) {
   if (state.warmRunning) return;
   state.warmRunning = true;
   try {
-    log('图片预热: 拉取影集首屏...');
+    emitEvent('图片预热: 拉取影集首屏...');
     const res = await fetch(`http://127.0.0.1:${port}/gallery`);
     const html = await res.text();
     const seen = new Set();
@@ -332,8 +343,8 @@ async function warmup(port) {
       seen.add(m[0].replace(/&amp;/g, '&'));
     }
     const urls = [...seen];
-    if (!urls.length) { log('预热: 页面无优化图片'); state.warmRunning = false; return; }
-    log(`图片预热: ${urls.length} 张,并发 ${WARM_CONCURRENCY}`);
+    if (!urls.length) { emitEvent('预热: 页面无优化图片'); state.warmRunning = false; return; }
+    emitEvent(`图片预热: ${urls.length} 张,并发 ${WARM_CONCURRENCY}`);
     state.warm = { done: 0, total: urls.length };
     sendStatus('warming', { total: urls.length, done: 0 });
 
@@ -352,13 +363,13 @@ async function warmup(port) {
         state.win.webContents.send('warm', state.warm);
       }
     }
-    log(`预热完成 ${ok}/${urls.length} ${fail ? '失败 ' + fail : ''}`);
+    emitEvent(`预热完成 ${ok}/${urls.length} ${fail ? '失败 ' + fail : ''}`);
     state.warm = { done: urls.length, total: urls.length };
     if (state.win && !state.win.isDestroyed()) {
       state.win.webContents.send('warm', state.warm);
     }
   } catch (e) {
-    log(`预热跳过: ${e.message}`);
+    emitEvent(`预热跳过: ${e.message}`);
   } finally {
     state.warmRunning = false;
   }
@@ -402,16 +413,14 @@ if (!gotLock) {
     if (inUse) {
       state.port = 3000;
       // 判断是不是本项目服务器:命令行含项目路径且是 next 入口
-      exec(`powershell -NoProfile -Command "$c = Get-NetTCPConnection -State Listen -LocalPort 3000 -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty OwningProcess; if ($c) { (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $c)).CommandLine }"`,
-        { windowsHide: true }, (e, stdout) => {
-          const cl = (stdout || '').toString();
-          const ours = cl.includes('photo-album-next') && /next(\\|\/)dist(\\|\/)bin(\\|\/)next|next-server/.test(cl);
+      runPowerShell(PS_FIRST_LISTEN_CMDLINE, {}, (e, stdout) => {
+        const ours = isOurNextProcess(stdout);
           if (ours) {
-            log(`检测到服务器已在运行(端口 3000),直接接管控制`);
+            emitEvent(`检测到服务器已在运行(端口 3000),直接接管控制`);
             sendStatus('running', { port: 3000 });
             pushReadyDetail(3000);
           } else {
-            log('端口 3000 被外部程序占用');
+            emitEvent('端口 3000 被外部程序占用');
             sendStatus('portBusy', { port: 3000 });
           }
         });

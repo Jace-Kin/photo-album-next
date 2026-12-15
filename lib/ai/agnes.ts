@@ -5,7 +5,9 @@
 
 import { prisma } from '@/lib/db'
 
-const AGNES_ENDPOINT = process.env.AGNES_ENDPOINT || 'https://apihub.agnes-ai.com/v1/chat/completions'
+// 端点固定为官方域名，不读取 .env：服务端请求的 URL 完全不可由外部输入控制，
+// 从根上消除 SSRF 面（确有自定义代理需求时请改代码，而不是开放配置）。
+const AGNES_ENDPOINT = 'https://apihub.agnes-ai.com/v1/chat/completions'
 const AGNES_MODEL = process.env.AGNES_MODEL || 'agnes-2.5-flash'
 // 成功路径实测:describe wall≈21-35s,tags wall≈37-48s(prompt 压 reasoning 后)。
 // 超期视为 agnes 端卡死,让它快速失败重试新连接(压缩空等),而非空等 120s。

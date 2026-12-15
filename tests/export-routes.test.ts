@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { promises as fs } from 'fs'
 import path from 'path'
-import { testFixtureAbsDir } from '@/lib/test-fixtures'
+import { testFixturePath } from '@/lib/test-fixtures'
 
 // 导出路由路径解析回归测试(2026-09-30 实机走查发现):
 // 三个导出路由曾用 path.join(public, webPath) 解析磁盘路径,而 webPath 里的
@@ -56,10 +56,9 @@ describe('导出路由:web 路径必须解码成磁盘真实路径', () => {
   beforeEach(() => { capturedAbsPathOf.fn = null })
 
   it('album/book/video 三路由对编码中文名路径均解析到真实文件', async () => {
-    const dir = testFixtureAbsDir()
     const name = '微信图片_fixture.jpg'
     const rel = path.join('__test-fixtures__', 'photos', name)
-    const abs = path.join(dir, 'photos', name)
+    const abs = testFixturePath('photos', name)
     await fs.mkdir(path.dirname(abs), { recursive: true })
     await fs.writeFile(abs, 'fixture-bytes')
     // 库里的 path 是编码形态(与上传路由一致)

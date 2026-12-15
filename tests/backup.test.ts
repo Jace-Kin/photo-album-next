@@ -9,7 +9,7 @@ import {
   type BackupEntry,
   type BackupManifest,
 } from '@/lib/export/backup'
-import { testFixtureAbsDir } from '@/lib/test-fixtures'
+import { testFixtureAbsDir, testFixturePath } from '@/lib/test-fixtures'
 import type { Photo } from '@/types'
 
 // 全量备份包契约测试
@@ -46,7 +46,7 @@ const encodedWebOf = (rel: string) => `/__test-fixtures__/${rel.split('/').map(e
 
 beforeAll(async () => {
   for (const f of FIXTURES) {
-    const abs = path.join(FIXTURE_DIR, f)
+    const abs = testFixturePath(f)
     await fs.mkdir(path.dirname(abs), { recursive: true })
     await fs.writeFile(abs, 'fixture').catch(() => {})
   }

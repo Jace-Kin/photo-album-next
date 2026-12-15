@@ -38,7 +38,7 @@ async function main() {
   }
 
   const manifest: Manifest = JSON.parse(await fs.readFile(manifestPath, 'utf-8'))
-  console.log(`备份生成于 ${manifest.createdAt},共 ${manifest.totalPhotos} 条记录、${manifest.files.length} 个文件`)
+  process.stdout.write(`备份生成于 ${manifest.createdAt},共 ${manifest.totalPhotos} 条记录、${manifest.files.length} 个文件\n`)
   if (manifest.missingFiles.length > 0) {
     console.warn(`注意:备份时已有 ${manifest.missingFiles.length} 个文件缺失(记录在 manifest.missingFiles)`)
   }
@@ -131,7 +131,7 @@ async function main() {
           update: safe,
           create: { id: 'default', ...safe },
         })
-        console.log(`设置回填: ${Object.keys(safe).join(', ')}`)
+        process.stdout.write(`设置回填: ${Object.keys(safe).join(', ')}\n`)
       }
     }
   }

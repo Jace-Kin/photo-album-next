@@ -4,10 +4,18 @@ function github() {
   const OAUTH_URL = 'https://github.com/login/oauth';
   const API_URL = 'https://api.github.com';
 
-  // 安全审计说明:client_id/client_secret 是上游 Listen1 开源项目公开的 OAuth 应用凭据,
-  // 桌面 OAuth 场景本就随客户端分发,非本项目私有密钥,无需轮换。
-  const client_id = 'e099a4803bb1e2e773a3';
-  const client_secret = '81fbfc45c65af8c0fbf2b4dae6f23f22e656cfb8';
+  // GitHub OAuth 凭据不再硬编码在仓库中。运行时可从 localStorage 的
+  // listen1_credentials.github 读取（{ clientId, clientSecret }）；未配置时相关功能自动不可用。
+  const storedCredentials = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('listen1_credentials') || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  })();
+  const githubCredentials = storedCredentials.github || {};
+  const client_id = githubCredentials.clientId || '';
+  const client_secret = githubCredentials.clientSecret || '';
 
   const GithubAPI = axios.create({
     baseURL: API_URL,

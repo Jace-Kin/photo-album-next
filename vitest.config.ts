@@ -19,6 +19,8 @@ export default defineConfig({
     pool: 'threads',
     include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
     globalSetup: ['tests/global-setup.ts'],
+    // Node 26 的全局 localStorage 在未传 --localstorage-file 时不可用，补一个内存实现
+    setupFiles: ['tests/setup-localstorage.ts'],
     globals: false,
     testTimeout: 30_000,
     hookTimeout: 30_000,

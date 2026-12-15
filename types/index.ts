@@ -12,6 +12,9 @@ export interface Photo {
   createdAt: Date
   updatedAt: Date
   type?: 'image' | 'video'
+  // 可选原图尺寸：真实数据由同步/上传写入；demo 数据用于首页拼图选择横竖比例。
+  width?: number | null
+  height?: number | null
   thumbnailPath?: string | null
   livePhotoVideoPath?: string | null
   dateModified?: boolean

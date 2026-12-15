@@ -6,6 +6,12 @@ import { startSlow } from '@/lib/utils/slow-log'
 import { Suspense } from 'react'
 import type { Photo } from '@/types'
 import GalleryClient from '@/components/gallery/GalleryClient'
+import DemoBanner from '@/components/demo/DemoBanner'
+import {
+  isDemoMode,
+  getDemoPhotos,
+  getDemoCarouselItems,
+} from '@/lib/demo'
 
 // force-dynamic:与 /home 同理——照片/轮播可被后台编辑与磁盘同步随时改变,
 // 静态预渲染会在构建时把 Suspense 边界烙成空壳(x-nextjs-prerender),
@@ -14,6 +20,22 @@ import GalleryClient from '@/components/gallery/GalleryClient'
 export const dynamic = 'force-dynamic'
 
 export default async function GalleryPage() {
+  // demo 模式：不触发磁盘同步、不查数据库，示例照片与真实相册完全隔离。
+  if (isDemoMode()) {
+    return (
+      <>
+        <Suspense>
+          <GalleryClient
+            initialPhotos={getDemoPhotos()}
+            initialCarouselItems={getDemoCarouselItems()}
+            demoMode
+          />
+        </Suspense>
+        <DemoBanner />
+      </>
+    )
+  }
+
   const slow = startSlow('GET /gallery')
   // 磁盘同步移出渲染关键路径(2026-09-30):慢盘实测全量扫盘 ~7.8s,原实现
   // 让每个访问者都在首字节前干等;改为后台触发 + 完成后 revalidate,

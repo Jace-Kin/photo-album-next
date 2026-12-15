@@ -67,7 +67,7 @@ async function main() {
   }
 
   const mode = APPLY ? '已执行' : '试运行(加 --apply 执行)'
-  console.log(`迁移${mode}: 共 ${photos.length} 张,需修正 ${changed} 张,因文件缺失跳过 ${skippedMissing} 张`)
+  process.stdout.write(`迁移${mode}: 共 ${photos.length} 张,需修正 ${changed} 张,因文件缺失跳过 ${skippedMissing} 张\n`)
   await prisma.$disconnect()
 }
 

@@ -39,9 +39,11 @@ import type { Photo } from '@/types'
 interface GalleryClientProps {
   initialPhotos: Photo[]
   initialCarouselItems: CarouselItem[]
+  // demo 模式：示例照片不在数据库里，任何编辑/上传/删除入口都必须关闭。
+  demoMode?: boolean
 }
 
-export default function GalleryClient({ initialPhotos, initialCarouselItems }: GalleryClientProps) {
+export default function GalleryClient({ initialPhotos, initialCarouselItems, demoMode = false }: GalleryClientProps) {
   const router = useRouter()
   const {
     isWelcomePage,
@@ -136,11 +138,14 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
   }, [isWelcomePage, setIsWelcomePage, ])
 
   useEffect(() => {
-    setIsReadOnly(isReadOnlyMode())
-  }, [])
+    // demo 模式强制只读：示例照片没有对应的数据库行，写接口一律不可用。
+    setIsReadOnly(isReadOnlyMode() || demoMode)
+  }, [demoMode])
 
   // Fetch custom welcome message from API
   useEffect(() => {
+    // demo 模式不读数据库设置，避免无库环境下产生无意义的 500 请求。
+    if (demoMode) return
     fetch(`/api/settings/welcome`)
       .then(res => res.json())
       .then(data => {
@@ -149,7 +154,7 @@ export default function GalleryClient({ initialPhotos, initialCarouselItems }: G
         }
       })
       .catch(err => console.error("Failed to fetch welcome message:", err))
-  }, [])
+  }, [demoMode])
 
   // 编辑态不同步 prop→state,避免拖拽/删除中途被刷新覆盖;非编辑态采用服务器最新数据,
   // 修复此前 router.refresh() 后 state 不更新的隐性缺陷(上传/删除/封面轮询都依赖此)。

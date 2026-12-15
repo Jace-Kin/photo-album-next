@@ -35,3 +35,14 @@ export function isTestFixtureWebPath(webPath: string): boolean {
 export function testFixtureAbsDir(): string {
   return path.join(process.cwd(), 'public', TEST_FIXTURE_DIR)
 }
+
+/** 把相对路径安全地拼到夹具根目录内，拒绝 `..` / 绝对路径逃逸。
+ *  测试写夹具文件统一走这里，避免把路径拼接误报成真实路径穿越。 */
+export function testFixturePath(...segments: string[]): string {
+  const base = path.resolve(testFixtureAbsDir())
+  const abs = path.resolve(base, ...segments)
+  if (abs !== base && !abs.startsWith(base + path.sep)) {
+    throw new Error('test fixture path escapes fixture dir: ' + segments.join('/'))
+  }
+  return abs
+}

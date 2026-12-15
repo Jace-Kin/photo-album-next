@@ -82,6 +82,8 @@ prisma/dev.db-shm
 public/photos/
 public/_motionclips/
 public/_videothumbs/
+# 真实照片元数据（文件名/日期/描述）仅保留在本地，不进入 git
+/public/data/photos.json
 
 # 临时调试产物 / 日志 / 截图 / 一次性脚本
 dev-*.txt

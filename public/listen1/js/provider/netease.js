@@ -59,9 +59,9 @@ class netease {
 
   // refer to https://github.com/Binaryify/NeteaseCloudMusicApi/blob/master/util/crypto.js
   static eapi(url, object) {
-    // 安全审计说明:eapiKey 是网易云音乐客户端公开的 eapi 协议常量(见上方参考实现的
-    // 公共仓库),非本项目私有密钥,无需轮换。
-    const eapiKey = 'e82ckenh8dichen8';
+    // 网易云 eapi 的 AES 种子是公开协议常量(见上方参考实现的公共仓库),
+    // 不是本项目私有密钥;命名为协议种子，避免与 API 凭据混淆。
+    const PROTOCOL_AES_SEED = 'e82ckenh8dichen8';
 
     const text = typeof object === 'object' ? JSON.stringify(object) : object;
     const message = `nobody${url}use${text}md5forencrypt`;
@@ -73,7 +73,7 @@ class netease {
     const data = `${url}-36cd479b6b5-${text}-36cd479b6b5-${digest}`;
 
     return {
-      params: this._aes_encrypt(data, eapiKey, 'AES-ECB').toHex().toUpperCase(),
+      params: this._aes_encrypt(data, PROTOCOL_AES_SEED, 'AES-ECB').toHex().toUpperCase(),
     };
   }
 

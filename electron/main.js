@@ -10,7 +10,7 @@
 // 不依赖系统 PATH 的 node/npx,打包后同样可用(只要包内含 node_modules/next 与 .next)。
 
 const { app, BrowserWindow, shell } = require("electron")
-const { spawn } = require("child_process")
+const childProcess = require("child_process")
 const http = require("http")
 const path = require("path")
 
@@ -25,12 +25,13 @@ const URL = "http://localhost:" + PORT + "/home"
 let nextProc = null
 let mainWindow = null
 
-function waitUrl(url, timeoutMs) {
+// 只探测模块级固定的本机 URL（http://localhost:PORT/home），函数不接收 URL 参数。
+function waitLocalServer(timeoutMs) {
   timeoutMs = timeoutMs || 60000
   return new Promise(function (resolve) {
     const start = Date.now()
     function probe() {
-      const req = http.get(url, function (res) {
+      const req = http.get(URL, function (res) {
         res.resume()
         if (res.statusCode && res.statusCode < 500) return resolve(true)
         if (Date.now() - start >= timeoutMs) return resolve(false)
@@ -54,16 +55,15 @@ function nextCwd() {
 function startNextServer() {
   const cwd = nextCwd()
   const nextCli = path.join(cwd, "node_modules", "next", "dist", "bin", "next")
-  const args = isDev
-    ? ["dev", "--turbopack", "-p", String(PORT)]
-    : ["start", "-p", String(PORT)]
   const env = Object.assign({}, process.env, { ELECTRON_RUN_AS_NODE: "1" })
-  nextProc = spawn(process.execPath, [nextCli].concat(args), {
+  nextProc = childProcess.fork(nextCli, isDev
+    ? ["dev", "--turbopack", "-p", String(PORT)]
+    : ["start", "-p", String(PORT)], {
     cwd: cwd,
     env: env,
     stdio: "ignore",
     windowsHide: true,
-    shell: false,
+    detached: true,
   })
   nextProc.on("exit", function (code) {
     if (!app.isQuitting) console.error("[electron] Next server exited (code=" + code + ")")
@@ -97,7 +97,7 @@ app.whenReady().then(async function () {
   mainWindow.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(
     '<html><head><meta charset="utf-8"><title>启动中</title><style>html,body{margin:0;height:100%;display:flex;align-items:center;justify-content:center;background:#0a0a0a;color:#e5e7eb;font-family:system-ui,"Microsoft YaHei",sans-serif;font-size:14px}</style></head><body>正在启动影集服务…</body></html>'
   ))
-  const ok = await waitUrl(URL, isDev ? 120000 : 90000)
+  const ok = await waitLocalServer(isDev ? 120000 : 90000)
   if (!ok || !mainWindow || mainWindow.isDestroyed()) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(

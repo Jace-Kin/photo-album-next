@@ -32,12 +32,37 @@ cp .env.example .env
 # 3. 初始化数据库
 npm run db:generate
 npm run db:push          # 或 npm run db:migrate 做带版本的迁移
-npm run db:seed          # 首次运行，播种管理员账号与默认设置
+npx tsx scripts/set-admin-password.ts <你的密码>   # 首次运行：创建管理员账号
 
 # 4. 启动开发服务器
 npm run dev
 # 打开 http://localhost:3000
 ```
+
+### 演示模式（公开仓库 / 无照片环境）
+
+本仓库只包含代码与 `public/demo/` 下的 CC0 示例素材。真实照片、SQLite 数据库、
+真实照片元数据（含私人描述）全部在 `.gitignore` 中，不会进入 git：
+
+| 本地真实数据 | 仓库内示例数据 |
+|------|------|
+| `public/photos/`（照片/视频） | `public/demo/photos/`（100 张 CC0 示例） |
+| `prisma/dev.db`（SQLite） | 无（demo 不查库） |
+| `public/data/photos.json`（真实元数据） | `public/data/photos.demo.json`（脱敏示例） |
+
+没有照片时，用 demo 模式启动即可看到完整界面：
+
+```bash
+# Git Bash / macOS / Linux
+DEMO_MODE=1 npm run dev
+
+# PowerShell
+$env:DEMO_MODE='1'; npm run dev
+```
+
+demo 模式下 `/home`、`/gallery` 只读、完全跳过 SQLite 与磁盘同步，编辑/上传/删除入口
+自动隐藏；示例素材的作者、许可证与原始链接见 `public/demo/CREDITS.md`（全部为 CC0 1.0）。
+真实使用时把照片放回 `public/photos/`，不设 `DEMO_MODE` 启动即可。
 
 ### 环境变量
 
@@ -189,15 +214,22 @@ components/
   music/            # 音乐播放器（Listen1 iframe 桥接）
   share/            # 分享链接生成
   filter/           # 标签/日期筛选
+  demo/             # demo 模式横幅
 lib/
   session.ts        # HMAC 会话令牌签发与验签
   auth.ts           # 鉴权判定（本机放行 / 公网验签）
   services/         # 业务逻辑（photos、motion、sync、thumbnail）
+  demo/             # demo 模式数据源（示例 Photo / Carousel / Stats）
   tunnel-service.ts  # ngrok / cloudflared 隧道管理
+public/
+  photos/           # 真实照片（gitignored，仅本地）
+  demo/photos/      # CC0 示例素材（入库）
+  data/photos.json  # 真实照片元数据（gitignored，仅本地）
+  data/photos.demo.json  # 脱敏示例数据（入库）
 prisma/
   schema.prisma     # 数据模型（Photo / Tag / PhotoTag / ShareLink / Settings / DeletedPhoto）
-  seed.ts           # 初始数据
-scripts/            # 工具脚本（密码设置、备份恢复、完整性自检、保护文件校验）
+  migrate-from-json.ts  # 旧版 photos.json → SQLite 的一次性迁移脚本
+scripts/            # 工具脚本（密码设置、备份恢复、完整性自检、保护文件校验、demo 素材管线）
 e2e/                # Playwright E2E
 tests/              # Vitest 单元测试
 start-site.cmd / start-site.ps1  # 一键启动器（受保护，严禁修改）
