@@ -1,0 +1,10 @@
+{
+  "name": "photo-album-demo-static",
+  "private": true,
+  "version": "1.0.0",
+  "description": "GitHub Pages static demo built from the real Next.js components.",
+  "scripts": {
+    "prepare-assets": "node prepare-assets.mjs",
+    "build": "node ../node_modules/next/dist/bin/next build"
+  }
+}

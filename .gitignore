@@ -85,6 +85,12 @@ public/_videothumbs/
 # 真实照片元数据（文件名/日期/描述）仅保留在本地，不进入 git
 /public/data/photos.json
 
+# GitHub Pages 静态 demo 生成物（共享组件构建，不入库）
+/demo-static/.next/
+/demo-static/out/
+/demo-static/public/
+/demo-static/next-env.d.ts
+
 # 临时调试产物 / 日志 / 截图 / 一次性脚本
 dev-*.txt
 build_out*.txt

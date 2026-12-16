@@ -1,0 +1,6 @@
+@import "../../app/globals.css";
+
+/* Tailwind 4 会以本文件所在目录为基准扫描；把真实组件/逻辑都显式纳入。 */
+@source "../../components/**/*.{ts,tsx}";
+@source "../../lib/**/*.{ts,tsx}";
+@source "../app/**/*.{ts,tsx}";

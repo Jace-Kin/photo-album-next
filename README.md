@@ -8,7 +8,7 @@ GitHub Pages 静态演示（不需要安装、不含真实照片）：
 
 **https://jace-kin.github.io/photo-album-next/**
 
-入口是仓库根目录的 `index.html`，读取 `public/data/photos.demo.json` 与 `public/demo/photos/` 的 100 张 CC0 示例图，支持标签筛选、搜索、瀑布流与灯箱。GitHub Pages 源设置为 `master` 根目录，`.nojekyll` 关闭 Jekyll 处理。真实相册仍需本地运行（见下文）。
+入口是 `demo-static/`：它用 **与主站完全相同的 `WelcomeClient` / `GalleryClient` / header / 模态 / Tailwind 样式**做 Next.js 静态导出，只把数据换成 `public/data/photos.demo.json` 与 `public/demo/photos/` 的 100 张 CC0 示例图；服务端 action 用 `demo-static/mocks/` 的 no-op 替身。GitHub Actions 在每次 push 到 `master` 时自动构建并部署到 Pages，因此主站前端更新后 demo 会自动保持一致。真实相册仍需本地运行（见下文）。
 
 ## 技术栈
 
@@ -210,11 +210,15 @@ npm run db:migrate    # 生成并应用增量迁移,SQL 入库可追溯、可在
 ## 项目结构
 
 ```
-index.html          # GitHub Pages 静态 demo 入口（读取 public/data/photos.demo.json）
+demo-static/        # GitHub Pages 静态导出：复用主站组件，仅替换 demo 数据
+  app/              # 首页 / 画廊静态页面（import @/components 真实组件）
+  mocks/            # 静态 demo 的 server-action no-op 替身
+  prepare-assets.mjs# 只复制 demo 素材到静态产物，绝不复制真实照片
+.github/workflows/pages.yml  # push 到 master 自动构建并部署 Pages
 app/
   api/              # 后端路由（photos CRUD、auth、AI、export、collage、tunnel、listen1 音乐代理）
   gallery/          # 影集页
-  page.tsx          # 首页（欢迎页 + 轮播）
+  home/             # 首页（欢迎页 + 轮播）
 components/
   gallery/          # 照片网格、模态、流式加载
   editor/           # 上传与编辑面板
