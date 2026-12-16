@@ -17,10 +17,10 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: '溪溪成长影集 · Demo',
-    template: '%s | 溪溪成长影集 Demo',
+    default: '溪溪成长影集',
+    template: '%s | 溪溪成长影集',
   },
-  description: '溪溪成长影集静态演示：复用真实前端组件，仅照片替换为 CC0 示例素材。',
+  description: '记录溪溪成长的每一个珍贵瞬间',
   manifest: `${BASE}/manifest.json`,
   icons: { icon: `${BASE}/icon.svg` },
 }
