@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>溪溪成长影集 · 在线 Demo</title>
+  <link rel="icon" href="./app/icon.svg" type="image/svg+xml" />
+  <meta name="description" content="溪溪成长影集静态演示：100 张 CC0 示例照片，真实照片不入库。" />
+  <meta property="og:title" content="溪溪成长影集 · 在线 Demo" />
+  <meta property="og:description" content="100 张 CC0 示例照片的静态相册演示。真实照片仅保存在作者本机。" />
+  <meta property="og:image" content="./public/demo/photos/demo-001.jpg" />
+  <style>
+    :root {
+      --bg: #f0efeb;
+      --bg-deep: #e8e4dd;
+      --card: #fffdf9;
+      --ink: #2c2724;
+      --muted: #7b726c;
+      --line: rgba(44, 39, 36, 0.1);
+      --accent: #c97f7d;
+      --accent-soft: #f5b8b7;
+      --accent-ink: #8d4f4d;
+      --shadow: 0 18px 50px rgba(74, 58, 48, 0.12);
+      --shadow-soft: 0 8px 24px rgba(74, 58, 48, 0.08);
+      --radius: 18px;
+      --serif: "Songti SC", "Noto Serif SC", "STSong", Georgia, "Times New Roman", serif;
+      --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    img { display: block; max-width: 100%; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; }
+    [hidden] { display: none !important; }
+    ::selection { background: var(--accent-soft); color: #3a2322; }
+
+    .skip-link {
+      position: absolute; left: 16px; top: -60px; z-index: 200;
+      background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 999px;
+      text-decoration: none; transition: top .2s;
+    }
+    .skip-link:focus { top: 16px; }
+
+    /* ---------- Hero ---------- */
+    .hero {
+      position: relative;
+      min-height: 92vh;
+      padding: 26px clamp(18px, 5vw, 72px) 64px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background:
+        radial-gradient(900px 520px at 82% 8%, rgba(245, 184, 183, 0.38), transparent 62%),
+        radial-gradient(700px 480px at 8% 90%, rgba(201, 127, 125, 0.14), transparent 60%),
+        linear-gradient(180deg, #f6f3ee 0%, var(--bg) 58%, var(--bg-deep) 100%);
+    }
+    .hero::after {
+      content: "";
+      position: absolute; inset: auto 0 0 0; height: 120px;
+      background: linear-gradient(180deg, transparent, var(--bg));
+      pointer-events: none;
+    }
+    .nav {
+      position: relative; z-index: 2;
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: 10px;
+      font-weight: 650; letter-spacing: .08em; text-decoration: none;
+    }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: radial-gradient(circle at 35% 30%, #fff, var(--accent-soft) 62%, var(--accent));
+      box-shadow: 0 4px 12px rgba(201, 127, 125, 0.32);
+      font-size: 15px;
+    }
+    .nav-links { display: flex; align-items: center; gap: 22px; font-size: 13.5px; color: var(--muted); }
+    .nav-links a { text-decoration: none; transition: color .2s; }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-links .ghost {
+      padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px;
+      background: rgba(255, 255, 255, 0.42); color: var(--ink);
+    }
+
+    .hero-grid {
+      position: relative; z-index: 1;
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+      align-items: center;
+      gap: clamp(30px, 5vw, 76px);
+      padding-top: clamp(34px, 6vh, 84px);
+    }
+    .eyebrow {
+      margin: 0 0 16px;
+      color: var(--accent-ink);
+      font-size: 12px;
+      letter-spacing: .28em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: clamp(48px, 7.6vw, 104px);
+      line-height: 1.03;
+      letter-spacing: .02em;
+      font-weight: 600;
+      text-wrap: balance;
+    }
+    .lede {
+      max-width: 32em;
+      margin: 24px 0 0;
+      color: var(--muted);
+      font-size: clamp(15px, 1.4vw, 18px);
+      line-height: 1.9;
+    }
+    .stats {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px;
+      margin: 30px 0 0;
+      font-size: 13.5px; color: var(--muted);
+    }
+    .stats strong { color: var(--ink); font-size: 19px; font-weight: 650; }
+    .stats .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--accent); }
+    .hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 34px; }
+    .cta {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 13px 22px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: #fffdf9;
+      text-decoration: none;
+      font-size: 14px; font-weight: 600;
+      box-shadow: 0 10px 26px rgba(44, 39, 36, 0.24);
+      transition: transform .2s, box-shadow .2s, background .2s;
+    }
+    .cta:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(44, 39, 36, 0.28); background: #3a3330; }
+    .cta .arrow { transition: transform .2s; }
+    .cta:hover .arrow { transform: translateX(3px); }
+    .link-soft { color: var(--muted); font-size: 13.5px; text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+    .link-soft:hover { color: var(--ink); border-color: var(--ink); }
+
+    .collage {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-auto-rows: clamp(92px, 12vw, 148px);
+      gap: clamp(10px, 1.4vw, 18px);
+      padding: 18px;
+      transform: rotate(-1.2deg);
+    }
+    .collage::before {
+      content: "";
+      position: absolute; inset: 2% -4% -4% 4%;
+      border-radius: 40px;
+      background: linear-gradient(145deg, rgba(245, 184, 183, 0.34), rgba(255, 253, 249, 0.1));
+      filter: blur(4px);
+      z-index: -1;
+    }
+    .tile {
+      position: relative;
+      overflow: hidden;
+      border-radius: 16px;
+      background: #ddd6cd;
+      box-shadow: var(--shadow-soft);
+      border: 4px solid rgba(255, 253, 249, 0.94);
+    }
+    .tile img { width: 100%; height: 100%; object-fit: cover; }
+    .tile:nth-child(1) { grid-row: span 2; transform: rotate(-2.4deg); }
+    .tile:nth-child(2) { transform: rotate(1.6deg); }
+    .tile:nth-child(3) { transform: rotate(-1deg); }
+    .tile:nth-child(4) { transform: rotate(1.2deg); }
+    .tile:nth-child(5) { grid-row: span 2; transform: rotate(2deg); }
+    .tile:nth-child(6) { transform: rotate(-1.8deg); }
+    .collage-note {
+      position: absolute; right: 10px; bottom: -28px;
+      font-size: 11px; letter-spacing: .12em; color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .scroll-cue {
+      position: relative; z-index: 1;
+      display: inline-flex; align-items: center; gap: 10px;
+      margin-top: clamp(20px, 4vh, 44px);
+      color: var(--muted); font-size: 12px; letter-spacing: .14em;
+      text-decoration: none;
+    }
+    .scroll-cue::before {
+      content: ""; width: 1px; height: 34px;
+      background: linear-gradient(var(--accent), transparent);
+    }
+
+    /* ---------- Gallery ---------- */
+    main { padding-bottom: 90px; }
+    .section-head {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 24px clamp(16px, 4vw, 64px) 6px;
+      display: flex; align-items: end; justify-content: space-between; gap: 24px;
+    }
+    .section-head h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: clamp(28px, 3.4vw, 44px);
+      font-weight: 600;
+      letter-spacing: .04em;
+    }
+    .section-head p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; }
+
+    .toolbar {
+      position: sticky; top: 0; z-index: 40;
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 14px clamp(16px, 4vw, 64px);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+      background: linear-gradient(180deg, rgba(240, 239, 235, 0.94), rgba(240, 239, 235, 0.78));
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid transparent;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .toolbar.stuck { border-color: var(--line); box-shadow: 0 8px 30px rgba(74, 58, 48, 0.06); }
+    .search {
+      flex: 1 1 220px;
+      min-width: 180px;
+      display: flex; align-items: center; gap: 9px;
+      padding: 10px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(255, 253, 249, 0.86);
+      color: var(--muted);
+    }
+    .search input {
+      flex: 1; min-width: 0;
+      border: 0; outline: 0; background: transparent; color: var(--ink);
+      font-size: 13.5px;
+    }
+    .search input::placeholder { color: #a49a93; }
+    .search svg { flex: none; opacity: .6; }
+
+    .tags { display: flex; flex-wrap: wrap; gap: 7px; }
+    .tag-chip {
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(255, 253, 249, 0.6);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1;
+      transition: background .2s, color .2s, border-color .2s;
+    }
+    .tag-chip:hover { color: var(--ink); border-color: rgba(44, 39, 36, 0.24); }
+    .tag-chip[aria-pressed="true"] {
+      background: var(--ink); color: #fffdf9; border-color: var(--ink);
+    }
+    .result-count { margin-left: auto; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+
+    .masonry {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 18px clamp(16px, 4vw, 64px) 0;
+      columns: 4;
+      column-gap: 18px;
+    }
+    .card {
+      position: relative;
+      display: block;
+      width: 100%;
+      break-inside: avoid;
+      margin: 0 0 18px;
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ddd6cd;
+      box-shadow: var(--shadow-soft);
+      text-align: left;
+      cursor: zoom-in;
+      transform: translateY(10px);
+      opacity: 0;
+      transition: opacity .5s ease, transform .5s ease, box-shadow .25s ease;
+    }
+    .card:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+    .card.in { opacity: 1; transform: translateY(0); }
+    .card:hover { box-shadow: var(--shadow); }
+    .card img {
+      width: 100%;
+      height: auto;
+      object-fit: cover;
+      transition: transform .7s cubic-bezier(.2, .7, .2, 1);
+    }
+    .card:hover img { transform: scale(1.025); }
+    .card-caption {
+      position: absolute; inset: auto 0 0 0;
+      padding: 34px 14px 12px;
+      background: linear-gradient(180deg, transparent, rgba(22, 17, 15, 0.72));
+      color: #fffdf9;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity .25s, transform .25s;
+      pointer-events: none;
+    }
+    .card:hover .card-caption, .card:focus-visible .card-caption { opacity: 1; transform: translateY(0); }
+    .card-caption p {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .card-meta {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      margin-top: 6px;
+      font-size: 10.5px; opacity: .82;
+    }
+    .card-meta span { padding: 2px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); }
+
+    .empty {
+      max-width: 1500px;
+      margin: 40px auto;
+      padding: 40px;
+      text-align: center;
+      color: var(--muted);
+      border: 1px dashed var(--line);
+      border-radius: var(--radius);
+      background: rgba(255, 253, 249, 0.42);
+    }
+    .loading {
+      max-width: 1500px;
+      margin: 40px auto;
+      padding: 60px 20px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    .loading .spinner {
+      width: 26px; height: 26px; margin: 0 auto 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(44, 39, 36, 0.12);
+      border-top-color: var(--accent);
+      animation: spin .9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-box {
+      max-width: 760px;
+      margin: 50px auto;
+      padding: 28px;
+      border-radius: var(--radius);
+      background: rgba(255, 253, 249, 0.88);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-soft);
+    }
+    .error-box h3 { margin: 0 0 8px; font-family: var(--serif); font-size: 24px; }
+    .error-box p { margin: 6px 0; color: var(--muted); font-size: 13.5px; }
+    .error-box code { background: rgba(44, 39, 36, 0.06); padding: 2px 6px; border-radius: 6px; font-size: 12px; }
+
+    footer {
+      max-width: 1500px;
+      margin: 0 auto;
+      padding: 34px clamp(16px, 4vw, 64px) 80px;
+      border-top: 1px solid var(--line);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px;
+      color: var(--muted); font-size: 12px;
+    }
+    footer a { color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--line); }
+    footer a:hover { color: var(--ink); }
+
+    /* ---------- Demo ribbon ---------- */
+    .demo-ribbon {
+      position: fixed;
+      left: 50%; bottom: 18px; z-index: 90;
+      transform: translateX(-50%);
+      max-width: calc(100vw - 24px);
+      padding: 9px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(22, 17, 15, 0.8);
+      color: #fff9f2;
+      font-size: 11.5px;
+      letter-spacing: .04em;
+      box-shadow: 0 12px 30px rgba(22, 17, 15, 0.24);
+      backdrop-filter: blur(12px);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ---------- Lightbox ---------- */
+    .lightbox {
+      position: fixed; inset: 0; z-index: 120;
+      display: grid; place-items: center;
+      padding: clamp(12px, 3vw, 38px);
+      background: rgba(18, 15, 14, 0.93);
+      backdrop-filter: blur(8px);
+      animation: fade .2s ease;
+    }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+    .lightbox-shell {
+      position: relative;
+      width: min(1180px, 100%);
+      max-height: 100%;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      gap: 16px;
+      color: #fff9f2;
+    }
+    .lightbox-stage {
+      position: relative;
+      min-height: 0;
+      display: grid; place-items: center;
+    }
+    .lightbox-stage img {
+      max-width: 100%;
+      max-height: min(78vh, 900px);
+      width: auto; height: auto;
+      border-radius: 12px;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.46);
+      background: #211c19;
+    }
+    .lightbox-caption {
+      display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px;
+      padding: 0 4px;
+    }
+    .lightbox-caption p { margin: 0; font-size: 14px; line-height: 1.6; max-width: 70ch; }
+    .lightbox-caption .sub { color: rgba(255, 249, 242, 0.58); font-size: 11.5px; margin-top: 4px; }
+    .lightbox-buttons { display: flex; gap: 8px; }
+    .round-btn {
+      width: 42px; height: 42px;
+      display: grid; place-items: center;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff9f2;
+      transition: background .2s, transform .2s;
+    }
+    .round-btn:hover { background: rgba(255, 255, 255, 0.16); transform: scale(1.04); }
+    .lightbox-close { position: absolute; top: -6px; right: 0; z-index: 2; }
+    .lightbox-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .lightbox-tags span {
+      padding: 3px 8px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      color: rgba(255, 249, 242, 0.78);
+      font-size: 10.5px;
+    }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 1180px) {
+      .masonry { columns: 3; }
+    }
+    @media (max-width: 920px) {
+      .hero { min-height: auto; padding-bottom: 52px; }
+      .hero-grid { grid-template-columns: 1fr; padding-top: 40px; }
+      .collage { order: -1; max-width: 620px; margin: 0 auto; grid-auto-rows: clamp(78px, 14vw, 118px); }
+      .collage-note { position: static; text-align: right; margin-top: 2px; }
+      .masonry { columns: 2; }
+      .nav-links .hide-sm { display: none; }
+    }
+    @media (max-width: 620px) {
+      .hero { padding-inline: 16px; }
+      .nav { gap: 10px; }
+      .nav-links { gap: 12px; font-size: 12px; }
+      .brand span.text { display: none; }
+      .section-head { flex-direction: column; align-items: start; gap: 2px; }
+      .toolbar { padding-inline: 16px; }
+      .result-count { width: 100%; margin-left: 0; }
+      .masonry { columns: 2; column-gap: 12px; padding-inline: 12px; }
+      .card { margin-bottom: 12px; border-radius: 14px; }
+      .lightbox { padding: 10px; }
+      .lightbox-caption { display: block; }
+      .lightbox-buttons { margin-top: 10px; justify-content: flex-end; }
+      .demo-ribbon { font-size: 10.5px; bottom: 10px; }
+    }
+    @media (max-width: 420px) {
+      .masonry { columns: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+      .card { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#gallery">跳到影集</a>
+  <div class="demo-ribbon" role="status">演示模式 · 示例照片来自 CC0 素材，非真实数据</div>
+
+  <header class="hero">
+    <nav class="nav" aria-label="主导航">
+      <a class="brand" href="./" aria-label="溪溪成长影集首页">
+        <span class="brand-mark" aria-hidden="true">✿</span>
+        <span class="text">溪溪成长影集</span>
+      </a>
+      <div class="nav-links">
+        <a class="hide-sm" href="#gallery">影集</a>
+        <a class="hide-sm" href="./public/demo/CREDITS.md">素材版权</a>
+        <a class="ghost" href="https://github.com/Jace-Kin/photo-album-next" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </nav>
+
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow">Growing Up · Static Demo</p>
+        <h1>溪溪<br />成长影集</h1>
+        <p class="lede">把每一个普通日子，收进一本会发光的相册。<br />这是一份静态演示：真实照片留在作者本机，页面上的 100 张照片全部来自 CC0 示例素材。</p>
+        <div class="stats" aria-live="polite">
+          <span><strong id="stat-count">100</strong> 个瞬间</span>
+          <span class="dot" aria-hidden="true"></span>
+          <span><strong id="stat-months">36</strong> 个月</span>
+          <span class="dot" aria-hidden="true"></span>
+          <span>0–3 岁 · 示例数据</span>
+        </div>
+        <div class="hero-actions">
+          <a class="cta" href="#gallery">进入影集 <span class="arrow" aria-hidden="true">→</span></a>
+          <a class="link-soft" href="https://github.com/Jace-Kin/photo-album-next#readme" target="_blank" rel="noreferrer">查看项目源码</a>
+        </div>
+      </div>
+
+      <div class="collage" id="heroCollage" aria-hidden="true">
+        <div class="tile"><div class="loading" style="padding:0;height:100%"><div class="spinner"></div></div></div>
+        <div class="tile"></div>
+        <div class="tile"></div>
+        <div class="tile"></div>
+        <div class="tile"></div>
+        <div class="tile"></div>
+        <span class="collage-note">CC0 sample photos</span>
+      </div>
+    </div>
+
+    <a class="scroll-cue" href="#gallery">向下滚动 · 100 个瞬间</a>
+  </header>
+
+  <main>
+    <div class="section-head">
+      <div>
+        <h2>成长流水</h2>
+        <p>按时间排列 · 横竖比例保留 · 点击查看大图</p>
+      </div>
+      <p id="rangeLabel" style="margin:0;font-size:12px;color:var(--muted)"></p>
+    </div>
+
+    <div class="toolbar" id="toolbar">
+      <label class="search" for="searchInput">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.4-3.4"></path></svg>
+        <input id="searchInput" type="search" placeholder="搜索描述或标签，例如：户外、笑容" autocomplete="off" />
+      </label>
+      <div class="tags" id="tagChips" role="group" aria-label="按标签筛选"></div>
+      <div class="result-count" id="resultCount">载入中…</div>
+    </div>
+
+    <div class="loading" id="loading"><div class="spinner"></div>正在读取示例数据…</div>
+    <div class="error-box" id="errorBox" hidden>
+      <h3>示例数据没有加载成功</h3>
+      <p>这个页面需要从仓库的 <code>public/data/photos.demo.json</code> 读取数据。如果你是直接双击打开 HTML 文件，浏览器会因安全策略阻止 <code>fetch</code>。</p>
+      <p>请通过 GitHub Pages 访问，或在仓库根目录运行 <code>npx serve .</code> 后打开 <code>http://localhost:3000</code>。</p>
+    </div>
+    <div class="empty" id="empty" hidden>没有匹配的照片，换个关键词试试。</div>
+    <div class="masonry" id="gallery" aria-live="polite"></div>
+  </main>
+
+  <footer>
+    <span>静态演示 · 真实照片仅保存在作者本机 · 示例素材 CC0 1.0</span>
+    <span>
+      <a href="./public/demo/CREDITS.md">素材版权清单</a>
+      &nbsp;·&nbsp;
+      <a href="https://github.com/Jace-Kin/photo-album-next" target="_blank" rel="noreferrer">GitHub 仓库</a>
+    </span>
+  </footer>
+
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="照片大图">
+    <div class="lightbox-shell">
+      <button class="round-btn lightbox-close" id="lightboxClose" aria-label="关闭">✕</button>
+      <div class="lightbox-stage">
+        <img id="lightboxImage" alt="" />
+      </div>
+      <div class="lightbox-caption">
+        <div>
+          <p id="lightboxDesc"></p>
+          <div class="sub" id="lightboxMeta"></div>
+          <div class="lightbox-tags" id="lightboxTags"></div>
+        </div>
+        <div class="lightbox-buttons">
+          <button class="round-btn" id="lightboxPrev" aria-label="上一张">←</button>
+          <button class="round-btn" id="lightboxNext" aria-label="下一张">→</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var DATA_URL = './public/data/photos.demo.json';
+      var PHOTO_PREFIX = './public';
+
+      var state = {
+        photos: [],
+        filtered: [],
+        query: '',
+        tag: null,
+        current: -1,
+        lastFocus: null
+      };
+
+      var els = {
+        gallery: document.getElementById('gallery'),
+        loading: document.getElementById('loading'),
+        error: document.getElementById('errorBox'),
+        empty: document.getElementById('empty'),
+        resultCount: document.getElementById('resultCount'),
+        search: document.getElementById('searchInput'),
+        tags: document.getElementById('tagChips'),
+        heroCollage: document.getElementById('heroCollage'),
+        statCount: document.getElementById('stat-count'),
+        statMonths: document.getElementById('stat-months'),
+        rangeLabel: document.getElementById('rangeLabel'),
+        toolbar: document.getElementById('toolbar'),
+        lightbox: document.getElementById('lightbox'),
+        lightboxImage: document.getElementById('lightboxImage'),
+        lightboxDesc: document.getElementById('lightboxDesc'),
+        lightboxMeta: document.getElementById('lightboxMeta'),
+        lightboxTags: document.getElementById('lightboxTags'),
+        lightboxClose: document.getElementById('lightboxClose'),
+        lightboxPrev: document.getElementById('lightboxPrev'),
+        lightboxNext: document.getElementById('lightboxNext')
+      };
+
+      function photoSrc(photo) {
+        // photos.demo.json 里的 path 是 /demo/photos/xxx.jpg（应用内 web 路径）。
+        return PHOTO_PREFIX + photo.path;
+      }
+
+      function esc(value) {
+        return String(value == null ? '' : value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function formatDate(iso) {
+        var d = new Date(iso + 'T00:00:00');
+        if (isNaN(d.getTime())) return '';
+        return d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
+      }
+
+      function monthsBetween(start, end) {
+        if (isNaN(start.getTime()) || isNaN(end.getTime())) return 0;
+        var months = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
+        if (end.getDate() < start.getDate()) months -= 1;
+        return Math.max(0, months);
+      }
+
+      function photoTags(photo) {
+        return (photo.tags || []).map(function (t) { return t.name; }).filter(Boolean);
+      }
+
+      function renderHero(photos) {
+        var picks = photos.filter(function (p) { return (p.type || 'image') === 'image'; }).slice(0, 6);
+        if (!picks.length) return;
+        els.heroCollage.innerHTML = picks.concat(picks.slice(0, 1)).slice(0, 6).map(function (p) {
+          return '<div class="tile"><img src="' + esc(photoSrc(p)) + '" alt="' + esc(p.description || p.filename) + '" loading="eager" decoding="async" /></div>';
+        }).join('') + '<span class="collage-note">CC0 sample photos</span>';
+      }
+
+      function renderTags(photos) {
+        var counts = Object.create(null);
+        photos.forEach(function (p) {
+          photoTags(p).forEach(function (tag) { counts[tag] = (counts[tag] || 0) + 1; });
+        });
+        var top = Object.keys(counts).sort(function (a, b) {
+          return counts[b] - counts[a] || a.localeCompare(b, 'zh-Hans')
+        }).slice(0, 10);
+
+        var html = '<button class="tag-chip" type="button" data-tag="" aria-pressed="true">全部</button>';
+        html += top.map(function (tag) {
+          return '<button class="tag-chip" type="button" data-tag="' + esc(tag) + '" aria-pressed="false">' + esc(tag) + '</button>';
+        }).join('');
+        els.tags.innerHTML = html;
+      }
+
+      function applyFilters() {
+        var q = state.query.trim().toLowerCase();
+        state.filtered = state.photos.filter(function (p) {
+          if (state.tag && photoTags(p).indexOf(state.tag) === -1) return false;
+          if (!q) return true;
+          var haystack = [p.description || '', p.filename || '', photoTags(p).join(' ')].join(' ').toLowerCase();
+          return haystack.indexOf(q) !== -1;
+        });
+        renderGallery();
+        els.resultCount.textContent = state.filtered.length + ' / ' + state.photos.length + ' 个瞬间';
+        els.empty.hidden = state.filtered.length !== 0;
+      }
+
+      function renderGallery() {
+        var fragment = document.createDocumentFragment();
+        state.filtered.forEach(function (photo, index) {
+          var card = document.createElement('article');
+          card.className = 'card';
+          card.tabIndex = 0;
+          card.setAttribute('role', 'button');
+          card.setAttribute('aria-label', '查看大图：' + (photo.description || photo.filename));
+          card.dataset.index = String(index);
+          var ratio = (photo.width && photo.height) ? (photo.width / photo.height) : 1.5;
+          var tags = photoTags(photo).slice(0, 3).map(function (t) {
+            return '<span>' + esc(t) + '</span>';
+          }).join('');
+          card.innerHTML =
+            '<img src="' + esc(photoSrc(photo)) + '" alt="' + esc(photo.description || photo.filename) + '" loading="lazy" decoding="async" style="aspect-ratio:' + ratio.toFixed(4) + '" />' +
+            '<div class="card-caption"><p>' + esc(photo.description || '') + '</p><div class="card-meta">' + tags + '</div></div>';
+          card.querySelector('img').addEventListener('error', function () {
+            card.classList.add('broken');
+            this.alt = '照片加载失败';
+          });
+          card.addEventListener('click', function () { openLightbox(index); });
+          card.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              openLightbox(index);
+            }
+          });
+          fragment.appendChild(card);
+        });
+        els.gallery.innerHTML = '';
+        els.gallery.appendChild(fragment);
+        observeCards();
+      }
+
+      var cardObserver = null;
+      function observeCards() {
+        var cards = els.gallery.querySelectorAll('.card');
+        if (!('IntersectionObserver' in window)) {
+          cards.forEach(function (c) { c.classList.add('in'); });
+          return;
+        }
+        if (cardObserver) cardObserver.disconnect();
+        cardObserver = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('in');
+              cardObserver.unobserve(entry.target);
+            }
+          });
+        }, { rootMargin: '120px 0px' });
+        cards.forEach(function (c) { cardObserver.observe(c); });
+      }
+
+      function openLightbox(index) {
+        if (index < 0 || index >= state.filtered.length) return;
+        state.current = index;
+        state.lastFocus = document.activeElement;
+        var photo = state.filtered[index];
+        els.lightboxImage.src = photoSrc(photo);
+        els.lightboxImage.alt = photo.description || photo.filename;
+        els.lightboxDesc.textContent = photo.description || '示例照片';
+        els.lightboxMeta.textContent = formatDate(photo.date) + ' · ' + photo.width + '×' + photo.height;
+        els.lightboxTags.innerHTML = photoTags(photo).map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('');
+        els.lightbox.hidden = false;
+        document.body.style.overflow = 'hidden';
+        els.lightboxClose.focus();
+      }
+
+      function closeLightbox() {
+        els.lightbox.hidden = true;
+        document.body.style.overflow = '';
+        if (state.lastFocus && typeof state.lastFocus.focus === 'function') state.lastFocus.focus();
+      }
+
+      function stepLightbox(delta) {
+        if (els.lightbox.hidden) return;
+        var next = state.current + delta;
+        if (next < 0) next = state.filtered.length - 1;
+        if (next >= state.filtered.length) next = 0;
+        openLightbox(next);
+      }
+
+      function bindEvents() {
+        var timer = null;
+        els.search.addEventListener('input', function () {
+          clearTimeout(timer);
+          timer = setTimeout(function () {
+            state.query = els.search.value;
+            applyFilters();
+          }, 120);
+        });
+
+        els.tags.addEventListener('click', function (event) {
+          var button = event.target.closest('.tag-chip');
+          if (!button) return;
+          state.tag = button.dataset.tag || null;
+          Array.prototype.forEach.call(els.tags.querySelectorAll('.tag-chip'), function (chip) {
+            chip.setAttribute('aria-pressed', String((chip.dataset.tag || '') === (state.tag || '')));
+          });
+          applyFilters();
+        });
+
+        els.lightboxClose.addEventListener('click', closeLightbox);
+        els.lightboxPrev.addEventListener('click', function () { stepLightbox(-1); });
+        els.lightboxNext.addEventListener('click', function () { stepLightbox(1); });
+        els.lightbox.addEventListener('click', function (event) {
+          if (event.target === els.lightbox || event.target.classList.contains('lightbox-stage')) closeLightbox();
+        });
+
+        document.addEventListener('keydown', function (event) {
+          if (els.lightbox.hidden) return;
+          if (event.key === 'Escape') closeLightbox();
+          if (event.key === 'ArrowLeft') stepLightbox(-1);
+          if (event.key === 'ArrowRight') stepLightbox(1);
+        });
+
+        window.addEventListener('scroll', function () {
+          els.toolbar.classList.toggle('stuck', window.scrollY > 80);
+        }, { passive: true });
+      }
+
+      function boot() {
+        bindEvents();
+        fetch(DATA_URL, { cache: 'no-cache' })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+          })
+          .then(function (photos) {
+            if (!Array.isArray(photos) || photos.length === 0) throw new Error('示例数据为空');
+            state.photos = photos;
+            els.loading.hidden = true;
+            els.statCount.textContent = photos.length;
+            var first = new Date(photos[0].date + 'T00:00:00');
+            var last = new Date(photos[photos.length - 1].date + 'T00:00:00');
+            els.statMonths.textContent = monthsBetween(first, new Date());
+            els.rangeLabel.textContent = formatDate(photos[0].date) + ' — ' + formatDate(photos[photos.length - 1].date);
+            renderHero(photos);
+            renderTags(photos);
+            applyFilters();
+          })
+          .catch(function (error) {
+            els.loading.hidden = true;
+            els.error.hidden = false;
+            els.resultCount.textContent = '加载失败';
+            console.error('[demo]', error);
+          });
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

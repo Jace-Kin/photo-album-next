@@ -2,6 +2,14 @@
 
 宝宝成长照片/视频影集，支持时间线浏览、标签筛选、AI 生成描述、音乐播放、分享链接与内网穿透。
 
+## 在线 Demo
+
+GitHub Pages 静态演示（不需要安装、不含真实照片）：
+
+**https://jace-kin.github.io/photo-album-next/**
+
+入口是仓库根目录的 `index.html`，读取 `public/data/photos.demo.json` 与 `public/demo/photos/` 的 100 张 CC0 示例图，支持标签筛选、搜索、瀑布流与灯箱。GitHub Pages 源设置为 `master` 根目录，`.nojekyll` 关闭 Jekyll 处理。真实相册仍需本地运行（见下文）。
+
 ## 技术栈
 
 - **框架**: Next.js 16.3 (App Router + Turbopack) / React 19.2
@@ -202,6 +210,7 @@ npm run db:migrate    # 生成并应用增量迁移,SQL 入库可追溯、可在
 ## 项目结构
 
 ```
+index.html          # GitHub Pages 静态 demo 入口（读取 public/data/photos.demo.json）
 app/
   api/              # 后端路由（photos CRUD、auth、AI、export、collage、tunnel、listen1 音乐代理）
   gallery/          # 影集页
