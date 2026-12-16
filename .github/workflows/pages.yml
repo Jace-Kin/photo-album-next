@@ -33,7 +33,7 @@ jobs:
       - name: Install dependencies
         # package-lock 与 package.json 存在既有不同步（缺 electron-builder 传递依赖），
         # 这里不改受保护的锁文件，只在 CI 临时解析安装；跳过 electron/ffmpeg 等下载脚本。
-        run: npm install --no-package-lock --ignore-scripts --no-audit --no-fund
+        run: npm install --package-lock=false --ignore-scripts --no-audit --no-fund
 
       - name: Generate Prisma client for type-check
         run: npx prisma generate
