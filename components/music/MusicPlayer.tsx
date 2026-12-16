@@ -18,6 +18,9 @@ import { PlaylistPanel } from './PlaylistPanel'
 import { ContentView } from './ContentView'
 import {NowPlaying } from './NowPlaying'
 
+// GitHub Pages 静态 demo 运行在 /photo-album-next/ 子路径；主站为空字符串。
+const ASSET_BASE = process.env.NEXT_PUBLIC_DEMO_BASE_PATH || ''
+
 interface MusicPlayerProps {
   onClose: () => void
 }
@@ -172,7 +175,7 @@ export default function MusicPlayer({ onClose }: MusicPlayerProps) {
       {/* 隐藏的 iframe:置底、不可见,作无头播放引擎。React 覆盖层接管全部视觉。 */}
       <iframe
         ref={bridge.attachIframe}
-        src="/listen1/listen1.html"
+        src={`${ASSET_BASE}/listen1/listen1.html`}
         onLoad={bridge.onIframeLoad}
         title="Listen1 Engine"
         className="absolute inset-0 w-full h-full opacity-0 pointer-events-none -z-10"
